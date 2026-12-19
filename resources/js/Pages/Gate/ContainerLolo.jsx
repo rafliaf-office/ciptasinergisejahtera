@@ -1,0 +1,611 @@
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { router, usePage } from '@inertiajs/react';
+import GateLayout from '../../Layouts/GateLayout';
+
+const TABS = [
+    { key: 'all', label: 'Semua LOLO', icon: 'fa-solid fa-layer-group' },
+    { key: 'receiving', label: 'Receiving', icon: 'fa-solid fa-truck-ramp-box' },
+    { key: 'delivery', label: 'Delivery', icon: 'fa-solid fa-truck-arrow-right' },
+    { key: 'relokasi', label: 'Relokasi', icon: 'fa-solid fa-arrows-turn-right' },
+];
+
+export default function ContainerLolo({
+    title = 'Data LOLO | Gate - Cipta Sinergi Sejahtera',
+    records: initialRecords = { data: [], current_page: 1, last_page: 1, per_page: 10, total: 0, from: null, to: null },
+    counts: initialCounts = { all: 0, receiving: 0, delivery: 0, relokasi: 0 },
+    availableMonths: initialMonths = [],
+    filters = { tab: 'all', search: '', status: '', shift: '', per_page: 10, month: '' },
+}) {
+    const getCurrentYearMonth = () => {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    };
+    const defaultMonth = filters.month || getCurrentYearMonth();
+    const { csrf_token } = usePage().props;
+    const [records, setRecords] = useState(initialRecords);
+    const [counts, setCounts] = useState(initialCounts);
+    const [monthOptions, setMonthOptions] = useState(initialMonths);
+    const [activeTab, setActiveTab] = useState(filters.tab || 'all');
+    const [search, setSearch] = useState(filters.search || '');
+    const [status, setStatus] = useState(filters.status || '');
+    const [shift, setShift] = useState(filters.shift || '');
+    const [month, setMonth] = useState(defaultMonth);
+    const [perPage, setPerPage] = useState(Number(filters.per_page || 10));
+    const [loading, setLoading] = useState(false);
+    const [previewItem, setPreviewItem] = useState(null);
+
+    useEffect(() => {
+        if (previewItem) {
+            document.body.style.overflow = 'hidden';
+        } else {
+            document.body.style.overflow = '';
+        }
+        return () => {
+            document.body.style.overflow = '';
+        };
+    }, [previewItem]);
+
+    const items = records?.data || [];
+
+    const visitWithParams = async (overrides = {}) => {
+        const nextTab = overrides.tab !== undefined ? overrides.tab : activeTab;
+        const payload = {
+            tab: nextTab,
+            search: (overrides.search !== undefined ? overrides.search : search).trim(),
+            status: overrides.status !== undefined ? overrides.status : status,
+            shift: overrides.shift !== undefined ? overrides.shift : shift,
+            month: overrides.month !== undefined ? overrides.month : month,
+            per_page: overrides.per_page !== undefined ? overrides.per_page : perPage,
+            page: overrides.page !== undefined ? overrides.page : 1,
+        };
+
+        setActiveTab(nextTab);
+        setLoading(true);
+        try {
+            const res = await fetch('/gate/lolo/data', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf_token || '',
+                },
+                body: JSON.stringify(payload),
+            });
+            if (res.ok) {
+                const json = await res.json();
+                if (json?.records) setRecords(json.records);
+                if (json?.counts) setCounts(json.counts);
+                if (Array.isArray(json?.availableMonths)) setMonthOptions(json.availableMonths);
+            }
+        } catch (err) {
+            console.error('Gagal memuat data LOLO:', err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleTabChange = (tabKey) => {
+        visitWithParams({ tab: tabKey, page: 1 });
+    };
+
+    const handleSearchSubmit = (e) => {
+        e.preventDefault();
+        visitWithParams({ page: 1 });
+    };
+
+    const handleResetFilters = () => {
+        const currMonth = getCurrentYearMonth();
+        setSearch('');
+        setStatus('');
+        setShift('');
+        setMonth(currMonth);
+        setPerPage(10);
+        visitWithParams({
+            tab: activeTab,
+            search: '',
+            status: '',
+            shift: '',
+            month: currMonth,
+            per_page: 10,
+            page: 1,
+        });
+    };
+
+    const goToPage = (pageNum) => {
+        if (loading || !pageNum || pageNum < 1 || pageNum > (records.last_page || 1) || pageNum === records.current_page) {
+            return;
+        }
+        visitWithParams({ page: pageNum });
+    };
+
+    const renderMovementBadge = (movement) => {
+        const m = String(movement || '').toLowerCase();
+        if (m.includes('relokasi')) {
+            return (
+                <span className="badge rounded-pill surface-soft-amber text-warning border border-warning-subtle px-2 py-1">
+                    <i className="fa-solid fa-arrows-turn-right me-1" aria-hidden="true"></i>
+                    Relokasi (Out)
+                </span>
+            );
+        }
+        if (m.includes('delivery')) {
+            return (
+                <span className="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1">
+                    <i className="fa-solid fa-truck-arrow-right me-1" aria-hidden="true"></i>
+                    Delivery (Out)
+                </span>
+            );
+        }
+        return (
+            <span className="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle px-2 py-1">
+                <i className="fa-solid fa-truck-ramp-box me-1" aria-hidden="true"></i>
+                Receiving (In)
+            </span>
+        );
+    };
+
+    const renderStatusBadge = (st) => {
+        const lower = String(st || '').toLowerCase();
+        if (lower === 'full') {
+            return <span className="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">Full</span>;
+        }
+        if (lower === 'empty') {
+            return <span className="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle">Empty</span>;
+        }
+        return <span className="badge bg-body-tertiary text-body border border-secondary-subtle">{st || '-'}</span>;
+    };
+
+    return (
+        <GateLayout title={title}>
+            <div className="bs-stack-4 w-100">
+                {/* Header */}
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div>
+                        <h1 className="fs-4 fw-bold text-body mb-1">Data LOLO</h1>
+                        <p className="fs-xs text-body-secondary mb-0">
+                            Riwayat aktivitas Lift On / Lift Off kontainer (Semua LOLO, Receiving, dan Delivery).
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => router.visit('/gate/lolo/create')}
+                        className="btn btn-primary rounded-3 px-3 py-2 fs-xs fw-semibold shadow-sm"
+                    >
+                        <i className="fa-solid fa-plus me-1" aria-hidden="true"></i>
+                        Tambah LOLO
+                    </button>
+                </div>
+
+                {/* 3 Tabs: Semua LOLO, Receiving, Delivery */}
+                <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm p-2 d-flex flex-wrap gap-2">
+                    {TABS.map((t) => {
+                        const isActive = activeTab === t.key;
+                        const countVal = counts?.[t.key] ?? 0;
+                        return (
+                            <button
+                                key={t.key}
+                                type="button"
+                                onClick={() => handleTabChange(t.key)}
+                                className={`btn rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 ${
+                                    isActive
+                                        ? 'btn-primary shadow-sm'
+                                        : 'bg-body-tertiary text-body-secondary border border-secondary-subtle'
+                                }`}
+                            >
+                                <i className={t.icon} aria-hidden="true"></i>
+                                <span>{t.label}</span>
+                                <span
+                                    className={`badge rounded-pill ${
+                                        isActive ? 'bg-white text-primary' : 'bg-secondary-subtle text-body'
+                                    }`}
+                                >
+                                    {countVal}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {/* Filters */}
+                <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm p-3">
+                    <form onSubmit={handleSearchSubmit} className="row g-2 align-items-end">
+                        <div className="col-12 col-md-2">
+                            <label className="form-label fs-xs fw-semibold mb-1">Cari Data</label>
+                            <div className="input-group input-group-sm">
+                                <span className="input-group-text bg-body-tertiary">
+                                    <i className="fa-solid fa-magnifying-glass text-body-secondary" aria-hidden="true"></i>
+                                </span>
+                                <input
+                                    type="text"
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    className="form-control"
+                                    placeholder="No. Kontainer, Vessel, Nopol..."
+                                />
+                            </div>
+                        </div>
+                        <div className="col-6 col-md-2">
+                            <label className="form-label fs-xs fw-semibold mb-1">Periode</label>
+                            <select
+                                value={month}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setMonth(val);
+                                    visitWithParams({ month: val, page: 1 });
+                                }}
+                                className="form-select form-select-sm"
+                            >
+                                {monthOptions.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                        {opt.label}
+                                    </option>
+                                ))}
+                                <option value="all">Semua Bulan</option>
+                            </select>
+                        </div>
+                        <div className="col-6 col-md-2">
+                            <label className="form-label fs-xs fw-semibold mb-1">Status</label>
+                            <select
+                                value={status}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setStatus(val);
+                                    visitWithParams({ status: val, page: 1 });
+                                }}
+                                className="form-select form-select-sm"
+                            >
+                                <option value="">Semua Status</option>
+                                <option value="Empty">Empty</option>
+                                <option value="Full">Full</option>
+                            </select>
+                        </div>
+                        <div className="col-6 col-md-2">
+                            <label className="form-label fs-xs fw-semibold mb-1">Shift</label>
+                            <select
+                                value={shift}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setShift(val);
+                                    visitWithParams({ shift: val, page: 1 });
+                                }}
+                                className="form-select form-select-sm"
+                            >
+                                <option value="">Semua Shift</option>
+                                <option value="I (08.00 - 16.00)">I (08.00 - 16.00)</option>
+                                <option value="II (16.00 - 24.00)">II (16.00 - 24.00)</option>
+                                <option value="III (00.00 - 08.00)">III (00.00 - 08.00)</option>
+                            </select>
+                        </div>
+                        <div className="col-6 col-md-2">
+                            <label className="form-label fs-xs fw-semibold mb-1">Tampil</label>
+                            <select
+                                value={perPage}
+                                onChange={(e) => {
+                                    const val = Number(e.target.value);
+                                    setPerPage(val);
+                                    visitWithParams({ per_page: val, page: 1 });
+                                }}
+                                className="form-select form-select-sm"
+                            >
+                                <option value={10}>10 baris</option>
+                                <option value={15}>15 baris</option>
+                                <option value={25}>25 baris</option>
+                                <option value={50}>50 baris</option>
+                            </select>
+                        </div>
+                        <div className="col-6 col-md-2 d-flex gap-2">
+                            <button type="submit" className="btn btn-primary btn-sm rounded-3 flex-grow-1 fw-semibold">
+                                Cari
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleResetFilters}
+                                className="btn btn-outline-secondary btn-sm rounded-3"
+                                title="Reset Filter"
+                            >
+                                <i className="fa-solid fa-rotate-left" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                {/* Table */}
+                <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm overflow-hidden">
+                    {items.length === 0 ? (
+                        <div
+                            className="d-flex flex-column align-items-center justify-content-center text-center p-4"
+                            style={{ minHeight: '280px' }}
+                        >
+                            <div className="rounded-circle bg-body-tertiary border border-secondary-subtle d-flex align-items-center justify-content-center mb-3" style={{ width: 56, height: 56 }}>
+                                <i className="fa-solid fa-box-open fs-4 text-body-secondary" aria-hidden="true"></i>
+                            </div>
+                            <h2 className="fs-6 fw-bold text-body mb-1">Belum ada data LOLO</h2>
+                            <p className="fs-xs text-body-secondary mb-3">
+                                Data untuk kategori ini belum tersedia atau tidak sesuai filter pencarian.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => router.visit('/gate/lolo/create')}
+                                className="btn btn-primary btn-sm rounded-3 px-3 py-2 fw-semibold"
+                            >
+                                <i className="fa-solid fa-plus me-1" aria-hidden="true"></i>
+                                Tambah Data LOLO
+                            </button>
+                        </div>
+                    ) : (
+                        <>
+                            <div className="table-responsive">
+                                <table className="table table-hover align-middle mb-0 fs-xs">
+                                    <thead className="bg-body-tertiary text-body-secondary border-bottom border-secondary-subtle">
+                                        <tr>
+                                            <th className="ps-3 py-3">No</th>
+                                            <th className="py-3">Movement</th>
+                                            <th className="py-3">Tanggal &amp; Shift</th>
+                                            <th className="py-3">No. Kontainer</th>
+                                            <th className="py-3">Kode Tipe Kontainer</th>
+                                            <th className="py-3">Status</th>
+                                            <th className="py-3">Tonase</th>
+                                            <th className="py-3">Petugas</th>
+                                            <th className="pe-3 py-3 text-center">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {items.map((row, idx) => {
+                                            const rowNumber = (records.from || 1) + idx;
+                                            return (
+                                                <tr key={row.lolo_id || idx}>
+                                                    <td className="ps-3 text-body-secondary fw-medium">{rowNumber}</td>
+                                                    <td>{renderMovementBadge(row.movement_type)}</td>
+                                                    <td>
+                                                        <div className="fw-semibold text-body">{row.tanggal}</div>
+                                                        <div className="text-body-secondary">
+                                                            {row.shift} • {row.jam_in_out}
+                                                        </div>
+                                                    </td>
+                                                    <td>
+                                                        <div className="fw-bold text-body font-monospace">{row.container_number}</div>
+                                                        {row.grade_name && row.grade_name !== '-' && (
+                                                            <div className="text-body-secondary">{row.grade_name}</div>
+                                                        )}
+                                                    </td>
+                                                    <td>
+                                                        <span className="fw-semibold text-body font-monospace">{row.size || '-'}</span>
+                                                    </td>
+                                                    <td>
+                                                        {renderStatusBadge(row.status)}
+                                                        {row.ownership_name && row.ownership_name !== '-' && (
+                                                            <div className="text-body-secondary mt-1">{row.ownership_name}</div>
+                                                        )}
+                                                    </td>
+                                                    <td>
+                                                        <span className="fw-semibold text-body">
+                                                            {row.tonase && row.tonase !== '-' ? `${row.tonase} Ton` : '-'}
+                                                        </span>
+                                                    </td>
+                                                    <td>
+                                                        <div className="fw-medium text-body">{row.staff || '-'}</div>
+                                                    </td>
+                                                    <td className="pe-3 text-center">
+                                                        <div className="d-inline-flex align-items-center gap-1">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setPreviewItem(row)}
+                                                                className="btn btn-sm bg-info-subtle text-info-emphasis border border-info-subtle rounded-2 px-2 py-1"
+                                                                title="Preview Detail"
+                                                                aria-label="Preview Detail"
+                                                            >
+                                                                <i className="fa-solid fa-eye" aria-hidden="true"></i>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => router.visit(`/gate/lolo/${row.lolo_id}`)}
+                                                                className="btn btn-sm bg-primary-subtle text-primary-emphasis border border-primary-subtle rounded-2 px-2 py-1"
+                                                                title="Halaman Detail"
+                                                                aria-label="Halaman Detail"
+                                                            >
+                                                                <i className="fa-solid fa-file-lines" aria-hidden="true"></i>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => window.open(`/gate/lolo/${row.lolo_id}/eir`, '_blank')}
+                                                                className="btn btn-sm bg-success-subtle text-success-emphasis border border-success-subtle rounded-2 px-2 py-1"
+                                                                title="Cetak EIR"
+                                                                aria-label="Cetak EIR"
+                                                            >
+                                                                <i className="fa-solid fa-print" aria-hidden="true"></i>
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            {/* Pagination */}
+                            <div className="px-3 py-3 border-top border-secondary-subtle bg-body-tertiary d-flex flex-wrap align-items-center justify-content-between gap-2 fs-xs">
+                                <div className="text-body-secondary">
+                                    Menampilkan <span className="fw-semibold text-body">{records.from || 0}</span> -{' '}
+                                    <span className="fw-semibold text-body">{records.to || 0}</span> dari{' '}
+                                    <span className="fw-semibold text-body">{records.total || 0}</span> data
+                                </div>
+                                <div className="d-flex align-items-center gap-1">
+                                    <button
+                                        type="button"
+                                        disabled={records.current_page <= 1}
+                                        onClick={() => goToPage(records.current_page - 1)}
+                                        className="btn btn-sm bg-body border border-secondary-subtle rounded-3 px-2"
+                                    >
+                                        <i className="fa-solid fa-chevron-left" aria-hidden="true"></i>
+                                    </button>
+                                    <span className="px-2 fw-semibold text-body">
+                                        Hal {records.current_page} / {records.last_page}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        disabled={records.current_page >= records.last_page}
+                                        onClick={() => goToPage(records.current_page + 1)}
+                                        className="btn btn-sm bg-body border border-secondary-subtle rounded-3 px-2"
+                                    >
+                                        <i className="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </>
+                    )}
+                </div>
+            </div>
+
+            {/* Modal Preview Detail */}
+            {previewItem && typeof document !== 'undefined' && createPortal(
+                <div
+                    className="modal fade show d-block app-modal-backdrop"
+                    tabIndex="-1"
+                    role="dialog"
+                    aria-modal="true"
+                    style={{ zIndex: 2050 }}
+                    onClick={() => setPreviewItem(null)}
+                >
+                    <div
+                        className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="modal-content rounded-4 border-0 shadow-lg overflow-hidden">
+                            <div className="modal-header bg-body-tertiary border-bottom border-secondary-subtle px-4 py-3">
+                                <div className="d-flex align-items-center gap-2">
+                                    <i className="fa-solid fa-eye text-indigo" aria-hidden="true"></i>
+                                    <h5 className="modal-title fs-sm fw-bold mb-0">
+                                        Preview Detail LOLO — {previewItem.container_number}
+                                    </h5>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="btn-close"
+                                    aria-label="Tutup"
+                                    onClick={() => setPreviewItem(null)}
+                                ></button>
+                            </div>
+                            <div className="modal-body p-4">
+                                <div className="row g-3 fs-xs">
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">Movement Type</div>
+                                        <div>{renderMovementBadge(previewItem.movement_type)}</div>
+                                    </div>
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">Tanggal Shift</div>
+                                        <div className="fw-semibold text-body">{previewItem.tanggal || '-'}</div>
+                                    </div>
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">Shift &amp; Jam</div>
+                                        <div className="fw-semibold text-body">
+                                            {previewItem.shift || '-'} • {previewItem.jam_in_out || '-'}
+                                        </div>
+                                    </div>
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">No. Kontainer</div>
+                                        <div className="fw-bold font-monospace text-body">{previewItem.container_number || '-'}</div>
+                                    </div>
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">Size &amp; Grade</div>
+                                        <div className="fw-semibold text-body">
+                                            {previewItem.size || '-'} • {previewItem.grade_name || '-'}
+                                        </div>
+                                    </div>
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">Ownership</div>
+                                        <div className="fw-semibold text-body">{previewItem.ownership_name || '-'}</div>
+                                    </div>
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">Status &amp; Tonase</div>
+                                        <div className="d-flex align-items-center gap-2">
+                                            {renderStatusBadge(previewItem.status)}
+                                            <span className="fw-semibold text-body">
+                                                {previewItem.tonase && previewItem.tonase !== '-' ? `${previewItem.tonase} Ton` : '-'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">No. RO / No. DO</div>
+                                        <div className="fw-semibold font-monospace text-body">
+                                            {previewItem.ro_number && previewItem.ro_number !== '-'
+                                                ? previewItem.ro_number
+                                                : previewItem.do_number && previewItem.do_number !== '-'
+                                                    ? previewItem.do_number
+                                                    : '-'}
+                                        </div>
+                                    </div>
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">Nomor Seal</div>
+                                        <div className="fw-semibold font-monospace text-body">{previewItem.seal || '-'}</div>
+                                    </div>
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">Komoditi</div>
+                                        <div className="fw-semibold text-body">{previewItem.komoditi || '-'}</div>
+                                    </div>
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">POL / POD</div>
+                                        <div className="fw-semibold font-monospace text-body">
+                                            {(previewItem.pol && previewItem.pol !== '-') || (previewItem.pod && previewItem.pod !== '-')
+                                                ? `${previewItem.pol || '-'} → ${previewItem.pod || '-'}`
+                                                : '-'}
+                                        </div>
+                                    </div>
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">Vessel / Kapal</div>
+                                        <div className="fw-semibold text-body">{previewItem.vessel || '-'}</div>
+                                    </div>
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">Nomor Polisi Truk</div>
+                                        <div className="fw-semibold font-monospace text-body">{previewItem.nomor_polisi || '-'}</div>
+                                    </div>
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">Tally / Field</div>
+                                        <div className="fw-semibold text-body">{previewItem.tally || '-'}</div>
+                                    </div>
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">Shipper / EMKL</div>
+                                        <div className="fw-semibold text-body">{previewItem.shipper || '-'}</div>
+                                    </div>
+                                    <div className="col-6 col-md-4">
+                                        <div className="text-body-secondary fw-semibold mb-1">Petugas</div>
+                                        <div className="fw-semibold text-body">{previewItem.staff || '-'}</div>
+                                    </div>
+                                    <div className="col-12">
+                                        <div className="text-body-secondary fw-semibold mb-1">Keterangan</div>
+                                        <div className="p-2 rounded-3 bg-body-tertiary border border-secondary-subtle text-body">
+                                            {previewItem.keterangan || '-'}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="modal-footer bg-body-tertiary border-top border-secondary-subtle px-4 py-3 d-flex justify-content-between">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const id = previewItem.lolo_id;
+                                        setPreviewItem(null);
+                                        router.visit(`/gate/lolo/${id}`);
+                                    }}
+                                    className="btn btn-primary btn-sm rounded-3 px-3 fw-semibold"
+                                >
+                                    <i className="fa-solid fa-file-lines me-1" aria-hidden="true"></i>
+                                    Buka Halaman Detail
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setPreviewItem(null)}
+                                    className="btn bg-body border border-secondary-subtle btn-sm rounded-3 px-3 fw-semibold"
+                                >
+                                    Tutup
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
+        </GateLayout>
+    );
+}
