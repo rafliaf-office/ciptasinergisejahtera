@@ -13,8 +13,8 @@ return new class extends Migration
     {
         Schema::create('customers', function (Blueprint $table) {
             $table->id();
-            // Menghubungkan ke tabel user (opsional/nullable jika customer belum memiliki akun login). Jika user dihapus, user_id diset NULL
-            $table->foreignId('user_id')->nullable()->constrained('user', 'user_id')->nullOnDelete();
+            // Menghubungkan ke tabel users (opsional/nullable jika customer belum memiliki akun login). Jika user dihapus, user_id diset NULL
+            $table->foreignId('user_id')->nullable()->constrained('users', 'user_id')->nullOnDelete();
             $table->string('customer_code')->unique();
             $table->string('name');
             $table->string('pic_name')->nullable();

@@ -9098,7 +9098,7 @@ class SuperController extends Controller
             }
 
             $hasContainerTable = $this->schemaHasTable('container');
-            $hasUserTable = $this->schemaHasTable('user') && $this->schemaHasColumn('container_lolo', 'user_id');
+            $hasUserTable = $this->schemaHasTable('users') && $this->schemaHasColumn('container_lolo', 'user_id');
             $hasGradeTable = $this->schemaHasTable('container_grades') && $this->schemaHasColumn('container_lolo', 'container_grade_id');
             $hasOwnTable = $this->schemaHasTable('container_ownership') && $this->schemaHasColumn('container_lolo', 'container_ownership_id');
 
@@ -9132,7 +9132,7 @@ class SuperController extends Controller
                 }
             }
             if ($hasUserTable) {
-                $query->leftJoin('user as u', 'cl.user_id', '=', 'u.user_id');
+                $query->leftJoin('users as u', 'cl.user_id', '=', 'u.user_id');
                 $selects[] = 'u.name as user_name';
             }
             if ($hasGradeTable) {
@@ -9715,7 +9715,7 @@ class SuperController extends Controller
         }
 
         $hasContainerTable = $this->schemaHasTable('container');
-        $hasUserTable = $this->schemaHasTable('user') && $this->schemaHasColumn('container_lolo', 'user_id');
+        $hasUserTable = $this->schemaHasTable('users') && $this->schemaHasColumn('container_lolo', 'user_id');
         $hasGradeTable = $this->schemaHasTable('container_grades') && $this->schemaHasColumn('container_lolo', 'container_grade_id');
         $hasOwnTable = $this->schemaHasTable('container_ownership') && $this->schemaHasColumn('container_lolo', 'container_ownership_id');
 
@@ -9753,7 +9753,7 @@ class SuperController extends Controller
             }
         }
         if ($hasUserTable) {
-            $query->leftJoin('user as u', 'cl.user_id', '=', 'u.user_id');
+            $query->leftJoin('users as u', 'cl.user_id', '=', 'u.user_id');
             $selects[] = 'u.name as user_name';
         }
         if ($hasGradeTable) {
@@ -16497,7 +16497,7 @@ class SuperController extends Controller
             $validated = $request->validate([
                 'customer_id' => 'required|integer|exists:customer,customer_id',
                 'name' => 'required|string|max:255',
-                'email' => 'required|email|max:255|unique:user,email',
+                'email' => 'required|email|max:255|unique:users,email',
                 'password' => 'nullable|string|min:6',
             ]);
 
@@ -16510,7 +16510,7 @@ class SuperController extends Controller
         } else {
             $validated = $request->validate([
                 'customer_id' => 'required|integer|exists:customer,customer_id',
-                'user_id' => 'required|integer|exists:user,user_id',
+                'user_id' => 'required|integer|exists:users,user_id',
             ], [
                 'user_id.required' => 'Silakan pilih pengguna terlebih dahulu.',
                 'user_id.exists' => 'Pengguna yang dipilih tidak ditemukan di database.',
@@ -17102,7 +17102,7 @@ class SuperController extends Controller
     public function user_washing_store(Request $request)
     {
         $validated = $request->validate([
-            'user_id' => 'required|integer|exists:user,user_id|unique:user_washing,user_id',
+            'user_id' => 'required|integer|exists:users,user_id|unique:user_washing,user_id',
         ], [
             'user_id.required' => 'Silakan pilih pengguna terlebih dahulu.',
             'user_id.exists' => 'Pengguna yang dipilih tidak ditemukan di database.',
@@ -17129,7 +17129,7 @@ class SuperController extends Controller
         }
 
         $validated = $request->validate([
-            'user_id' => 'required|integer|exists:user,user_id|unique:user_washing,user_id,' . $washing->user_washing_id . ',user_washing_id',
+            'user_id' => 'required|integer|exists:users,user_id|unique:user_washing,user_id,' . $washing->user_washing_id . ',user_washing_id',
         ], [
             'user_id.required' => 'Silakan pilih pengguna terlebih dahulu.',
             'user_id.exists' => 'Pengguna yang dipilih tidak ditemukan di database.',

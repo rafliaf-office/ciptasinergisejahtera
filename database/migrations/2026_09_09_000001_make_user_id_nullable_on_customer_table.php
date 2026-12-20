@@ -40,7 +40,7 @@ return new class extends Migration
             // Re-add foreign key with ON DELETE SET NULL
             try {
                 Schema::table('customer', function (Blueprint $table) {
-                    $table->foreign('user_id')->references('user_id')->on('user')->nullOnDelete();
+                    $table->foreign('user_id')->references('user_id')->on('users')->nullOnDelete();
                 });
             } catch (\Throwable $e) {
                 // Ignore if constraint cannot be added

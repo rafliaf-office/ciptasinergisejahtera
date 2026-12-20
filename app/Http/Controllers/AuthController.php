@@ -50,7 +50,7 @@ class AuthController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'email' => ['required', 'email', 'max:50', 'unique:user,email'],
+            'email' => ['required', 'email', 'max:50', 'unique:users,email'],
             'password' => ['required', 'string', 'min:6', 'max:50', 'confirmed'],
         ], [
             'name.required' => 'Nama lengkap wajib diisi.',
