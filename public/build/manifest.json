@@ -6,8 +6,8 @@
       "resources/js/app.js"
     ]
   },
-  "_AuthSplitShell-B5KYlefs.js": {
-    "file": "assets/AuthSplitShell-B5KYlefs.js",
+  "_AuthSplitShell-C7y9ov_5.js": {
+    "file": "assets/AuthSplitShell-C7y9ov_5.js",
     "name": "AuthSplitShell",
     "imports": [
       "resources/js/app.js",
@@ -31,8 +31,8 @@
       "_AuthLoadingOverlay-BXmFUYYK.js"
     ]
   },
-  "_GateLayout-B7-1kqY4.js": {
-    "file": "assets/GateLayout-B7-1kqY4.js",
+  "_GateLayout-Dfsd6UkH.js": {
+    "file": "assets/GateLayout-Dfsd6UkH.js",
     "name": "GateLayout",
     "imports": [
       "resources/js/app.js",
@@ -41,7 +41,7 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-DVkNbAD8.css",
+    "file": "assets/app-DfcY7bO8.css",
     "name": "app",
     "names": [
       "app.css"
@@ -50,40 +50,40 @@
     "isEntry": true
   },
   "resources/js/Pages/Auth/ForgotPassword.jsx": {
-    "file": "assets/ForgotPassword-D3znHdcn.js",
+    "file": "assets/ForgotPassword-BzyWwyo-.js",
     "name": "ForgotPassword",
     "src": "resources/js/Pages/Auth/ForgotPassword.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "_AuthLoadingOverlay-BXmFUYYK.js",
-      "_AuthSplitShell-B5KYlefs.js"
+      "_AuthSplitShell-C7y9ov_5.js"
     ]
   },
   "resources/js/Pages/Auth/Login.jsx": {
-    "file": "assets/Login-DW4hZbgY.js",
+    "file": "assets/Login-Bom9IetF.js",
     "name": "Login",
     "src": "resources/js/Pages/Auth/Login.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "_AuthLoadingOverlay-BXmFUYYK.js",
-      "_AuthSplitShell-B5KYlefs.js"
+      "_AuthSplitShell-C7y9ov_5.js"
     ]
   },
   "resources/js/Pages/Auth/Register.jsx": {
-    "file": "assets/Register-Db6-0m88.js",
+    "file": "assets/Register-CS4EYYO-.js",
     "name": "Register",
     "src": "resources/js/Pages/Auth/Register.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "_AuthLoadingOverlay-BXmFUYYK.js",
-      "_AuthSplitShell-B5KYlefs.js"
+      "_AuthSplitShell-C7y9ov_5.js"
     ]
   },
   "resources/js/Pages/Customer/ChangePassword.jsx": {
-    "file": "assets/ChangePassword-BwRidzqN.js",
+    "file": "assets/ChangePassword-BL9Rouh4.js",
     "name": "ChangePassword",
     "src": "resources/js/Pages/Customer/ChangePassword.jsx",
     "isDynamicEntry": true,
@@ -95,7 +95,7 @@
     ]
   },
   "resources/js/Pages/Customer/Profile.jsx": {
-    "file": "assets/Profile-Di1wfslo.js",
+    "file": "assets/Profile-JcdG3Y0F.js",
     "name": "Profile",
     "src": "resources/js/Pages/Customer/Profile.jsx",
     "isDynamicEntry": true,
@@ -107,95 +107,139 @@
     ]
   },
   "resources/js/Pages/Gate/Container.jsx": {
-    "file": "assets/Container-USjD3mQU.js",
+    "file": "assets/Container-M7ipJO-P.js",
     "name": "Container",
     "src": "resources/js/Pages/Gate/Container.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "_AuthLoadingOverlay-BXmFUYYK.js",
-      "_GateLayout-B7-1kqY4.js"
+      "_GateLayout-Dfsd6UkH.js"
+    ]
+  },
+  "resources/js/Pages/Gate/ContainerLolo.jsx": {
+    "file": "assets/ContainerLolo-BcCcCxoV.js",
+    "name": "ContainerLolo",
+    "src": "resources/js/Pages/Gate/ContainerLolo.jsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.js",
+      "_AuthLoadingOverlay-BXmFUYYK.js",
+      "_GateLayout-Dfsd6UkH.js"
+    ]
+  },
+  "resources/js/Pages/Gate/ContainerLoloCreate.jsx": {
+    "file": "assets/ContainerLoloCreate-B2HyIERa.js",
+    "name": "ContainerLoloCreate",
+    "src": "resources/js/Pages/Gate/ContainerLoloCreate.jsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.js",
+      "_AuthLoadingOverlay-BXmFUYYK.js",
+      "_GateLayout-Dfsd6UkH.js"
+    ]
+  },
+  "resources/js/Pages/Gate/ContainerLoloShow.jsx": {
+    "file": "assets/ContainerLoloShow-deE3HGdQ.js",
+    "name": "ContainerLoloShow",
+    "src": "resources/js/Pages/Gate/ContainerLoloShow.jsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.js",
+      "_AuthLoadingOverlay-BXmFUYYK.js",
+      "_GateLayout-Dfsd6UkH.js"
     ]
   },
   "resources/js/Pages/Gate/Dashboard.jsx": {
-    "file": "assets/Dashboard-BOwpAesf.js",
+    "file": "assets/Dashboard-hiHiP3-7.js",
     "name": "Dashboard",
     "src": "resources/js/Pages/Gate/Dashboard.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "_AuthLoadingOverlay-BXmFUYYK.js",
-      "_GateLayout-B7-1kqY4.js"
+      "_GateLayout-Dfsd6UkH.js"
     ]
   },
   "resources/js/Pages/Gate/Delivery.jsx": {
-    "file": "assets/Delivery-DLoPM_QF.js",
+    "file": "assets/Delivery-DItJgtm5.js",
     "name": "Delivery",
     "src": "resources/js/Pages/Gate/Delivery.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "_AuthLoadingOverlay-BXmFUYYK.js",
-      "_GateLayout-B7-1kqY4.js"
+      "_GateLayout-Dfsd6UkH.js"
     ]
   },
   "resources/js/Pages/Gate/DeliveryCreate.jsx": {
-    "file": "assets/DeliveryCreate-DIh_Gswg.js",
+    "file": "assets/DeliveryCreate-Bb2XMmUo.js",
     "name": "DeliveryCreate",
     "src": "resources/js/Pages/Gate/DeliveryCreate.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "_AuthLoadingOverlay-BXmFUYYK.js",
-      "_GateLayout-B7-1kqY4.js"
+      "_GateLayout-Dfsd6UkH.js"
+    ]
+  },
+  "resources/js/Pages/Gate/Komoditi.jsx": {
+    "file": "assets/Komoditi-DU0nB6Of.js",
+    "name": "Komoditi",
+    "src": "resources/js/Pages/Gate/Komoditi.jsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.js",
+      "_AuthLoadingOverlay-BXmFUYYK.js",
+      "_GateLayout-Dfsd6UkH.js"
     ]
   },
   "resources/js/Pages/Gate/Receiving.jsx": {
-    "file": "assets/Receiving-C10wciBW.js",
+    "file": "assets/Receiving-CvPzDoE8.js",
     "name": "Receiving",
     "src": "resources/js/Pages/Gate/Receiving.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "_AuthLoadingOverlay-BXmFUYYK.js",
-      "_GateLayout-B7-1kqY4.js"
+      "_GateLayout-Dfsd6UkH.js"
     ]
   },
   "resources/js/Pages/Gate/ReceivingCreate.jsx": {
-    "file": "assets/ReceivingCreate-D11yvDIO.js",
+    "file": "assets/ReceivingCreate-CzuA7B5a.js",
     "name": "ReceivingCreate",
     "src": "resources/js/Pages/Gate/ReceivingCreate.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "_AuthLoadingOverlay-BXmFUYYK.js",
-      "_GateLayout-B7-1kqY4.js"
+      "_GateLayout-Dfsd6UkH.js"
     ]
   },
   "resources/js/Pages/Gate/Yard.jsx": {
-    "file": "assets/Yard-xGt4Zrjb.js",
+    "file": "assets/Yard-JutGmXiz.js",
     "name": "Yard",
     "src": "resources/js/Pages/Gate/Yard.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "_AuthLoadingOverlay-BXmFUYYK.js",
-      "_GateLayout-B7-1kqY4.js"
+      "_GateLayout-Dfsd6UkH.js"
     ]
   },
   "resources/js/Pages/Gate/YardBlock.jsx": {
-    "file": "assets/YardBlock-Fn7wsvrv.js",
+    "file": "assets/YardBlock-D_5NRxMT.js",
     "name": "YardBlock",
     "src": "resources/js/Pages/Gate/YardBlock.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "_AuthLoadingOverlay-BXmFUYYK.js",
-      "_GateLayout-B7-1kqY4.js"
+      "_GateLayout-Dfsd6UkH.js"
     ]
   },
   "resources/js/Pages/Super/ChangePassword.jsx": {
-    "file": "assets/ChangePassword-B4aNzVwO.js",
+    "file": "assets/ChangePassword-Ce9yIFOI.js",
     "name": "ChangePassword",
     "src": "resources/js/Pages/Super/ChangePassword.jsx",
     "isDynamicEntry": true,
@@ -206,7 +250,7 @@
     ]
   },
   "resources/js/Pages/Super/Container.jsx": {
-    "file": "assets/Container-DewS32z8.js",
+    "file": "assets/Container-CJKF4qru.js",
     "name": "Container",
     "src": "resources/js/Pages/Super/Container.jsx",
     "isDynamicEntry": true,
@@ -218,7 +262,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerCategories.jsx": {
-    "file": "assets/ContainerCategories-BuqlHv5V.js",
+    "file": "assets/ContainerCategories-CV9oTAgc.js",
     "name": "ContainerCategories",
     "src": "resources/js/Pages/Super/ContainerCategories.jsx",
     "isDynamicEntry": true,
@@ -229,7 +273,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerDamage.jsx": {
-    "file": "assets/ContainerDamage-DLc_vpEq.js",
+    "file": "assets/ContainerDamage-79Muhfoo.js",
     "name": "ContainerDamage",
     "src": "resources/js/Pages/Super/ContainerDamage.jsx",
     "isDynamicEntry": true,
@@ -240,7 +284,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerDelivery.jsx": {
-    "file": "assets/ContainerDelivery-B6vNvNeh.js",
+    "file": "assets/ContainerDelivery-BWPGSF3-.js",
     "name": "ContainerDelivery",
     "src": "resources/js/Pages/Super/ContainerDelivery.jsx",
     "isDynamicEntry": true,
@@ -251,7 +295,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerDetail.jsx": {
-    "file": "assets/ContainerDetail-DykOqmb1.js",
+    "file": "assets/ContainerDetail-CvyCCuUg.js",
     "name": "ContainerDetail",
     "src": "resources/js/Pages/Super/ContainerDetail.jsx",
     "isDynamicEntry": true,
@@ -262,7 +306,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerEdit.jsx": {
-    "file": "assets/ContainerEdit-V11Fn-Q0.js",
+    "file": "assets/ContainerEdit-BBwSDOuL.js",
     "name": "ContainerEdit",
     "src": "resources/js/Pages/Super/ContainerEdit.jsx",
     "isDynamicEntry": true,
@@ -273,7 +317,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerImportCheck.jsx": {
-    "file": "assets/ContainerImportCheck-CC-t3tX8.js",
+    "file": "assets/ContainerImportCheck-C4yMUoZF.js",
     "name": "ContainerImportCheck",
     "src": "resources/js/Pages/Super/ContainerImportCheck.jsx",
     "isDynamicEntry": true,
@@ -284,7 +328,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerImportMaster.jsx": {
-    "file": "assets/ContainerImportMaster-1tFBe_WW.js",
+    "file": "assets/ContainerImportMaster-B5jVuQ4E.js",
     "name": "ContainerImportMaster",
     "src": "resources/js/Pages/Super/ContainerImportMaster.jsx",
     "isDynamicEntry": true,
@@ -295,7 +339,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerImportUpdate.jsx": {
-    "file": "assets/ContainerImportUpdate-nt0sa7HA.js",
+    "file": "assets/ContainerImportUpdate-in2ywgMp.js",
     "name": "ContainerImportUpdate",
     "src": "resources/js/Pages/Super/ContainerImportUpdate.jsx",
     "isDynamicEntry": true,
@@ -306,7 +350,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerLolo.jsx": {
-    "file": "assets/ContainerLolo-BVfs10qN.js",
+    "file": "assets/ContainerLolo-Ja_SNNwQ.js",
     "name": "ContainerLolo",
     "src": "resources/js/Pages/Super/ContainerLolo.jsx",
     "isDynamicEntry": true,
@@ -317,7 +361,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerLoloCreate.jsx": {
-    "file": "assets/ContainerLoloCreate-DBxy9Z5T.js",
+    "file": "assets/ContainerLoloCreate-DLWoX9aj.js",
     "name": "ContainerLoloCreate",
     "src": "resources/js/Pages/Super/ContainerLoloCreate.jsx",
     "isDynamicEntry": true,
@@ -328,7 +372,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerLoloShow.jsx": {
-    "file": "assets/ContainerLoloShow-BOKrFPEi.js",
+    "file": "assets/ContainerLoloShow-DIsmMLdo.js",
     "name": "ContainerLoloShow",
     "src": "resources/js/Pages/Super/ContainerLoloShow.jsx",
     "isDynamicEntry": true,
@@ -339,7 +383,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerMovementCheck.jsx": {
-    "file": "assets/ContainerMovementCheck-BsxuJuyZ.js",
+    "file": "assets/ContainerMovementCheck-BT6yxR35.js",
     "name": "ContainerMovementCheck",
     "src": "resources/js/Pages/Super/ContainerMovementCheck.jsx",
     "isDynamicEntry": true,
@@ -350,7 +394,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerMovementImport.jsx": {
-    "file": "assets/ContainerMovementImport-DHzTUCpl.js",
+    "file": "assets/ContainerMovementImport-CHM9jErY.js",
     "name": "ContainerMovementImport",
     "src": "resources/js/Pages/Super/ContainerMovementImport.jsx",
     "isDynamicEntry": true,
@@ -361,7 +405,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerReceiving.jsx": {
-    "file": "assets/ContainerReceiving-8PVlvFys.js",
+    "file": "assets/ContainerReceiving-CyCXKKuT.js",
     "name": "ContainerReceiving",
     "src": "resources/js/Pages/Super/ContainerReceiving.jsx",
     "isDynamicEntry": true,
@@ -372,7 +416,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerStock.jsx": {
-    "file": "assets/ContainerStock-DDt2gKbz.js",
+    "file": "assets/ContainerStock-1498jPsU.js",
     "name": "ContainerStock",
     "src": "resources/js/Pages/Super/ContainerStock.jsx",
     "isDynamicEntry": true,
@@ -383,7 +427,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerUpdateCheck.jsx": {
-    "file": "assets/ContainerUpdateCheck-CygCFY9o.js",
+    "file": "assets/ContainerUpdateCheck-BO2VDcsW.js",
     "name": "ContainerUpdateCheck",
     "src": "resources/js/Pages/Super/ContainerUpdateCheck.jsx",
     "isDynamicEntry": true,
@@ -394,7 +438,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerWashingCreate.jsx": {
-    "file": "assets/ContainerWashingCreate-C5Nt5ZJM.js",
+    "file": "assets/ContainerWashingCreate-BiY4l9aZ.js",
     "name": "ContainerWashingCreate",
     "src": "resources/js/Pages/Super/ContainerWashingCreate.jsx",
     "isDynamicEntry": true,
@@ -405,7 +449,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerWashingEdit.jsx": {
-    "file": "assets/ContainerWashingEdit-CvMl1Uxt.js",
+    "file": "assets/ContainerWashingEdit-Omgn-nnK.js",
     "name": "ContainerWashingEdit",
     "src": "resources/js/Pages/Super/ContainerWashingEdit.jsx",
     "isDynamicEntry": true,
@@ -417,7 +461,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerWashingShow.jsx": {
-    "file": "assets/ContainerWashingShow-DSEX0aVn.js",
+    "file": "assets/ContainerWashingShow-B824VPUA.js",
     "name": "ContainerWashingShow",
     "src": "resources/js/Pages/Super/ContainerWashingShow.jsx",
     "isDynamicEntry": true,
@@ -428,7 +472,7 @@
     ]
   },
   "resources/js/Pages/Super/ContainerYard.jsx": {
-    "file": "assets/ContainerYard-DurD9uPU.js",
+    "file": "assets/ContainerYard-CwfKB0dk.js",
     "name": "ContainerYard",
     "src": "resources/js/Pages/Super/ContainerYard.jsx",
     "isDynamicEntry": true,
@@ -439,7 +483,7 @@
     ]
   },
   "resources/js/Pages/Super/Customer.jsx": {
-    "file": "assets/Customer-Dru8TCE7.js",
+    "file": "assets/Customer-C1AiGhxC.js",
     "name": "Customer",
     "src": "resources/js/Pages/Super/Customer.jsx",
     "isDynamicEntry": true,
@@ -450,7 +494,7 @@
     ]
   },
   "resources/js/Pages/Super/CustomerDetail.jsx": {
-    "file": "assets/CustomerDetail-_9bj4Rks.js",
+    "file": "assets/CustomerDetail-Bjbaf1hi.js",
     "name": "CustomerDetail",
     "src": "resources/js/Pages/Super/CustomerDetail.jsx",
     "isDynamicEntry": true,
@@ -461,7 +505,7 @@
     ]
   },
   "resources/js/Pages/Super/Dashboard.jsx": {
-    "file": "assets/Dashboard-DYl7fgP0.js",
+    "file": "assets/Dashboard-CORXJgl4.js",
     "name": "Dashboard",
     "src": "resources/js/Pages/Super/Dashboard.jsx",
     "isDynamicEntry": true,
@@ -473,7 +517,7 @@
     ]
   },
   "resources/js/Pages/Super/Komoditi.jsx": {
-    "file": "assets/Komoditi-BI4OQF1R.js",
+    "file": "assets/Komoditi-IjmxzaCf.js",
     "name": "Komoditi",
     "src": "resources/js/Pages/Super/Komoditi.jsx",
     "isDynamicEntry": true,
@@ -484,7 +528,7 @@
     ]
   },
   "resources/js/Pages/Super/Profile.jsx": {
-    "file": "assets/Profile-D7jS4AhZ.js",
+    "file": "assets/Profile-B-sD4Guv.js",
     "name": "Profile",
     "src": "resources/js/Pages/Super/Profile.jsx",
     "isDynamicEntry": true,
@@ -495,7 +539,7 @@
     ]
   },
   "resources/js/Pages/Super/Settings.jsx": {
-    "file": "assets/Settings-B_0TwssB.js",
+    "file": "assets/Settings-Ccj81gil.js",
     "name": "Settings",
     "src": "resources/js/Pages/Super/Settings.jsx",
     "isDynamicEntry": true,
@@ -506,7 +550,7 @@
     ]
   },
   "resources/js/Pages/Super/User.jsx": {
-    "file": "assets/User-DVk22Gxx.js",
+    "file": "assets/User-BE9T0DIn.js",
     "name": "User",
     "src": "resources/js/Pages/Super/User.jsx",
     "isDynamicEntry": true,
@@ -517,7 +561,7 @@
     ]
   },
   "resources/js/Pages/Super/UserCreate.jsx": {
-    "file": "assets/UserCreate-DjuRhUx0.js",
+    "file": "assets/UserCreate-CyIjd3QO.js",
     "name": "UserCreate",
     "src": "resources/js/Pages/Super/UserCreate.jsx",
     "isDynamicEntry": true,
@@ -528,7 +572,7 @@
     ]
   },
   "resources/js/Pages/Super/UserCustomerCreate.jsx": {
-    "file": "assets/UserCustomerCreate-DDDaya4Q.js",
+    "file": "assets/UserCustomerCreate-BzhEm2ay.js",
     "name": "UserCustomerCreate",
     "src": "resources/js/Pages/Super/UserCustomerCreate.jsx",
     "isDynamicEntry": true,
@@ -539,7 +583,7 @@
     ]
   },
   "resources/js/Pages/Super/UserEdit.jsx": {
-    "file": "assets/UserEdit-C8DDpi2z.js",
+    "file": "assets/UserEdit-vsmAt3Jm.js",
     "name": "UserEdit",
     "src": "resources/js/Pages/Super/UserEdit.jsx",
     "isDynamicEntry": true,
@@ -550,7 +594,7 @@
     ]
   },
   "resources/js/Pages/Super/UserLevel.jsx": {
-    "file": "assets/UserLevel-hRMpox41.js",
+    "file": "assets/UserLevel-wXt5SIa_.js",
     "name": "UserLevel",
     "src": "resources/js/Pages/Super/UserLevel.jsx",
     "isDynamicEntry": true,
@@ -561,7 +605,7 @@
     ]
   },
   "resources/js/Pages/Super/UserLevelCreate.jsx": {
-    "file": "assets/UserLevelCreate-hXcgpZ_4.js",
+    "file": "assets/UserLevelCreate-CXd467Ce.js",
     "name": "UserLevelCreate",
     "src": "resources/js/Pages/Super/UserLevelCreate.jsx",
     "isDynamicEntry": true,
@@ -572,7 +616,7 @@
     ]
   },
   "resources/js/Pages/Super/UserLevelEdit.jsx": {
-    "file": "assets/UserLevelEdit-BZcrsYgB.js",
+    "file": "assets/UserLevelEdit-CgX1vH51.js",
     "name": "UserLevelEdit",
     "src": "resources/js/Pages/Super/UserLevelEdit.jsx",
     "isDynamicEntry": true,
@@ -589,7 +633,7 @@
     "isEntry": true
   },
   "resources/js/app.jsx": {
-    "file": "assets/app-DV8CbyPk.js",
+    "file": "assets/app-9qeYjEu3.js",
     "name": "app",
     "src": "resources/js/app.jsx",
     "isEntry": true,
@@ -606,9 +650,13 @@
       "resources/js/Pages/Customer/ChangePassword.jsx",
       "resources/js/Pages/Customer/Profile.jsx",
       "resources/js/Pages/Gate/Container.jsx",
+      "resources/js/Pages/Gate/ContainerLolo.jsx",
+      "resources/js/Pages/Gate/ContainerLoloCreate.jsx",
+      "resources/js/Pages/Gate/ContainerLoloShow.jsx",
       "resources/js/Pages/Gate/Dashboard.jsx",
       "resources/js/Pages/Gate/Delivery.jsx",
       "resources/js/Pages/Gate/DeliveryCreate.jsx",
+      "resources/js/Pages/Gate/Komoditi.jsx",
       "resources/js/Pages/Gate/Receiving.jsx",
       "resources/js/Pages/Gate/ReceivingCreate.jsx",
       "resources/js/Pages/Gate/Yard.jsx",

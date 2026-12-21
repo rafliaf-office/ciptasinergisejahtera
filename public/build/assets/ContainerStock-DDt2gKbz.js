@@ -1,1 +1,0 @@
-import"./app-Cl3TfQZr.js";import{f as e,n as t}from"./AuthLoadingOverlay-BXmFUYYK.js";import n from"./Container-DewS32z8.js";e();var r=t();function i(e){return(0,r.jsx)(n,{...e,mode:`stock`,defaultTab:`active`})}export{i as default};
