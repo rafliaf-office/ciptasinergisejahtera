@@ -1,0 +1,11 @@
+{
+    "token": "batch_20261128_040507_ca888725",
+    "file_name": "batch_20261128_040507_ca888725.xlsx",
+    "original_name": "template_import_container_receiving - november.xlsx",
+    "file_size": 302039,
+    "default_movement": "auto",
+    "redirect_route": "super.container",
+    "customer_id": null,
+    "duplicate_handling": "real_data",
+    "created_at": "2026-11-28 04:05:07"
+}
