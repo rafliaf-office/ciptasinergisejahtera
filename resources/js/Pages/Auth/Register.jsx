@@ -41,7 +41,7 @@ export default function Register({ title }) {
                 </p>
             </div>
 
-            <form onSubmit={handleSubmit} noValidate>
+            <form onSubmit={handleSubmit} autoComplete="off" noValidate>
                 <div className="mb-2 pb-1">
                     <label htmlFor="name" className="form-label fs-sm fw-medium text-body mb-1">
                         Nama Lengkap <span className="text-danger">*</span>
@@ -50,7 +50,7 @@ export default function Register({ title }) {
                         id="name"
                         type="text"
                         name="name"
-                        autoComplete="name"
+                        autoComplete="off"
                         required
                         placeholder="Masukkan nama lengkap"
                         value={data.name}
@@ -70,7 +70,7 @@ export default function Register({ title }) {
                         id="email"
                         type="email"
                         name="email"
-                        autoComplete="email"
+                        autoComplete="off"
                         required
                         placeholder="Masukkan email"
                         value={data.email}
@@ -89,7 +89,7 @@ export default function Register({ title }) {
                     value={data.password}
                     onChange={(e) => setData('password', e.target.value)}
                     placeholder="Minimal 6 karakter"
-                    autoComplete="new-password"
+                    autoComplete="off"
                     error={errors.password}
                 />
 
@@ -100,7 +100,7 @@ export default function Register({ title }) {
                     value={data.password_confirmation}
                     onChange={(e) => setData('password_confirmation', e.target.value)}
                     placeholder="Ulangi kata sandi"
-                    autoComplete="new-password"
+                    autoComplete="off"
                     error={errors.password_confirmation}
                 />
 

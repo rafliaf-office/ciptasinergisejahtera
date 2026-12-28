@@ -26,7 +26,7 @@
     <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-sm-between gap-3">
         <div>
             <div class="d-flex align-items-center gap-2 fs-xs fw-semibold text-body-secondary text-uppercase">
-                <a href="{{ route('super.container') }}" class="">Kontainer</a>
+                <a href="{{ route('super.master_data.container') }}" class="">Kontainer</a>
                 <i class="fa-solid fa-chevron-right fs-2xs text-body-secondary"></i>
                 <a href="{{ route('super.container_receiving') }}" class="">Receiving (Gate In)</a>
                 <i class="fa-solid fa-chevron-right fs-2xs text-body-secondary"></i>
@@ -36,16 +36,16 @@
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('super.container_receiving_create_multi') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 fs-xs fw-semibold surface-soft-indigo text-indigo border border-primary-subtle">
+            <button type="button" data-href="{{ route('super.container_receiving_create_multi') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 fs-xs fw-semibold surface-soft-indigo text-indigo border border-primary-subtle">
                 <i class="fa-solid fa-layer-group"></i> Mode Multi-Select Kontainer
-            </a>
+            </button>
             <span class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 fs-xs fw-semibold surface-soft-cyan text-primary border border-info-subtle">
                 <i class="fa-solid fa-arrow-down-left"></i> Inbound Reception
             </span>
-            <a href="{{ $backUrl }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.href) : true;" class="px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fs-xs fw-medium shadow-sm d-flex align-items-center gap-2 cursor-pointer">
+            <button type="button" data-href="{{ $backUrl }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.dataset.href) : (window.location.assign(this.dataset.href), false);" class="px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fs-xs fw-medium shadow-sm d-flex align-items-center gap-2 cursor-pointer">
                 <i class="fa-solid fa-xmark text-body-secondary"></i>
                 <span>Batal</span>
-            </a>
+            </button>
         </div>
     </div>
 
@@ -442,9 +442,9 @@
 
             <!-- Form Action Buttons -->
             <div class="pt-3 border-top border-secondary-subtle d-flex flex-column flex-sm-row align-items-center justify-content-between gap-3">
-                <a href="{{ $backUrl }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.href) : true;" class="w-100 w-sm-auto px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border border-secondary-subtle rounded-3 shadow-sm text-center cursor-pointer">
+                <button type="button" data-href="{{ $backUrl }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.dataset.href) : (window.location.assign(this.dataset.href), false);" class="w-100 w-sm-auto px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border border-secondary-subtle rounded-3 shadow-sm text-center cursor-pointer">
                     <i class="fa-solid fa-arrow-left me-2"></i> Batal & Kembali
-                </a>
+                </button>
 
                 <div class="d-flex align-items-center gap-3 w-100 w-sm-auto">
                     <button type="reset" id="btn-reset-form" class="w-100 w-sm-auto px-3 py-2 fs-sm fw-medium text-body-secondary bg-body-tertiary rounded-3 cursor-pointer">

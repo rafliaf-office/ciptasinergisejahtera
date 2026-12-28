@@ -4,13 +4,19 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Support\Str;
 
 class ContainerLolo extends Model
 {
     protected $table = 'container_lolo';
     protected $primaryKey = 'lolo_id';
-    protected $appends = ['id', 'receiving_id', 'delivery_id', 'tanggal'];
+    protected $appends = ['id', 'receiving_id', 'delivery_id', 'tanggal', 'container_id'];
+
+    protected ?int $pendingContainerId = null;
+    protected bool $hasPendingContainerId = false;
 
     protected $fillable = [
         'lolo_id',
@@ -95,6 +101,13 @@ class ContainerLolo extends Model
     protected static function booted()
     {
         static::saving(function ($model) {
+            if (array_key_exists('container_id', $model->attributes)) {
+                $rawCid = $model->attributes['container_id'];
+                $model->pendingContainerId = ($rawCid !== null && $rawCid !== '' && (int) $rawCid > 0) ? (int) $rawCid : null;
+                $model->hasPendingContainerId = true;
+                unset($model->attributes['container_id']);
+            }
+
             unset(
                 $model->attributes['tanggal'],
                 $model->attributes['container_number'],
@@ -118,8 +131,9 @@ class ContainerLolo extends Model
             }
 
             if (empty($model->attributes['container_lolo_slug'])) {
+                $resolvedCid = $model->hasPendingContainerId ? $model->pendingContainerId : $model->loloDetail?->container_id;
                 $cNum = $model->container?->container_number
-                    ?? (!empty($model->attributes['container_id']) ? Container::where('container_id', $model->attributes['container_id'])->value('container_number') : null);
+                    ?? ($resolvedCid ? Container::where('container_id', $resolvedCid)->value('container_number') : null);
                 if (!empty($cNum)) {
                     $model->attributes['container_lolo_slug'] = static::generateLoloSlug(
                         $cNum,
@@ -128,6 +142,28 @@ class ContainerLolo extends Model
                         (int)($model->attributes['cycle_count'] ?? 1)
                     );
                 }
+            }
+        });
+
+        static::saved(function ($model) {
+            if ($model->hasPendingContainerId && $model->lolo_id) {
+                if ($model->pendingContainerId) {
+                    $detail = ContainerLoloDetail::updateOrCreate(
+                        ['lolo_id' => $model->lolo_id],
+                        ['container_id' => $model->pendingContainerId]
+                    );
+                    $model->setRelation('loloDetail', $detail);
+                } else {
+                    ContainerLoloDetail::where('lolo_id', $model->lolo_id)->delete();
+                    $model->unsetRelation('loloDetail');
+                }
+                $model->hasPendingContainerId = false;
+            }
+        });
+
+        static::deleting(function ($model) {
+            if ($model->lolo_id) {
+                ContainerLoloDetail::where('lolo_id', $model->lolo_id)->delete();
             }
         });
     }
@@ -194,14 +230,50 @@ class ContainerLolo extends Model
         $this->attributes['lolo_id'] = $value;
     }
 
+    public function getContainerIdAttribute()
+    {
+        if ($this->hasPendingContainerId) {
+            return $this->pendingContainerId;
+        }
+        return $this->attributes['container_id'] ?? ($this->loloDetail?->container_id ?? null);
+    }
+
+    public function setContainerIdAttribute($value): void
+    {
+        $this->pendingContainerId = ($value !== null && $value !== '' && (int) $value > 0) ? (int) $value : null;
+        $this->hasPendingContainerId = true;
+    }
+
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class, 'customer_id', 'customer_id');
     }
 
-    public function container(): BelongsTo
+    public function loloDetail(): HasOne
     {
-        return $this->belongsTo(Container::class, 'container_id', 'container_id');
+        return $this->hasOne(ContainerLoloDetail::class, 'lolo_id', 'lolo_id');
+    }
+
+    public function loloDetails(): HasMany
+    {
+        return $this->hasMany(ContainerLoloDetail::class, 'lolo_id', 'lolo_id');
+    }
+
+    public function container(): HasOneThrough
+    {
+        return $this->hasOneThrough(
+            Container::class,
+            ContainerLoloDetail::class,
+            'lolo_id',
+            'container_id',
+            'lolo_id',
+            'container_id'
+        );
+    }
+
+    public function scopeForContainer($query, int $containerId)
+    {
+        return $query->whereHas('loloDetail', fn ($q) => $q->where('container_id', $containerId));
     }
 
     public function damages()

@@ -116,20 +116,22 @@ export default function Customer({
                     </div>
 
                     <div className="d-flex flex-wrap align-items-center gap-2">
-                        <a
-                            href="/super/contract"
+                        <button
+                            type="button"
+                            onClick={() => router.visit('/super/contract')}
                             className="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-body-secondary bg-body border border-secondary-subtle rounded-3 shadow-sm cursor-pointer"
                         >
                             <i className="fa-solid fa-file-contract text-indigo" aria-hidden="true"></i>
                             <span>Kelola Kontrak & Tarif</span>
-                        </a>
-                        <a
-                            href="/super/customer/create"
-                            className="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-white btn-indigo rounded-3 shadow-sm cursor-pointer"
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => router.visit('/super/customer/create')}
+                            className="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-white btn-indigo border-0 rounded-3 shadow-sm cursor-pointer"
                         >
                             <i className="fa-solid fa-plus" aria-hidden="true"></i>
                             <span>Tambah Customer</span>
-                        </a>
+                        </button>
                     </div>
                 </div>
 
@@ -368,8 +370,9 @@ export default function Customer({
 
                                                 <td className="px-3 py-3">
                                                     <div className="d-flex flex-wrap align-items-center gap-2">
-                                                        <a
-                                                            href={containersUrl}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => router.visit(containersUrl)}
                                                             className="d-inline-flex align-items-center gap-2 px-2 py-1 rounded-3 fs-xs fw-semibold surface-soft-indigo text-indigo border border-primary-subtle"
                                                             title="Master Kontainer Milik Customer"
                                                         >
@@ -378,9 +381,10 @@ export default function Customer({
                                                                 aria-hidden="true"
                                                             ></i>
                                                             <span>{cust.containers_count ?? 0} Kontainer</span>
-                                                        </a>
-                                                        <a
-                                                            href={vesselsUrl}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => router.visit(vesselsUrl)}
                                                             className="d-inline-flex align-items-center gap-2 px-2 py-1 rounded-3 fs-xs fw-semibold surface-soft-cyan text-primary border border-info-subtle"
                                                             title="Master Armada Kapal Milik Customer"
                                                         >
@@ -389,7 +393,7 @@ export default function Customer({
                                                                 aria-hidden="true"
                                                             ></i>
                                                             <span>{cust.vessels_count ?? 0} Kapal</span>
-                                                        </a>
+                                                        </button>
                                                     </div>
                                                 </td>
 
@@ -409,23 +413,25 @@ export default function Customer({
 
                                                 <td className="px-3 py-3 text-end">
                                                     <div className="d-flex align-items-center justify-content-end gap-2">
-                                                        <a
-                                                            href={detailUrl}
-                                                            className="p-2 text-indigo rounded-3"
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => router.visit(detailUrl)}
+                                                            className="p-2 text-indigo border-0 bg-transparent rounded-3"
                                                             title="Lihat Detail & Master Data Kontainer / Kapal"
                                                         >
                                                             <i className="fa-solid fa-eye fs-sm" aria-hidden="true"></i>
-                                                        </a>
-                                                        <a
-                                                            href={editUrl}
-                                                            className="p-2 text-warning rounded-3"
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => router.visit(editUrl)}
+                                                            className="p-2 text-warning border-0 bg-transparent rounded-3"
                                                             title="Edit Data Customer"
                                                         >
                                                             <i
                                                                 className="fa-solid fa-pen-to-square fs-sm"
                                                                 aria-hidden="true"
                                                             ></i>
-                                                        </a>
+                                                        </button>
                                                         <button
                                                             type="button"
                                                             onClick={() => setDeleteTarget(cust)}
@@ -456,13 +462,14 @@ export default function Customer({
                                                 Coba sesuaikan pencarian atau tambahkan customer baru untuk mulai
                                                 mengelola kontainer dan kapal mereka.
                                             </p>
-                                            <a
-                                                href="/super/customer/create"
-                                                className="d-inline-flex align-items-center gap-2 mt-3 px-3 py-2 fs-xs fw-semibold text-white btn-indigo rounded-3"
+                                            <button
+                                                type="button"
+                                                onClick={() => router.visit('/super/customer/create')}
+                                                className="d-inline-flex align-items-center gap-2 mt-3 px-3 py-2 fs-xs fw-semibold text-white btn-indigo border-0 rounded-3"
                                             >
                                                 <i className="fa-solid fa-plus" aria-hidden="true"></i> Tambah Customer
                                                 Sekarang
-                                            </a>
+                                            </button>
                                         </td>
                                     </tr>
                                 )}

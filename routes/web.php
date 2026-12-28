@@ -4,6 +4,7 @@ use App\Http\Controllers\Home\HomeController;
 use App\Http\Controllers\Home\BlockController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\GateController;
+use App\Http\Controllers\TallyController;
 use App\Http\Controllers\SuperController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\ManagerController;
@@ -59,7 +60,6 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/spv/dashboard', [AuthController::class, 'levelDashboard'])->name('spv.dashboard');
     Route::get('/finance/dashboard', [AuthController::class, 'levelDashboard'])->name('finance.dashboard');
     Route::get('/marketing/dashboard', [AuthController::class, 'levelDashboard'])->name('marketing.dashboard');
-    Route::get('/tally/dashboard', [AuthController::class, 'levelDashboard'])->name('tally.dashboard');
     Route::get('/staff/dashboard', [AuthController::class, 'levelDashboard'])->name('staff.dashboard');
     Route::get('/manager/dashboard', [AuthController::class, 'levelDashboard'])->name('manager.level_dashboard');
 
@@ -71,28 +71,54 @@ Route::middleware(['auth'])->group(function () {
             // Route::resource('super', SuperController::class);
             Route::get('/dashboard', [SuperController::class, 'index'])->name('dashboard');
             
-            // Container Management Routes (Separate Dedicated Pages)
-            Route::get('/container', [SuperController::class, 'container'])->name('container');
+            // SuperAdmin Trash (Sampah - Temporary Delete, Restore & Permanent Delete)
+            Route::post('/trash/data', [SuperController::class, 'trash_data'])->name('trash_data');
+            Route::post('/trash/{id}/restore', [SuperController::class, 'trash_restore'])->whereNumber('id')->name('trash_restore');
+            Route::delete('/trash/{id}/force', [SuperController::class, 'trash_force_delete'])->whereNumber('id')->name('trash_force_delete');
+            Route::delete('/trash/empty', [SuperController::class, 'trash_empty'])->name('trash_empty');
+
+            // Transaksi (LOLO, Report Shift, Gate Approvals)
+            Route::prefix('transaction')->name('transaction.')->group(function () {
+                Route::get('/lolo', [SuperController::class, 'container_lolo'])->name('lolo');
+                Route::post('/lolo/data', [SuperController::class, 'container_lolo_data'])->name('lolo.data');
+                Route::get('/lolo/create', [SuperController::class, 'container_lolo_create'])->name('lolo.create');
+                Route::post('/lolo', [SuperController::class, 'container_lolo_store'])->name('lolo.store');
+                Route::get('/lolo/{id}', [SuperController::class, 'container_lolo_show'])->whereNumber('id')->name('lolo.show');
+                Route::get('/lolo/{id}/eir', [SuperController::class, 'container_lolo_eir'])->whereNumber('id')->name('lolo.eir');
+                Route::get('/lolo/{id}/surat-jalan', [SuperController::class, 'container_lolo_surat_jalan'])->whereNumber('id')->name('lolo.surat_jalan');
+                Route::get('/lolo/{id}/edit', [SuperController::class, 'container_lolo_edit'])->whereNumber('id')->name('lolo.edit');
+                Route::put('/lolo/{id}', [SuperController::class, 'container_lolo_update'])->whereNumber('id')->name('lolo.update');
+                Route::delete('/lolo/{id}', [SuperController::class, 'container_lolo_destroy'])->whereNumber('id')->name('lolo.destroy');
+
+                // LOLO Daily & Shift Movement Report
+                Route::match(['get', 'post'], '/lolo/report', [SuperController::class, 'container_report'])->name('lolo.report');
+                Route::match(['get', 'post'], '/lolo/report/export', [SuperController::class, 'container_report_export'])->name('lolo.report.export');
+
+                // Gate Edit/Delete Approval Management
+                Route::get('/gate-approvals', [SuperController::class, 'gate_approvals'])->name('gate_approvals');
+                Route::post('/gate-approvals/data', [SuperController::class, 'gate_approvals_data'])->name('gate_approvals.data');
+                Route::post('/gate-approvals/{id}/approve', [SuperController::class, 'gate_approval_approve'])->whereNumber('id')->name('gate_approvals.approve');
+                Route::post('/gate-approvals/{id}/reject', [SuperController::class, 'gate_approval_reject'])->whereNumber('id')->name('gate_approvals.reject');
+            });
+
+            // Redirect kompatibilitas untuk URI lama Transaksi (LOLO, Report Shift, Gate Approvals)
+            Route::redirect('/container/lolo', '/super/transaction/lolo');
+            Route::redirect('/container/lolo/create', '/super/transaction/lolo/create');
+            Route::get('/container/lolo/{id}', fn ($id) => redirect()->route('super.transaction.lolo.show', ['id' => $id]))->whereNumber('id');
+            Route::get('/container/lolo/{id}/edit', fn ($id) => redirect()->route('super.transaction.lolo.edit', ['id' => $id]))->whereNumber('id');
+            Route::get('/container/lolo/{id}/eir', fn ($id) => redirect()->route('super.transaction.lolo.eir', ['id' => $id]))->whereNumber('id');
+            Route::get('/container/lolo/{id}/surat-jalan', fn ($id) => redirect()->route('super.transaction.lolo.surat_jalan', ['id' => $id]))->whereNumber('id');
+            Route::redirect('/lolo/report', '/super/transaction/lolo/report');
+            Route::redirect('/gate-approvals', '/super/transaction/gate-approvals');
+
+            // Redirect kompatibilitas untuk URI lama Master Kontainer
+            Route::redirect('/container', '/super/master-data/container');
             Route::get('/container/stock', [SuperController::class, 'container_stock'])->name('container_stock');
+            Route::post('/container/stock/data', [SuperController::class, 'container_stock_data'])->name('container_stock_data');
             
-            // Container Daily & Shift Movement Report
-            Route::match(['get', 'post'], '/container/report', [SuperController::class, 'container_report'])->name('container_report');
-            Route::match(['get', 'post'], '/container/report/export', [SuperController::class, 'container_report_export'])->name('container_report_export');
-            
-            // Route Import & Export Container
-            Route::get('/container/import', [SuperController::class, 'container_import_page'])->name('container_import_page');
-            Route::post('/container/import', [SuperController::class, 'container_import'])->name('container_import');
-            Route::get('/container/import/check', [SuperController::class, 'container_import_check'])->name('container_import_check');
-            Route::post('/container/import/commit', [SuperController::class, 'container_import_commit'])->name('container_import_commit');
-            Route::get('/container/import-update', [SuperController::class, 'container_import_update_page'])->name('container_import_update_page');
-            Route::post('/container/import-update', [SuperController::class, 'container_import_update'])->name('container_import_update');
-            Route::get('/container/import-update/check', [SuperController::class, 'container_import_update_check'])->name('container_import_update_check');
-            Route::post('/container/import-update/commit', [SuperController::class, 'container_import_update_commit'])->name('container_import_update_commit');
+
+            // Route Import Stock Container
             Route::post('/container/stock/import', [SuperController::class, 'container_stock_import'])->name('container_stock_import');
-            Route::post('/container/batch-update', [SuperController::class, 'container_batch_update'])->name('container_batch_update');
-            Route::get('/container/template', [SuperController::class, 'container_template'])->name('container_template');
-            Route::get('/container/template-update', [SuperController::class, 'container_template_update'])->name('container_template_update');
-            Route::get('/container/export', [SuperController::class, 'container_export'])->name('container_export');
             
             // Receiving (Gate-In) Separate Page & Form & Import/Export
             Route::get('/container/receiving', [SuperController::class, 'container_receiving'])->name('container_receiving');
@@ -124,23 +150,45 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/container/delivery/{id}/pdf', [SuperController::class, 'container_delivery_pdf'])->name('container_delivery_pdf');
             Route::get('/container/delivery/{id}/pdf-preview', [SuperController::class, 'container_delivery_pdf_preview'])->name('container_delivery_pdf_preview');
 
-            // LOLO Terpadu (Semua LOLO, Receiving, Delivery) & Tambah LOLO
-            Route::get('/container/lolo', [SuperController::class, 'container_lolo'])->name('container_lolo');
-            Route::post('/container/lolo/data', [SuperController::class, 'container_lolo_data'])->name('container_lolo_data');
-            Route::get('/container/lolo/create', [SuperController::class, 'container_lolo_create'])->name('container_lolo_create');
-            Route::post('/container/lolo', [SuperController::class, 'container_lolo_store'])->name('container_lolo_store');
-            Route::get('/container/lolo/{id}', [SuperController::class, 'container_lolo_show'])->whereNumber('id')->name('container_lolo_show');
-            Route::get('/container/lolo/{id}/eir', [SuperController::class, 'container_lolo_eir'])->whereNumber('id')->name('container_lolo_eir');
-            Route::get('/container/lolo/{id}/edit', [SuperController::class, 'container_lolo_edit'])->whereNumber('id')->name('container_lolo_edit');
-            Route::put('/container/lolo/{id}', [SuperController::class, 'container_lolo_update'])->whereNumber('id')->name('container_lolo_update');
-            Route::delete('/container/lolo/{id}', [SuperController::class, 'container_lolo_destroy'])->whereNumber('id')->name('container_lolo_destroy');
 
-            // Master Data -> Komoditi CRUD
+            // Master Data -> Kontainer & Komoditi
             Route::prefix('master-data')->name('master_data.')->group(function () {
+                // Master Kontainer
+                Route::get('/container', [SuperController::class, 'container'])->name('container');
+                Route::post('/container/data', [SuperController::class, 'container_data'])->name('container.data');
+                Route::get('/container/import', [SuperController::class, 'container_import_page'])->name('container.import');
+                Route::post('/container/import', [SuperController::class, 'container_import'])->name('container.import.store');
+                Route::get('/container/import/check', [SuperController::class, 'container_import_check'])->name('container.import.check');
+                Route::post('/container/import/commit', [SuperController::class, 'container_import_commit'])->name('container.import.commit');
+                Route::post('/container/batch-update', [SuperController::class, 'container_batch_update'])->name('container.batch_update');
+                Route::get('/container/template', [SuperController::class, 'container_template'])->name('container.template');
+
+                // Import Update Kontainer MLO (Stage -> Check -> Commit)
+                Route::get('/container/mlo-import', [SuperController::class, 'container_mlo_import_page'])->name('container.mlo_import');
+                Route::post('/container/mlo-import/stage', [SuperController::class, 'container_mlo_import_stage'])->name('container.mlo_import.stage');
+                Route::get('/container/mlo-import/check', [SuperController::class, 'container_mlo_import_check'])->name('container.mlo_import.check');
+                Route::post('/container/mlo-import/commit', [SuperController::class, 'container_mlo_import_commit'])->name('container.mlo_import.commit');
+                Route::get('/container/mlo-import/template', [SuperController::class, 'container_mlo_import_template'])->name('container.mlo_import.template');
+
+                // Detail, Tracking, Log, Edit & Delete Master Kontainer
+                Route::get('/container/{id}/detail', [SuperController::class, 'container_detail'])->name('container.detail');
+                Route::get('/container/{id}/tracking', [SuperController::class, 'container_detail'])->name('container.tracking');
+                Route::post('/container/{id}/logs', [SuperController::class, 'container_log_store'])->name('container.logs.store');
+                Route::post('/container/{id}/trackings', [SuperController::class, 'container_tracking_store'])->name('container.trackings.store');
+                Route::get('/container/{id}/logs-data', [SuperController::class, 'container_logs_data'])->name('container.logs.data');
+                Route::get('/container/{id}/edit', [SuperController::class, 'container_edit'])->name('container.edit');
+                Route::put('/container/{id}', [SuperController::class, 'container_update'])->name('container.update');
+                Route::post('/container/{id}/update', [SuperController::class, 'container_update'])->name('container.update_post');
+                Route::delete('/container/{id}', [SuperController::class, 'container_destroy'])->name('container.destroy');
+                Route::get('/container/{id}', [SuperController::class, 'container_detail'])->name('container.show');
+
+                // Master Komoditi
                 Route::get('/komoditi', [SuperController::class, 'komoditi_index'])->name('komoditi');
+                Route::get('/komoditi/create', [SuperController::class, 'komoditi_create'])->name('komoditi.create');
                 Route::post('/komoditi', [SuperController::class, 'komoditi_store'])->name('komoditi.store');
-                Route::put('/komoditi/{id}', [SuperController::class, 'komoditi_update'])->name('komoditi.update');
-                Route::delete('/komoditi/{id}', [SuperController::class, 'komoditi_destroy'])->name('komoditi.destroy');
+                Route::get('/komoditi/{id}/edit', [SuperController::class, 'komoditi_edit'])->whereNumber('id')->name('komoditi.edit');
+                Route::put('/komoditi/{id}', [SuperController::class, 'komoditi_update'])->whereNumber('id')->name('komoditi.update');
+                Route::delete('/komoditi/{id}', [SuperController::class, 'komoditi_destroy'])->whereNumber('id')->name('komoditi.destroy');
             });
 
             // Nopol Auto-complete & Auto-correct Endpoint dari tabel container_lolo
@@ -166,7 +214,10 @@ Route::middleware(['auth'])->group(function () {
 
             // Container Damage Management Routes (FK -> container_lolo)
             Route::get('/container/damage', [SuperController::class, 'container_damage'])->name('container_damage');
+            Route::get('/container/damage/create', [SuperController::class, 'container_damage_create'])->name('container_damage_create');
             Route::post('/container/damage', [SuperController::class, 'container_damage_store'])->name('container_damage_store');
+            Route::get('/container/damage/{id}', [SuperController::class, 'container_damage_show'])->whereNumber('id')->name('container_damage_show');
+            Route::get('/container/damage/{id}/edit', [SuperController::class, 'container_damage_edit'])->whereNumber('id')->name('container_damage_edit');
             Route::put('/container/damage/{id}', [SuperController::class, 'container_damage_update'])->whereNumber('id')->name('container_damage_update');
             Route::delete('/container/damage/{id}', [SuperController::class, 'container_damage_destroy'])->whereNumber('id')->name('container_damage_destroy');
 
@@ -182,8 +233,9 @@ Route::middleware(['auth'])->group(function () {
 
             // Yard Occupancy & Block Capacity Separate Page
             Route::get('/container/yard', [SuperController::class, 'container_yard'])->name('container_yard');
-            Route::post('/container/yard/{id}/update', [SuperController::class, 'container_yard_update'])->name('container_yard_update');
-            Route::get('/container/occupancy', [SuperController::class, 'container_yard'])->name('container_yard_alias');
+            Route::get('/container/yard/export', [SuperController::class, 'container_yard_export'])->name('container_yard_export');
+            Route::post('/container/yard/{id}/update', [SuperController::class, 'container_yard_update'])->whereNumber('id')->name('container_yard_update');
+            Route::get('/container/occupancy', fn () => redirect()->route('super.container_yard'))->name('container_yard_alias');
             Route::get('/container/yard/block/{block}', [SuperController::class, 'container_yard_block'])->name('container_yard_block');
             Route::post('/container/yard/block/{id}/update', [SuperController::class, 'container_yard_block_update'])->name('container_yard_block_update');
 
@@ -191,50 +243,61 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/container/yard/block/{id}/detail', [SuperController::class, 'container_block_detail_store'])->name('container_block_detail_store');
             Route::post('/container/yard/block/{id}/detail/batch', [SuperController::class, 'container_block_detail_batch_store'])->name('container_block_detail_batch_store');
             Route::post('/container/yard/block/{id}/detail/batch-action', [SuperController::class, 'container_block_detail_batch_action'])->name('container_block_detail_batch_action');
-            Route::put('/container/yard/block/detail/{detailId}', [SuperController::class, 'container_block_detail_update'])->name('container_block_detail_update');
-            Route::post('/container/yard/block/detail/{detailId}/update', [SuperController::class, 'container_block_detail_update'])->name('container_block_detail_update_post');
-            Route::delete('/container/yard/block/detail/{detailId}', [SuperController::class, 'container_block_detail_destroy'])->name('container_block_detail_destroy');
-            Route::post('/container/yard/block/detail/{detailId}/delete', [SuperController::class, 'container_block_detail_destroy'])->name('container_block_detail_destroy_post');
+            Route::put('/container/yard/block/detail/{detailId}', [SuperController::class, 'container_block_detail_update'])->whereNumber('detailId')->name('container_block_detail_update');
+            Route::post('/container/yard/block/detail/{detailId}/update', [SuperController::class, 'container_block_detail_update'])->whereNumber('detailId')->name('container_block_detail_update_post');
+            Route::delete('/container/yard/block/detail/{detailId}', [SuperController::class, 'container_block_detail_destroy'])->whereNumber('detailId')->name('container_block_detail_destroy');
+            Route::post('/container/yard/block/detail/{detailId}/delete', [SuperController::class, 'container_block_detail_destroy'])->whereNumber('detailId')->name('container_block_detail_destroy_post');
 
             Route::post('/container/yard/block/{id}/plot', [SuperController::class, 'container_yard_plot_store'])->name('container_yard_plot_store');
-            Route::put('/container/yard/plot/{id}', [SuperController::class, 'container_yard_plot_update'])->name('container_yard_plot_update');
-            Route::post('/container/yard/plot/{id}/update', [SuperController::class, 'container_yard_plot_update'])->name('container_yard_plot_update_post');
-            Route::post('/container/yard/plot/{id}/status', [SuperController::class, 'container_yard_plot_status'])->name('container_yard_plot_status');
-            Route::delete('/container/yard/plot/{id}', [SuperController::class, 'container_yard_plot_destroy'])->name('container_yard_plot_destroy');
-            Route::post('/container/yard/plot/{id}/delete', [SuperController::class, 'container_yard_plot_destroy'])->name('container_yard_plot_destroy_post');
+            Route::put('/container/yard/plot/{id}', [SuperController::class, 'container_yard_plot_update'])->whereNumber('id')->name('container_yard_plot_update');
+            Route::post('/container/yard/plot/{id}/update', [SuperController::class, 'container_yard_plot_update'])->whereNumber('id')->name('container_yard_plot_update_post');
+            Route::post('/container/yard/plot/{id}/status', [SuperController::class, 'container_yard_plot_status'])->whereNumber('id')->name('container_yard_plot_status');
+            Route::delete('/container/yard/plot/{id}', [SuperController::class, 'container_yard_plot_destroy'])->whereNumber('id')->name('container_yard_plot_destroy');
+            Route::post('/container/yard/plot/{id}/delete', [SuperController::class, 'container_yard_plot_destroy'])->whereNumber('id')->name('container_yard_plot_destroy_post');
             Route::post('/container/yard/block/{id}/fifo', [SuperController::class, 'container_yard_block_fifo_update'])->name('container_yard_block_fifo_update');
             Route::post('/container/yard/block/{id}/fifo-toggle', [SuperController::class, 'container_yard_block_fifo_toggle'])->name('container_yard_block_fifo_toggle');
             Route::post('/container/yard/fifo/reset-defaults', [SuperController::class, 'container_yard_fifo_reset_defaults'])->name('container_yard_fifo_reset_defaults');
             Route::post('/container/yard/fifo-vessel', [SuperController::class, 'container_yard_fifo_vessel_store'])->name('container_yard_fifo_vessel_store');
-            Route::put('/container/yard/fifo-vessel/{id}', [SuperController::class, 'container_yard_fifo_vessel_update'])->name('container_yard_fifo_vessel_update');
-            Route::post('/container/yard/fifo-vessel/{id}/update', [SuperController::class, 'container_yard_fifo_vessel_update'])->name('container_yard_fifo_vessel_update_post');
-            Route::post('/container/yard/fifo-vessel/{id}/toggle', [SuperController::class, 'container_yard_fifo_vessel_toggle'])->name('container_yard_fifo_vessel_toggle');
-            Route::delete('/container/yard/fifo-vessel/{id}', [SuperController::class, 'container_yard_fifo_vessel_destroy'])->name('container_yard_fifo_vessel_destroy');
-            Route::post('/container/yard/fifo-vessel/{id}/delete', [SuperController::class, 'container_yard_fifo_vessel_destroy'])->name('container_yard_fifo_vessel_destroy_post');
+            Route::put('/container/yard/fifo-vessel/{id}', [SuperController::class, 'container_yard_fifo_vessel_update'])->whereNumber('id')->name('container_yard_fifo_vessel_update');
+            Route::post('/container/yard/fifo-vessel/{id}/update', [SuperController::class, 'container_yard_fifo_vessel_update'])->whereNumber('id')->name('container_yard_fifo_vessel_update_post');
+            Route::post('/container/yard/fifo-vessel/{id}/toggle', [SuperController::class, 'container_yard_fifo_vessel_toggle'])->whereNumber('id')->name('container_yard_fifo_vessel_toggle');
+            Route::delete('/container/yard/fifo-vessel/{id}', [SuperController::class, 'container_yard_fifo_vessel_destroy'])->whereNumber('id')->name('container_yard_fifo_vessel_destroy');
+            Route::post('/container/yard/fifo-vessel/{id}/delete', [SuperController::class, 'container_yard_fifo_vessel_destroy'])->whereNumber('id')->name('container_yard_fifo_vessel_destroy_post');
 
-            // Yard Position Modification & Detail
+            // Yard Position Modification
             Route::get('/container/{id}/edit-yard', [SuperController::class, 'container_edit_yard'])->name('container_edit_yard');
             Route::post('/container/{id}/update-yard', [SuperController::class, 'container_update_yard'])->name('container_update_yard');
-            Route::get('/container/{id}/detail', [SuperController::class, 'container_detail'])->name('container_detail');
-            Route::get('/container/{id}/tracking', [SuperController::class, 'container_detail'])->name('container_tracking');
-            Route::post('/container/{id}/logs', [SuperController::class, 'container_log_store'])->name('container_log_store');
-            Route::post('/container/{id}/trackings', [SuperController::class, 'container_tracking_store'])->name('container_tracking_store');
-            Route::get('/container/{id}/logs-data', [SuperController::class, 'container_logs_data'])->name('container_logs_data');
-            Route::get('/container/{id}/edit', [SuperController::class, 'container_edit'])->name('container_edit');
-            Route::put('/container/{id}', [SuperController::class, 'container_update'])->name('container_update');
-            Route::post('/container/{id}/update', [SuperController::class, 'container_update'])->name('container_update_post');
-            Route::delete('/container/{id}', [SuperController::class, 'container_destroy'])->name('container_destroy');
+
+            // Container MLO CRUD (tabel container_mlo)
+            Route::get('/container/mlo', [SuperController::class, 'container_mlo'])->name('container_mlo');
+            Route::get('/container/mlo/create', [SuperController::class, 'container_mlo_create'])->name('container_mlo_create');
+            Route::post('/container/mlo', [SuperController::class, 'container_mlo_store'])->name('container_mlo_store');
+            Route::get('/container/mlo/{id}/containers', [SuperController::class, 'container_mlo_containers'])->whereNumber('id')->name('container_mlo_containers');
+            Route::post('/container/filtered-containers/data', [SuperController::class, 'container_filtered_data'])->name('container_filtered_data');
+            Route::get('/container/mlo/{id}', [SuperController::class, 'container_mlo_show'])->whereNumber('id')->name('container_mlo_show');
+            Route::get('/container/mlo/{id}/edit', [SuperController::class, 'container_mlo_edit'])->whereNumber('id')->name('container_mlo_edit');
+            Route::put('/container/mlo/{id}', [SuperController::class, 'container_mlo_update'])->whereNumber('id')->name('container_mlo_update');
+            Route::delete('/container/mlo/{id}', [SuperController::class, 'container_mlo_destroy'])->whereNumber('id')->name('container_mlo_destroy');
 
             // Container Categories & Grades Management Routes
             Route::get('/container/categories', [SuperController::class, 'container_categories'])->name('container_categories');
+            Route::get('/container/categories/create', [SuperController::class, 'container_category_create'])->name('container_category_create');
             Route::post('/container/categories', [SuperController::class, 'container_category_store'])->name('container_category_store');
+            Route::get('/container/categories/{id}/containers', [SuperController::class, 'container_category_containers'])->whereNumber('id')->name('container_category_containers');
+            Route::get('/container/categories/{id}', [SuperController::class, 'container_category_show'])->whereNumber('id')->name('container_category_show');
+            Route::get('/container/categories/{id}/edit', [SuperController::class, 'container_category_edit'])->whereNumber('id')->name('container_category_edit');
             Route::put('/container/categories/{id}', [SuperController::class, 'container_category_update'])->name('container_category_update');
             Route::post('/container/categories/{id}/update', [SuperController::class, 'container_category_update'])->name('container_category_update_post');
             Route::delete('/container/categories/{id}', [SuperController::class, 'container_category_destroy'])->name('container_category_destroy');
             Route::post('/container/categories/{id}/delete', [SuperController::class, 'container_category_destroy'])->name('container_category_destroy_post');
             Route::post('/container/categories/{id}/toggle', [SuperController::class, 'container_category_toggle'])->name('container_category_toggle');
 
+            Route::get('/container/grades', [SuperController::class, 'container_grades'])->name('container_grades');
+            Route::get('/container/grades/create', [SuperController::class, 'container_grade_create'])->name('container_grade_create');
             Route::post('/container/grades', [SuperController::class, 'container_grade_store'])->name('container_grade_store');
+            Route::get('/container/grades/{id}/containers', [SuperController::class, 'container_grade_containers'])->whereNumber('id')->name('container_grade_containers');
+            Route::get('/container/grades/{id}', [SuperController::class, 'container_grade_show'])->whereNumber('id')->name('container_grade_show');
+            Route::get('/container/grades/{id}/edit', [SuperController::class, 'container_grade_edit'])->whereNumber('id')->name('container_grade_edit');
             Route::put('/container/grades/{id}', [SuperController::class, 'container_grade_update'])->name('container_grade_update');
             Route::post('/container/grades/{id}/update', [SuperController::class, 'container_grade_update'])->name('container_grade_update_post');
             Route::delete('/container/grades/{id}', [SuperController::class, 'container_grade_destroy'])->name('container_grade_destroy');
@@ -244,9 +307,12 @@ Route::middleware(['auth'])->group(function () {
             // Container Sizes & Types (20_GP, 40_HC, etc.) Management Routes
             Route::get('/container/sizes', [SuperController::class, 'container_sizes'])->name('container_sizes');
             Route::get('/container/types', [SuperController::class, 'container_sizes'])->name('container_types');
+            Route::get('/container/sizes/create', [SuperController::class, 'container_type_create'])->name('container_type_create');
+            Route::post('/container/sizes', [SuperController::class, 'container_type_store'])->name('container_type_store');
+            Route::get('/container/sizes/{id}/containers', [SuperController::class, 'container_type_containers'])->whereNumber('id')->name('container_type_containers');
+            Route::get('/container/sizes/{id}', [SuperController::class, 'container_type_detail'])->whereNumber('id')->name('container_type_show');
             Route::get('/container/sizes/{id}/detail', [SuperController::class, 'container_type_detail'])->name('container_type_detail');
             Route::get('/container/sizes/{id}/edit', [SuperController::class, 'container_type_edit'])->name('container_type_edit');
-            Route::post('/container/sizes', [SuperController::class, 'container_type_store'])->name('container_type_store');
             Route::put('/container/sizes/{id}', [SuperController::class, 'container_type_update'])->name('container_type_update');
             Route::post('/container/sizes/{id}/update', [SuperController::class, 'container_type_update'])->name('container_type_update_post');
             Route::delete('/container/sizes/{id}', [SuperController::class, 'container_type_destroy'])->name('container_type_destroy');
@@ -396,7 +462,40 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/document/{id}/download', [SuperController::class, 'document_download'])->name('document_download');
             
             Route::get('/reports', [SuperController::class, 'reports'])->name('reports');
+            Route::get('/reports/vessel', [SuperController::class, 'reports_vessel'])->name('reports.vessel');
+            Route::post('/reports/vessel/data', [SuperController::class, 'reports_vessel_data'])->name('reports.vessel.data');
+            Route::post('/reports/vessel/detail', [SuperController::class, 'reports_vessel_detail_open'])->name('reports.vessel.detail.open');
+            Route::get('/reports/vessel/detail', [SuperController::class, 'reports_vessel_detail'])->name('reports.vessel.detail');
+            Route::post('/reports/vessel/detail/data', [SuperController::class, 'reports_vessel_detail_data'])->name('reports.vessel.detail.data');
+            Route::post('/reports/vessel/detail/export', [SuperController::class, 'reports_vessel_detail_export'])->name('reports.vessel.detail.export');
+            Route::post('/reports/vessel/export', [SuperController::class, 'reports_vessel_export'])->name('reports.vessel.export');
+
+            Route::get('/reports/mlo', [SuperController::class, 'reports_mlo'])->name('reports.mlo');
+            Route::post('/reports/mlo/data', [SuperController::class, 'reports_mlo_data'])->name('reports.mlo.data');
+            Route::post('/reports/mlo/detail', [SuperController::class, 'reports_mlo_detail_open'])->name('reports.mlo.detail.open');
+            Route::get('/reports/mlo/detail', [SuperController::class, 'reports_mlo_detail'])->name('reports.mlo.detail');
+            Route::post('/reports/mlo/detail/data', [SuperController::class, 'reports_mlo_detail_data'])->name('reports.mlo.detail.data');
+            Route::post('/reports/mlo/detail/export', [SuperController::class, 'reports_mlo_detail_export'])->name('reports.mlo.detail.export');
+            Route::post('/reports/mlo/export', [SuperController::class, 'reports_mlo_export'])->name('reports.mlo.export');
+
+            Route::get('/reports/early-stack-full', [SuperController::class, 'reports_early_stack_full'])->name('reports.early_stack_full');
+            Route::post('/reports/early-stack-full/data', [SuperController::class, 'reports_early_stack_full_data'])->name('reports.early_stack_full.data');
+            Route::post('/reports/early-stack-full/detail', [SuperController::class, 'reports_early_stack_full_detail_open'])->name('reports.early_stack_full.detail.open');
+            Route::get('/reports/early-stack-full/detail', [SuperController::class, 'reports_early_stack_full_detail'])->name('reports.early_stack_full.detail');
+            Route::post('/reports/early-stack-full/detail/data', [SuperController::class, 'reports_early_stack_full_detail_data'])->name('reports.early_stack_full.detail.data');
+            Route::post('/reports/early-stack-full/detail/export', [SuperController::class, 'reports_early_stack_full_detail_export'])->name('reports.early_stack_full.detail.export');
+            Route::post('/reports/early-stack-full/export', [SuperController::class, 'reports_early_stack_full_export'])->name('reports.early_stack_full.export');
+
             Route::get('/settings', [SuperController::class, 'settings'])->name('settings');
+
+            // Activity Notifications (SuperAdmin)
+            Route::get('/notifications', [SuperController::class, 'notifications'])->name('notifications');
+            Route::post('/notifications/data', [SuperController::class, 'notifications_data'])->name('notifications.data');
+            Route::get('/notifications/summary', [SuperController::class, 'notifications_summary'])->name('notifications.summary');
+            Route::post('/notifications/read-all', [SuperController::class, 'notifications_mark_all_read'])->name('notifications.read_all');
+            Route::post('/notifications/{id}/read', [SuperController::class, 'notifications_mark_read'])->whereNumber('id')->name('notifications.read');
+            Route::delete('/notifications/clear/read', [SuperController::class, 'notifications_clear_read'])->name('notifications.clear_read');
+            Route::delete('/notifications/{id}', [SuperController::class, 'notifications_destroy'])->whereNumber('id')->name('notifications.destroy');
 
             // News / Berita & Pengumuman Management
             Route::get('/news', [SuperController::class, 'news'])->name('news');
@@ -542,22 +641,92 @@ Route::middleware(['auth'])->group(function () {
 
             Route::get('/container/nopol-list', [SuperController::class, 'container_nopol_list'])->name('container_nopol_list');
 
+            Route::get('/container/mlo', [GateController::class, 'containerMlo'])->name('container_mlo');
+            Route::get('/container/mlo/{id}', [GateController::class, 'containerMloShow'])->whereNumber('id')->name('container_mlo_show');
+            Route::get('/container/mlo/{id}/containers', [GateController::class, 'containerMloContainers'])->whereNumber('id')->name('container_mlo_containers');
+            Route::post('/container/filtered-containers/data', [GateController::class, 'container_filtered_data'])->name('container_filtered_data');
+            Route::get('/container/washing', [GateController::class, 'washing'])->name('container_washing');
+            Route::get('/container/washing/{id}', [GateController::class, 'washingShow'])->whereNumber('id')->name('container_washing_show');
+
             Route::get('/container/yard', [GateController::class, 'yard'])->name('container_yard');
             Route::get('/container/yard/block/{block}', [GateController::class, 'yardBlock'])->name('container_yard_block');
 
             // Transaksi LOLO (Copy dari Super Admin)
             Route::get('/lolo', [GateController::class, 'container_lolo'])->name('container_lolo');
+            Route::get('/lolo/receiving', [GateController::class, 'container_lolo_receiving'])->name('lolo_receiving');
+            Route::get('/lolo/delivery', [GateController::class, 'container_lolo_delivery'])->name('lolo_delivery');
+            Route::get('/lolo/relokasi', [GateController::class, 'container_lolo_relokasi'])->name('lolo_relokasi');
             Route::post('/lolo/data', [GateController::class, 'container_lolo_data'])->name('container_lolo_data');
+            Route::post('/lolo/approvals/data', [GateController::class, 'loloApprovalsData'])->name('lolo_approvals_data');
             Route::get('/lolo/create', [GateController::class, 'container_lolo_create'])->name('container_lolo_create');
             Route::post('/lolo', [GateController::class, 'container_lolo_store'])->name('container_lolo_store');
             Route::get('/lolo/{id}', [GateController::class, 'container_lolo_show'])->whereNumber('id')->name('container_lolo_show');
             Route::get('/lolo/{id}/eir', [GateController::class, 'container_lolo_eir'])->whereNumber('id')->name('container_lolo_eir');
+            Route::get('/lolo/{id}/surat-jalan', [GateController::class, 'container_lolo_surat_jalan'])->whereNumber('id')->name('container_lolo_surat_jalan');
+            Route::post('/lolo/{id}/request-approval', [GateController::class, 'requestLoloApproval'])->whereNumber('id')->name('lolo_request_approval');
+            Route::get('/lolo/{id}/edit', [GateController::class, 'container_lolo_edit'])->whereNumber('id')->name('container_lolo_edit');
+            Route::put('/lolo/{id}', [GateController::class, 'container_lolo_update'])->whereNumber('id')->name('container_lolo_update');
+            Route::delete('/lolo/{id}', [GateController::class, 'container_lolo_destroy'])->whereNumber('id')->name('container_lolo_destroy');
+
+            // Laporan (Copy dari Super Admin)
+            Route::match(['get', 'post'], '/lolo/report', [GateController::class, 'container_report'])->name('lolo.report');
+            Route::match(['get', 'post'], '/lolo/report/export', [GateController::class, 'container_report_export'])->name('lolo.report.export');
+
+            Route::get('/reports', [GateController::class, 'reports'])->name('reports');
+            Route::get('/reports/vessel', [GateController::class, 'reports_vessel'])->name('reports.vessel');
+            Route::post('/reports/vessel/data', [GateController::class, 'reports_vessel_data'])->name('reports.vessel.data');
+            Route::post('/reports/vessel/detail', [GateController::class, 'reports_vessel_detail_open'])->name('reports.vessel.detail.open');
+            Route::get('/reports/vessel/detail', [GateController::class, 'reports_vessel_detail'])->name('reports.vessel.detail');
+            Route::post('/reports/vessel/detail/data', [GateController::class, 'reports_vessel_detail_data'])->name('reports.vessel.detail.data');
+            Route::post('/reports/vessel/detail/export', [GateController::class, 'reports_vessel_detail_export'])->name('reports.vessel.detail.export');
+            Route::post('/reports/vessel/export', [GateController::class, 'reports_vessel_export'])->name('reports.vessel.export');
+
+            Route::get('/reports/mlo', [GateController::class, 'reports_mlo'])->name('reports.mlo');
+            Route::post('/reports/mlo/data', [GateController::class, 'reports_mlo_data'])->name('reports.mlo.data');
+            Route::post('/reports/mlo/detail', [GateController::class, 'reports_mlo_detail_open'])->name('reports.mlo.detail.open');
+            Route::get('/reports/mlo/detail', [GateController::class, 'reports_mlo_detail'])->name('reports.mlo.detail');
+            Route::post('/reports/mlo/detail/data', [GateController::class, 'reports_mlo_detail_data'])->name('reports.mlo.detail.data');
+            Route::post('/reports/mlo/detail/export', [GateController::class, 'reports_mlo_detail_export'])->name('reports.mlo.detail.export');
+            Route::post('/reports/mlo/export', [GateController::class, 'reports_mlo_export'])->name('reports.mlo.export');
+
+            Route::get('/reports/early-stack-full', [GateController::class, 'reports_early_stack_full'])->name('reports.early_stack_full');
+            Route::post('/reports/early-stack-full/data', [GateController::class, 'reports_early_stack_full_data'])->name('reports.early_stack_full.data');
+            Route::post('/reports/early-stack-full/detail', [GateController::class, 'reports_early_stack_full_detail_open'])->name('reports.early_stack_full.detail.open');
+            Route::get('/reports/early-stack-full/detail', [GateController::class, 'reports_early_stack_full_detail'])->name('reports.early_stack_full.detail');
+            Route::post('/reports/early-stack-full/detail/data', [GateController::class, 'reports_early_stack_full_detail_data'])->name('reports.early_stack_full.detail.data');
+            Route::post('/reports/early-stack-full/detail/export', [GateController::class, 'reports_early_stack_full_detail_export'])->name('reports.early_stack_full.detail.export');
+            Route::post('/reports/early-stack-full/export', [GateController::class, 'reports_early_stack_full_export'])->name('reports.early_stack_full.export');
 
             // Master Data (Container & Komoditi - Read Only)
             Route::prefix('master-data')->group(function () {
                 Route::get('/container', [GateController::class, 'container'])->name('container');
+                Route::post('/container/data', [GateController::class, 'containerData'])->name('container_data');
+                Route::get('/container/{id}', [GateController::class, 'containerDetail'])->name('container_detail');
+                Route::get('/container/{id}/detail', [GateController::class, 'containerDetail'])->name('container_detail_alias');
                 Route::get('/komoditi', [GateController::class, 'komoditi_index'])->name('komoditi');
             });
+        });
+
+    // --- KELOMPOK TALLY ---
+    Route::prefix('tally')
+        ->name('tally.')
+        ->middleware(['role:tally'])
+        ->group(function () {
+            Route::get('/dashboard', [TallyController::class, 'dashboard'])->name('dashboard');
+
+            // Master Data
+            Route::prefix('master-data')->group(function () {
+                Route::get('/container', [TallyController::class, 'container'])->name('container');
+                Route::post('/container/data', [TallyController::class, 'containerData'])->name('container_data');
+                Route::get('/container/{id}', [TallyController::class, 'containerDetail'])->name('container_detail');
+                Route::get('/container/{id}/detail', [TallyController::class, 'containerDetail'])->name('container_detail_alias');
+                Route::get('/komoditi', [TallyController::class, 'komoditi'])->name('komoditi');
+            });
+
+            // Kontainer
+            Route::get('/container/mlo', [TallyController::class, 'containerMlo'])->name('container_mlo');
+            Route::get('/container/washing', [TallyController::class, 'washing'])->name('container_washing');
+            Route::get('/container/washing/{id}', [TallyController::class, 'washingShow'])->whereNumber('id')->name('container_washing_show');
         });
 
     // --- KELOMPOK ADMIN BIASA ---

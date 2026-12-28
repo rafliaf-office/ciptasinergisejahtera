@@ -17,14 +17,14 @@
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('super.finance.invoice_print', $invoice['id']) }}" target="_blank" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-bold text-indigo surface-soft-indigo border-primary-subtle rounded-3 shadow-sm">
+            <button type="button" data-href="{{ route('super.finance.invoice_print', $invoice['id']) }}" data-target="_blank" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-bold text-indigo surface-soft-indigo border-primary-subtle rounded-3 shadow-sm">
                 <i class="fa-solid fa-print text-indigo"></i>
                 <span>Cetak Faktur Ini</span>
-            </a>
-            <a href="{{ route('super.finance.invoices') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary border-secondary-subtle rounded-3">
+            </button>
+            <button type="button" data-href="{{ route('super.finance.invoices') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary border-secondary-subtle rounded-3">
                 <i class="fa-solid fa-list text-body-secondary"></i>
                 <span>Daftar Invoice</span>
-            </a>
+            </button>
         </div>
     </div>
 

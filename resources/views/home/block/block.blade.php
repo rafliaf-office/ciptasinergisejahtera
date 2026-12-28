@@ -434,7 +434,7 @@
          x-transition:leave="transition ease-in duration-150"
          x-transition:leave-start="opacity-100"
          x-transition:leave-end="opacity-0"
-         class="position-fixed inset-0 z-50 overflow-y-auto app-modal-backdrop backdrop-blur-xs d-flex align-items-center justify-content-center p-3"
+         class="position-fixed inset-0 z-50 d-none overflow-y-auto app-modal-backdrop backdrop-blur-xs d-flex align-items-center justify-content-center p-3"
          style="display: none;">
         
         <div @click.away="showModal = false" 

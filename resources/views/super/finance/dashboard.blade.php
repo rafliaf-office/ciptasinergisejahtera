@@ -22,18 +22,18 @@
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('super.finance.invoice_create') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-white btn-indigo rounded-3 shadow-sm">
+            <button type="button" data-href="{{ route('super.finance.invoice_create') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-white btn-indigo rounded-3 shadow-sm">
                 <i class="fa-solid fa-plus fs-xs"></i>
                 <span>Buat Invoice Baru</span>
-            </a>
-            <a href="{{ route('super.finance.profit_loss') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-medium text-body-secondary bg-body-tertiary border border-secondary-subtle rounded-3 shadow-sm">
+            </button>
+            <button type="button" data-href="{{ route('super.finance.profit_loss') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-medium text-body-secondary bg-body-tertiary border border-secondary-subtle rounded-3 shadow-sm">
                 <i class="fa-solid fa-chart-pie text-body-secondary"></i>
                 <span>Laporan Laba Rugi</span>
-            </a>
-            <a href="{{ route('super.finance.settings') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-medium text-body-secondary bg-body-tertiary border border-secondary-subtle rounded-3 shadow-sm">
+            </button>
+            <button type="button" data-href="{{ route('super.finance.settings') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-medium text-body-secondary bg-body-tertiary border border-secondary-subtle rounded-3 shadow-sm">
                 <i class="fa-solid fa-gear text-body-secondary"></i>
                 <span>Pengaturan PPN</span>
-            </a>
+            </button>
         </div>
     </div>
 
@@ -49,10 +49,10 @@
                 <p class="fs-xs text-danger mt-1">Total tunggakan sebesar <strong>Rp {{ number_format($metrics['total_overdue'], 0, ',', '.') }}</strong> memerlukan tindak lanjut penagihan kepada pelanggan.</p>
             </div>
         </div>
-        <a href="{{ route('super.finance.invoices', ['status' => 'overdue']) }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-danger bg-body border border-danger-subtle rounded-3 shadow-sm text-nowrap">
+        <button type="button" data-href="{{ route('super.finance.invoices', ['status' => 'overdue']) }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-danger bg-body border border-danger-subtle rounded-3 shadow-sm text-nowrap">
             <span>Lihat Tunggakan</span>
             <i class="fa-solid fa-arrow-right fs-2xs"></i>
-        </a>
+        </button>
     </div>
     @endif
 

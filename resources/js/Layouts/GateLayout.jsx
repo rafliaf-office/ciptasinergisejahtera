@@ -3,6 +3,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import AuthLoadingOverlay from '../Components/AuthLoadingOverlay';
 import FlashAlerts from '../Components/FlashAlerts';
 import FilePreviewModal from '../Components/FilePreviewModal';
+import AppBreadcrumb from '../Components/AppBreadcrumb';
 
 function SmartNavLink({ href, isActive, className, children, title }) {
     const ariaCurrent = isActive ? 'page' : undefined;
@@ -20,7 +21,7 @@ function SmartNavLink({ href, isActive, className, children, title }) {
     );
 }
 
-export default function GateLayout({ title, children }) {
+export default function GateLayout({ title, breadcrumbs = null, children }) {
     const { auth, current_url } = usePage().props;
     const pathname = (current_url || (typeof window !== 'undefined' ? window.location.pathname : '/gate/dashboard')).split('?')[0];
 
@@ -100,11 +101,13 @@ export default function GateLayout({ title, children }) {
 
     const isMasterDataSection = pathname.startsWith('/gate/master-data');
     const isContainerSection = pathname.startsWith('/gate/container/');
-    const isTransaksiSection = pathname.startsWith('/gate/lolo');
+    const isTransaksiSection = pathname.startsWith('/gate/lolo') && !pathname.startsWith('/gate/lolo/report');
+    const isReportsSection = pathname.startsWith('/gate/reports') || pathname.startsWith('/gate/lolo/report');
     const [openMenus, setOpenMenus] = useState({
         master_data: isMasterDataSection,
         container: isContainerSection,
         transaksi: isTransaksiSection,
+        reports: isReportsSection,
     });
 
     useEffect(() => {
@@ -112,8 +115,9 @@ export default function GateLayout({ title, children }) {
             master_data: isMasterDataSection,
             container: isContainerSection,
             transaksi: isTransaksiSection,
+            reports: isReportsSection,
         });
-    }, [pathname, isMasterDataSection, isContainerSection, isTransaksiSection]);
+    }, [pathname, isMasterDataSection, isContainerSection, isTransaksiSection, isReportsSection]);
 
     useEffect(() => {
         try {
@@ -165,6 +169,18 @@ export default function GateLayout({ title, children }) {
         isActive: isContainerSection,
         items: [
             {
+                label: 'MLO Kontainer',
+                href: '/gate/container/mlo',
+                icon: 'fa-solid fa-ship',
+                isActive: pathname.startsWith('/gate/container/mlo'),
+            },
+            {
+                label: 'Washing Kontainer',
+                href: '/gate/container/washing',
+                icon: 'fa-solid fa-soap',
+                isActive: pathname.startsWith('/gate/container/washing'),
+            },
+            {
                 label: 'Lihat Blok Yard',
                 href: '/gate/container/yard',
                 icon: 'fa-solid fa-cubes-stacked',
@@ -183,13 +199,57 @@ export default function GateLayout({ title, children }) {
                 label: 'Lolo',
                 href: '/gate/lolo',
                 icon: 'fa-solid fa-truck-ramp-box',
-                isActive: pathname === '/gate/lolo' || /^\/gate\/lolo\/\d+(\/edit)?$/.test(pathname),
+                isActive:
+                    pathname === '/gate/lolo' ||
+                    pathname === '/gate/lolo/receiving' ||
+                    pathname === '/gate/lolo/delivery' ||
+                    pathname === '/gate/lolo/relokasi' ||
+                    /^\/gate\/lolo\/\d+(\/edit)?$/.test(pathname),
             },
             {
                 label: 'Tambah Lolo',
                 href: '/gate/lolo/create',
                 icon: 'fa-solid fa-dolly',
                 isActive: pathname === '/gate/lolo/create',
+            },
+        ],
+    };
+
+    const reportsGroup = {
+        key: 'reports',
+        label: 'Laporan',
+        icon: 'fa-solid fa-chart-pie',
+        isActive: isReportsSection,
+        items: [
+            {
+                label: 'Ringkasan Laporan',
+                href: '/gate/reports',
+                icon: 'fa-solid fa-chart-pie',
+                isActive: pathname === '/gate/reports',
+            },
+            {
+                label: 'Laporan Harian Per Shift',
+                href: '/gate/lolo/report',
+                icon: 'fa-solid fa-table-list',
+                isActive: pathname.startsWith('/gate/lolo/report'),
+            },
+            {
+                label: 'Laporan Per Kapal',
+                href: '/gate/reports/vessel',
+                icon: 'fa-solid fa-ship',
+                isActive: pathname.startsWith('/gate/reports/vessel'),
+            },
+            {
+                label: 'Laporan Per MLO',
+                href: '/gate/reports/mlo',
+                icon: 'fa-solid fa-building-flag',
+                isActive: pathname.startsWith('/gate/reports/mlo'),
+            },
+            {
+                label: 'Laporan Early Stack FULL',
+                href: '/gate/reports/early-stack-full',
+                icon: 'fa-solid fa-layer-group',
+                isActive: pathname.startsWith('/gate/reports/early-stack-full'),
             },
         ],
     };
@@ -464,8 +524,11 @@ export default function GateLayout({ title, children }) {
                             {/* 3. Kontainer Group (Master Read-Only, Lihat Blok) */}
                             {renderNavGroup(containerGroup)}
 
-                            {/* 3. Transaksi Group (Lolo, Tambah Lolo) */}
+                            {/* 4. Transaksi Group (Lolo, Tambah Lolo) */}
                             {renderNavGroup(transaksiGroup)}
+
+                            {/* 5. Laporan Group */}
+                            {renderNavGroup(reportsGroup)}
                         </nav>
                     </div>
                 </aside>
@@ -597,6 +660,7 @@ export default function GateLayout({ title, children }) {
 
                     {/* Content Window */}
                     <main className="flex-grow-1 p-3 p-md-4 overflow-y-auto bg-body-tertiary">
+                        <AppBreadcrumb role="gate" pathname={pathname} items={breadcrumbs} />
                         {children}
                     </main>
 

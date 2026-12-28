@@ -29,6 +29,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        date_default_timezone_set(config('app.timezone', 'Asia/Jakarta'));
+        \Carbon\Carbon::setLocale(config('app.locale', 'id'));
+
         Paginator::useBootstrapFive();
         Blade::withoutDoubleEncoding();
 
@@ -39,5 +42,22 @@ class AppServiceProvider extends ServiceProvider
         ContainerDetail::observe(ContainerDetailObserver::class);
         ContainerReceiving::observe(ContainerReceivingObserver::class);
         ContainerDelivery::observe(ContainerDeliveryObserver::class);
+
+        // Register Wildcard Eloquent Listeners for SuperAdmin Activity Notifications
+        \Illuminate\Support\Facades\Event::listen('eloquent.created: *', function (string $eventName, array $payload) {
+            if (($payload[0] ?? null) instanceof \Illuminate\Database\Eloquent\Model) {
+                \App\Services\ActivityNotificationService::captureModelEvent('created', $payload[0]);
+            }
+        });
+        \Illuminate\Support\Facades\Event::listen('eloquent.updated: *', function (string $eventName, array $payload) {
+            if (($payload[0] ?? null) instanceof \Illuminate\Database\Eloquent\Model) {
+                \App\Services\ActivityNotificationService::captureModelEvent('updated', $payload[0]);
+            }
+        });
+        \Illuminate\Support\Facades\Event::listen('eloquent.deleted: *', function (string $eventName, array $payload) {
+            if (($payload[0] ?? null) instanceof \Illuminate\Database\Eloquent\Model) {
+                \App\Services\ActivityNotificationService::captureModelEvent('deleted', $payload[0]);
+            }
+        });
     }
 }

@@ -50,7 +50,7 @@ export default function Login({ title, failed }) {
                 </div>
             )}
 
-            <form onSubmit={handleSubmit} noValidate>
+            <form onSubmit={handleSubmit} autoComplete="off" noValidate>
                 <div className="mb-3">
                     <label htmlFor="email" className="form-label fs-sm fw-medium text-body mb-1">
                         Email <span className="text-danger">*</span>
@@ -59,7 +59,7 @@ export default function Login({ title, failed }) {
                         id="email"
                         type="email"
                         name="email"
-                        autoComplete="username"
+                        autoComplete="off"
                         required
                         placeholder="Masukkan email"
                         value={data.email}
@@ -78,7 +78,7 @@ export default function Login({ title, failed }) {
                     value={data.password}
                     onChange={(e) => setData('password', e.target.value)}
                     placeholder="Masukkan kata sandi"
-                    autoComplete="current-password"
+                    autoComplete="off"
                     error={errors.password}
                 />
 

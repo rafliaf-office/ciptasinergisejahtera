@@ -25,16 +25,6 @@
             </div>
         </div>
     </div>
-    
-    <!-- 2. Quick Actions -->
-    <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-lg-between gap-3">
-        <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('super.container_export') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-success bg-body border-secondary-subtle rounded-3 shadow-sm cursor-pointer">
-                <i class="fa-solid fa-file-excel text-success"></i>
-                <span>Export Excel</span>
-            </a>
-        </div>
-    </div>
 
     <!-- 5. Main Data Table Card Container -->
     <div class="bg-body rounded-3 border-secondary-subtle shadow-sm overflow-hidden">
@@ -306,7 +296,7 @@
             <p class="fs-sm text-body-secondary mb-3" id="stock-deactivate-desc">
                 Kontainer yang dipilih akan diubah statusnya menjadi <strong>Tidak Aktif (Depot Out / CY Inactive)</strong>.
             </p>
-            <form id="stock-batch-deactivate-form" method="POST" action="{{ route('super.container_batch_update') }}">
+            <form id="stock-batch-deactivate-form" method="POST" action="{{ route('super.master_data.container.batch_update') }}">
                 @csrf
                 <input type="hidden" name="selected_ids" id="stock-deactivate-ids" value="[]">
                 <input type="hidden" name="status" value="depot out">
@@ -424,7 +414,7 @@
 
             <!-- Modal Footer -->
             <div class="pt-3 border-top border-secondary-subtle d-flex align-items-center justify-content-between gap-3">
-                <a href="{{ route('super.container_template') }}" class="d-inline-flex align-items-center gap-2 fs-xs fw-semibold text-warning cursor-pointer">
+                <a href="{{ route('super.master_data.container.template') }}" class="d-inline-flex align-items-center gap-2 fs-xs fw-semibold text-warning cursor-pointer">
                     <i class="fa-solid fa-download"></i>
                     <span>Unduh Template Master</span>
                 </a>
@@ -1756,7 +1746,7 @@
         const panel = document.getElementById('delete-modal-panel');
         const form = document.getElementById('delete-container-form');
 
-        form.action = `/super/container/${id}`;
+        form.action = `/super/master-data/container/${id}`;
         document.getElementById('del-modal-container').innerText = containerNum;
         document.getElementById('del-modal-customer').innerText = customer;
         document.getElementById('del-modal-info').innerText = size;

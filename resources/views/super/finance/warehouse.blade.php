@@ -22,10 +22,10 @@
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('super.finance.invoices') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-white btn-indigo rounded-3 shadow-sm">
+            <button type="button" data-href="{{ route('super.finance.invoices') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-white btn-indigo rounded-3 shadow-sm">
                 <i class="fa-solid fa-file-invoice fs-xs"></i>
                 <span>Buat Invoice Gudang</span>
-            </a>
+            </button>
         </div>
     </div>
 

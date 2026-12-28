@@ -26,10 +26,10 @@
         </div>
 
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            <a href="{{ route('super.contract_export_excel') }}" class="px-3 py-2 rounded-3 bg-body text-body-secondary border border-secondary-subtle fw-semibold fs-xs d-flex align-items-center gap-2 shadow-sm">
+            <button type="button" data-href="{{ route('super.contract_export_excel') }}" class="px-3 py-2 rounded-3 bg-body text-body-secondary border border-secondary-subtle fw-semibold fs-xs d-flex align-items-center gap-2 shadow-sm">
                 <i class="fa-solid fa-file-excel text-success fs-sm"></i>
                 <span>Export Excel</span>
-            </a>
+            </button>
 
             <button type="button" onclick="openCreateContractModal()" class="px-3 py-2 rounded-3 btn-indigo text-white fw-bold fs-xs d-flex align-items-center gap-2 shadow shadow-indigo-600/20 cursor-pointer">
                 <i class="fa-solid fa-plus"></i>
@@ -177,9 +177,9 @@
 
             <!-- Action Reset -->
             <div class="bs-lg-col-span-1 d-flex justify-content-end">
-                <a href="{{ route('super.contract') }}" title="Reset Filter" class="w-100 py-2 px-3 fs-xs bg-body-tertiary text-body-secondary rounded-3 fw-bold d-flex align-items-center justify-content-center gap-1 text-center">
+                <button type="button" data-href="{{ route('super.contract') }}" title="Reset Filter" class="border-0 w-100 py-2 px-3 fs-xs bg-body-tertiary text-body-secondary rounded-3 fw-bold d-flex align-items-center justify-content-center gap-1 text-center">
                     <i class="fa-solid fa-rotate-left"></i>
-                </a>
+                </button>
             </div>
 
         </form>
@@ -392,10 +392,10 @@
                                 </button>
 
                                 <!-- Tombol Cetak / PDF Preview -->
-                                <a href="{{ route('super.contract_print', $c['id']) }}" target="_blank" title="Cetak Dokumen MOU Ringkasan"
-                                    class="w-8 h-8 rounded-3 bg-body-tertiary text-body-secondary d-flex align-items-center justify-content-center">
+                                <button type="button" data-href="{{ route('super.contract_print', $c['id']) }}" data-target="_blank" title="Cetak Dokumen MOU Ringkasan"
+                                    class="border-0 w-8 h-8 rounded-3 bg-body-tertiary text-body-secondary d-flex align-items-center justify-content-center">
                                     <i class="fa-solid fa-print fs-xs"></i>
-                                </a>
+                                </button>
 
                                 <!-- Tombol Hapus / Terminasi -->
                                 <button type="button" onclick="openDeleteModal('{{ $c['id'] }}', '{{ $c['contract_number'] }}', '{{ $c['customer_name'] }}')" title="Hapus Kontrak"
@@ -1041,10 +1041,10 @@
                 Tutup
             </button>
             <div class="d-flex align-items-center gap-2">
-                <a id="dtl_print_btn" href="#" target="_blank" class="px-3 py-2 rounded-3 btn-indigo text-white fw-bold fs-xs shadow-sm d-flex align-items-center gap-2">
+                <button type="button" id="dtl_print_btn" data-href="#" data-target="_blank" class="px-3 py-2 rounded-3 btn-indigo text-white fw-bold fs-xs shadow-sm d-flex align-items-center gap-2">
                     <i class="fa-solid fa-print"></i>
                     <span>Cetak Ringkasan</span>
-                </a>
+                </button>
             </div>
         </div>
 
@@ -1384,7 +1384,7 @@
         document.getElementById('dtl_doc_size').innerText = contract.document_size || '2.0 MB';
         document.getElementById('dtl_notes').innerText = contract.notes || '-';
 
-        document.getElementById('dtl_print_btn').href = "/super/contract/" + contract.id + "/print";
+        document.getElementById('dtl_print_btn').dataset.href = "/super/contract/" + contract.id + "/print";
 
         document.getElementById('modalDetailContract').classList.remove('d-none');
         document.getElementById('modalDetailContract').classList.add('flex');

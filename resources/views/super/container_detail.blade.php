@@ -10,7 +10,7 @@
         <div class="d-flex align-items-center gap-2 fs-xs text-body-secondary flex-wrap">
             <span class="">Data Master</span>
             <span class="text-light">/</span>
-            <a href="{{ route('super.container') }}" class="">Kontainer</a>
+            <a href="{{ route('super.master_data.container') }}" class="">Kontainer</a>
             <span class="text-light">/</span>
             <span class="text-body-secondary">Detil</span>
             <span class="text-light">/</span>
@@ -19,11 +19,11 @@
 
         {{-- Kolom Kanan: Tombol Aksi --}}
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            <a href="{{ route('super.container') }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.href) : true;" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-medium text-body-secondary bg-body border border-secondary-subtle rounded-3 cursor-pointer shadow-sm" title="Kembali">
+            <a href="{{ route('super.master_data.container') }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.href) : true;" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-medium text-body-secondary bg-body border border-secondary-subtle rounded-3 cursor-pointer shadow-sm" title="Kembali">
                 <i class="fa-solid fa-arrow-left fs-2xs text-body-secondary"></i>
                 <span>Kembali</span>
             </a>
-            <a href="{{ route('super.container_edit', encrypt_id($item['id'])) }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-medium text-warning surface-soft-amber border border-warning-subtle rounded-3 cursor-pointer shadow-sm" title="Edit Kontainer & Container Detail">
+            <a href="{{ route('super.master_data.container.edit', encrypt_id($item['id'])) }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-medium text-warning surface-soft-amber border border-warning-subtle rounded-3 cursor-pointer shadow-sm" title="Edit Kontainer & Container Detail">
                 <i class="fa-solid fa-pen-to-square fs-2xs"></i>
                 <span>Edit Kontainer</span>
             </a>
@@ -357,7 +357,7 @@
             </button>
         </div>
 
-        <form action="{{ route('super.container_log_store', encrypt_id($item['id'])) }}" method="POST" class="py-3 bs-stack-3 fs-xs">
+        <form action="{{ route('super.master_data.container.logs.store', encrypt_id($item['id'])) }}" method="POST" class="py-3 bs-stack-3 fs-xs">
             @csrf
             <input type="hidden" name="container_number" value="{{ $item['container_number'] }}">
 
@@ -436,7 +436,7 @@
             </button>
         </div>
 
-        <form action="{{ route('super.container_tracking_store', encrypt_id($item['id'])) }}" method="POST" class="py-3 bs-stack-3 fs-xs">
+        <form action="{{ route('super.master_data.container.trackings.store', encrypt_id($item['id'])) }}" method="POST" class="py-3 bs-stack-3 fs-xs">
             @csrf
             <input type="hidden" name="container_number" value="{{ $item['container_number'] }}">
 

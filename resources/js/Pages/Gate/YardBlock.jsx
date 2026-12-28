@@ -1,9 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import GateLayout from '../../Layouts/GateLayout';
+import YardBlockSlotMap from '../../Components/YardBlockSlotMap';
 
 export default function YardBlock({
     title = 'Detail Blok | Gate - Cipta Sinergi Sejahtera',
+    blockKey = 'A',
     blockName = '-',
+    slots = 4,
+    rows = 6,
+    maxTier = 4,
+    slotMap = {},
     containers = [],
 }) {
     const [searchQuery, setSearchQuery] = useState('');
@@ -21,14 +27,19 @@ export default function YardBlock({
 
     return (
         <GateLayout title={title}>
-            <div className="bs-stack-4 w-100 pb-3">
+            <div className="bs-stack-4 w-100 pb-4">
                 <div className="bg-body rounded-4 border border-secondary-subtle p-3 p-md-4 shadow-sm d-flex flex-column flex-sm-row align-items-sm-center justify-content-sm-between gap-3">
-                    <div>
-                        <div className="fs-2xs fw-bold text-uppercase text-indigo">Level Gate • Detail Blok</div>
-                        <h1 className="fs-3 fw-bold text-body mb-0">Blok {blockName}</h1>
-                        <p className="fs-xs text-body-secondary mt-1 mb-0">
-                            Daftar kontainer yang berada di Blok {blockName} (hanya lihat).
-                        </p>
+                    <div className="d-flex align-items-center gap-3">
+                        <div className="w-10 h-10 rounded-3 surface-soft-indigo border border-primary-subtle d-flex align-items-center justify-content-center text-indigo flex-shrink-0">
+                            <i className="fa-solid fa-cubes-stacked fs-5" aria-hidden="true"></i>
+                        </div>
+                        <div>
+                            <div className="fs-2xs fw-bold text-uppercase text-indigo">Kontainer</div>
+                            <h1 className="fs-4 fw-bold text-body mb-0">{blockName}</h1>
+                            <p className="fs-xs text-body-secondary mt-1 mb-0">
+                                Daftar kontainer yang berada di {blockName}. Kontainer 40ft ke atas memakai 2 slot 20ft berurutan.
+                            </p>
+                        </div>
                     </div>
                     <button
                         type="button"
@@ -38,6 +49,18 @@ export default function YardBlock({
                         <i className="fa-solid fa-arrow-left me-1"></i>
                         Kembali ke Daftar Blok
                     </button>
+                </div>
+
+                {/* Visual Slot x Row Map */}
+                <div className="bg-body rounded-4 border border-secondary-subtle p-3 shadow-sm">
+                    <div className="fs-xs fw-bold text-body mb-1">Denah Slot × Row ({blockName})</div>
+                    <YardBlockSlotMap
+                        blockKey={blockKey}
+                        slots={slots}
+                        rows={rows}
+                        maxTier={maxTier}
+                        slotMap={slotMap}
+                    />
                 </div>
 
                 <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm overflow-hidden">
@@ -80,9 +103,19 @@ export default function YardBlock({
                                         <tr key={c.id || idx}>
                                             <td className="ps-3 fw-bold font-monospace text-indigo">{c.container_number || '-'}</td>
                                             <td className="px-3">{c.customer || '-'}</td>
-                                            <td className="px-3">{c.size || '-'}</td>
+                                            <td className="px-3">
+                                                <span>{c.size || '-'}</span>
+                                                {Number(c.slot_span) === 2 && (
+                                                    <span className="ms-1 badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fs-2xs">
+                                                        2 Slot
+                                                    </span>
+                                                )}
+                                            </td>
                                             <td className="px-3 font-monospace">
-                                                {c.slot || '-'} / {c.row || '-'} / {c.tier || '-'}
+                                                {Number(c.slot_span) === 2 && c.slot_end
+                                                    ? `Slot ${c.slot}–${c.slot_end}`
+                                                    : `Slot ${c.slot || '-'}`}{' '}
+                                                / Row {c.row || '-'} / Tier {c.tier || '-'}
                                             </td>
                                             <td className="pe-3">
                                                 <span className="badge surface-soft-cyan text-primary border border-info-subtle fs-2xs">

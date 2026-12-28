@@ -70,12 +70,13 @@ export default function WashingDeleteModal() {
                             </div>
                             <div>
                                 <h3 className="fs-6 fw-bold text-body mb-0">
-                                    Hapus Data Container Washing?
+                                    Pindahkan ke Sampah?
                                 </h3>
                                 <p className="fs-xs text-body-secondary mt-1 mb-0 lh-base">
-                                    Anda akan menghapus riwayat washing untuk{' '}
+                                    Riwayat washing untuk{' '}
                                     <strong className="text-body">{target.label}</strong> beserta seluruh
-                                    file dokumentasinya. Tindakan ini tidak dapat dibatalkan.
+                                    file dokumentasinya akan dipindahkan ke tab <strong>Sampah</strong> dan
+                                    dapat dipulihkan dalam 30 hari sebelum terhapus permanen secara otomatis.
                                 </p>
                             </div>
                         </div>

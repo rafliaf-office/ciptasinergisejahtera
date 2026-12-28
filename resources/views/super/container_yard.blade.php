@@ -30,7 +30,7 @@
             <div class="d-flex align-items-center gap-2 fs-xs fw-medium text-body-secondary mb-2">
                 <a href="{{ route('super.dashboard') }}" class="">Dashboard</a>
                 <i class="fa-solid fa-chevron-right fs-2xs text-body-secondary"></i>
-                <a href="{{ route('super.container') }}" class="">Kontainer</a>
+                <a href="{{ route('super.master_data.container') }}" class="">Kontainer</a>
                 <i class="fa-solid fa-chevron-right fs-2xs text-body-secondary"></i>
                 <span class="text-body fw-semibold">Container Yard & Plotting Bongkaran</span>
             </div>
@@ -441,6 +441,58 @@
                         </div>
 
                         <p class="fs-xs text-body-secondary mt-2 lh-lg">{{ $b['desc'] }}</p>
+
+                        <!-- Visual Slot x Row Seat Map Layout -->
+                        @php
+                            $smSlots = max(1, min(30, (int)($b['slots'] ?? 4)));
+                            $smRows = max(1, min(30, (int)($b['rows'] ?? 6)));
+                            $smMaxTier = max(1, (int)($b['max_tier'] ?? 4));
+                            $smMap = is_array($b['slot_map'] ?? null) ? $b['slot_map'] : [];
+                            $smUrl = route('super.container_yard_block', $b['key']);
+                        @endphp
+                        <div class="yard-slot-map-box mt-2">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2" style="font-size: 11px;">
+                                <div class="d-flex align-items-center gap-3 text-body-secondary fw-semibold">
+                                    <span class="d-inline-flex align-items-center gap-1">
+                                        <span class="yard-slot-swatch is-occupied" aria-hidden="true"></span>
+                                        Terisi
+                                    </span>
+                                    <span class="d-inline-flex align-items-center gap-1">
+                                        <span class="yard-slot-swatch is-empty" aria-hidden="true"></span>
+                                        Kosong
+                                    </span>
+                                </div>
+                                <span class="text-body-secondary font-monospace fw-semibold">
+                                    {{ $smSlots }} Slot × {{ $smRows }} Row • 40ft+ = 2 Slot
+                                </span>
+                            </div>
+                            <div class="yard-slot-map-scroll">
+                                <div class="yard-slot-grid" style="grid-template-columns: repeat({{ $smSlots }}, minmax(38px, 1fr));">
+                                    @for($smR = 1; $smR <= $smRows; $smR++)
+                                        @for($smS = 1; $smS <= $smSlots; $smS++)
+                                            @php
+                                                $smKey = $smR . '_' . $smS;
+                                                $smEntry = $smMap[$smKey] ?? null;
+                                                $smCount = (int)($smEntry['count'] ?? 0);
+                                                $smSpan = (int)($smEntry['span'] ?? 1);
+                                                $smRanges = is_array($smEntry['ranges'] ?? null) ? implode(', ', $smEntry['ranges']) : '';
+                                                $smOccupied = $smCount > 0;
+                                                $smContainers = is_array($smEntry['containers'] ?? null) ? implode(', ', $smEntry['containers']) : '';
+                                                $smSpanNote = ($smSpan >= 2 && $smRanges !== '') ? " • 2 Slot (Slot {$smRanges})" : '';
+                                                $smTitle = $smOccupied
+                                                    ? "Blok {$b['key']} • Row {$smR}, Slot {$smS}{$smSpanNote} — {$smCount}/{$smMaxTier} Tier ({$smContainers})"
+                                                    : "Blok {$b['key']} • Row {$smR}, Slot {$smS} — Kosong (0/{$smMaxTier} Tier)";
+                                            @endphp
+                                            <a href="{{ $smUrl }}"
+                                               title="{{ $smTitle }}"
+                                               class="yard-slot-cell {{ $smOccupied ? 'is-occupied' : 'is-empty' }}">
+                                                R{{ $smR }}S{{ $smS }}
+                                            </a>
+                                        @endfor
+                                    @endfor
+                                </div>
+                            </div>
+                        </div>
 
                         <!-- Capacity & Shipment Plotting Row inside Full-Width Card -->
                         <div class="mt-3 d-grid bs-cols-1 gap-3">
@@ -2406,8 +2458,8 @@
             condition: item.condition || 'available',
             jam_in_out: item.jam_in_out || item.created_at || '-',
             edit_yard_url: `/super/container/${item.hash_id || item.encrypted_id || item.id || item.container_id}/edit-yard`,
-            edit_url: `/super/container/${item.hash_id || item.encrypted_id || item.id || item.container_id}/edit`,
-            detail_url: `/super/container/${item.hash_id || item.encrypted_id || item.id || item.container_id}/detail`,
+            edit_url: `/super/master-data/container/${item.hash_id || item.encrypted_id || item.id || item.container_id}/edit`,
+            detail_url: `/super/master-data/container/${item.hash_id || item.encrypted_id || item.id || item.container_id}/detail`,
         };
     });
 

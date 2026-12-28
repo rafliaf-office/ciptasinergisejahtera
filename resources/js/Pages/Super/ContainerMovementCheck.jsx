@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
+import TablePagination from '../../Components/TablePagination';
 
 export default function ContainerMovementCheck({
     title = 'Pengecekan Batch Excel Receiving & Delivery',
@@ -8,7 +9,7 @@ export default function ContainerMovementCheck({
     meta = null,
     analysis: initialAnalysis = null,
     customers = [],
-    back_url = '/super/container',
+    back_url = '/super/master-data/container',
 }) {
     const { csrf_token } = usePage().props;
 
@@ -293,7 +294,7 @@ export default function ContainerMovementCheck({
         const formData = new FormData();
         formData.append('file', uploadFile);
         formData.append('default_movement', uploadDefaultMovement);
-        formData.append('redirect_route', meta?.redirect_route || 'super.container');
+        formData.append('redirect_route', meta?.redirect_route || 'super.master_data.container');
         if (uploadCustomerId) {
             formData.append('customer_id', uploadCustomerId);
         }
@@ -331,7 +332,7 @@ export default function ContainerMovementCheck({
             {
                 token,
                 default_movement: meta?.default_movement || 'auto',
-                redirect_route: meta?.redirect_route || 'super.container',
+                redirect_route: meta?.redirect_route || 'super.master_data.container',
                 customer_id: meta?.customer_id || '',
                 duplicate_handling: duplicateHandling,
                 validation_mode: validationMode,
@@ -373,13 +374,16 @@ export default function ContainerMovementCheck({
                     </div>
 
                     <div className="d-flex flex-wrap align-items-center gap-2">
-                        <a
-                            href="/super/container/movement/template"
+                        <button
+                            type="button"
+                            onClick={() => {
+                                window.location.assign('/super/container/movement/template');
+                            }}
                             className="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold rounded-3 border border-secondary-subtle bg-body text-body-secondary"
                         >
                             <i className="fa-solid fa-file-excel text-success" aria-hidden="true"></i>
                             Download Template
-                        </a>
+                        </button>
                         <button
                             type="button"
                             onClick={() => setShowUploadBox((v) => !v)}
@@ -801,66 +805,11 @@ export default function ContainerMovementCheck({
                                 </div>
 
                                 <div className="d-flex flex-wrap align-items-center gap-3">
-                                    <div className="d-flex align-items-center gap-1">
-                                        <button
-                                            type="button"
-                                            disabled={safePage <= 1}
-                                            onClick={() => setCurrentPage(1)}
-                                            aria-label="Halaman pertama"
-                                            className="px-2 py-2 rounded-3 border border-secondary-subtle bg-body text-body-secondary cursor-pointer"
-                                        >
-                                            &laquo;
-                                        </button>
-                                        <button
-                                            type="button"
-                                            disabled={safePage <= 1}
-                                            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                            aria-label="Halaman sebelumnya"
-                                            className="px-2 py-2 rounded-3 border border-secondary-subtle bg-body text-body-secondary cursor-pointer"
-                                        >
-                                            &lt;
-                                        </button>
-
-                                        {pageNumbers.map((item) =>
-                                            typeof item === 'string' ? (
-                                                <span key={item} className="px-2 text-body-secondary user-select-none">
-                                                    ...
-                                                </span>
-                                            ) : (
-                                                <button
-                                                    key={item}
-                                                    type="button"
-                                                    onClick={() => setCurrentPage(item)}
-                                                    className={`min-w-[30px] px-2 py-2 rounded-3 border fs-xs fw-semibold cursor-pointer ${
-                                                        item === safePage
-                                                            ? 'border border-primary-subtle btn-indigo text-white shadow-sm'
-                                                            : 'border border-secondary-subtle bg-body text-body-secondary'
-                                                    }`}
-                                                >
-                                                    {item}
-                                                </button>
-                                            )
-                                        )}
-
-                                        <button
-                                            type="button"
-                                            disabled={safePage >= totalPages}
-                                            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                            aria-label="Halaman berikutnya"
-                                            className="px-2 py-2 rounded-3 border border-secondary-subtle bg-body text-body-secondary cursor-pointer"
-                                        >
-                                            &gt;
-                                        </button>
-                                        <button
-                                            type="button"
-                                            disabled={safePage >= totalPages}
-                                            onClick={() => setCurrentPage(totalPages)}
-                                            aria-label="Halaman terakhir"
-                                            className="px-2 py-2 rounded-3 border border-secondary-subtle bg-body text-body-secondary cursor-pointer"
-                                        >
-                                            &raquo;
-                                        </button>
-                                    </div>
+                                    <TablePagination
+                                        currentPage={safePage}
+                                        totalPages={totalPages}
+                                        onPageChange={setCurrentPage}
+                                    />
 
                                     <select
                                         value={pageSize >= 999999 ? 'all' : String(pageSize)}
@@ -932,12 +881,13 @@ export default function ContainerMovementCheck({
                                         Cek terakhir: {lastCheckedAt}
                                     </span>
                                 )}
-                                <Link
-                                    href={back_url}
-                                    className="px-3 py-2 fs-xs fw-semibold rounded-3 bg-body-tertiary text-body-secondary"
+                                <button
+                                    type="button"
+                                    onClick={() => router.visit(back_url)}
+                                    className="px-3 py-2 fs-xs fw-semibold rounded-3 border-0 bg-body-tertiary text-body-secondary"
                                 >
                                     Batal
-                                </Link>
+                                </button>
                                 <button
                                     type="button"
                                     disabled={isSubmitting || isAnalyzing}

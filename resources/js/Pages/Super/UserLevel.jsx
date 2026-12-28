@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
+import TablePagination from '../../Components/TablePagination';
 
 export default function UserLevel({
     title = 'User Level | Super Admin - Cipta Sinergi Sejahtera',
@@ -75,13 +76,14 @@ export default function UserLevel({
                     </div>
 
                     <div className="d-flex align-items-center gap-2 flex-shrink-0">
-                        <Link
-                            href="/super/user/level/create"
-                            className="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 btn-indigo text-white fs-xs fw-semibold shadow-sm"
+                        <button
+                            type="button"
+                            onClick={() => router.visit('/super/user/level/create')}
+                            className="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 btn-indigo border-0 text-white fs-xs fw-semibold shadow-sm"
                         >
                             <i className="fa-solid fa-plus fs-xs" aria-hidden="true"></i>
                             <span>Tambah User Level</span>
-                        </Link>
+                        </button>
                     </div>
                 </div>
 
@@ -160,13 +162,14 @@ export default function UserLevel({
                                             </td>
                                             <td className="px-3 py-3">
                                                 <div className="d-flex align-items-center justify-content-center gap-2">
-                                                    <Link
-                                                        href={`/super/user/level/${lvl.user_level_id}/edit`}
-                                                        className="p-2 text-body-secondary rounded-3"
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => router.visit(`/super/user/level/${lvl.user_level_id}/edit`)}
+                                                        className="p-2 text-body-secondary border-0 bg-transparent rounded-3"
                                                         title="Edit User Level"
                                                     >
                                                         <i className="fa-regular fa-pen-to-square fs-sm" aria-hidden="true"></i>
-                                                    </Link>
+                                                    </button>
                                                     <button
                                                         type="button"
                                                         onClick={() => setDeleteTarget(lvl)}
@@ -212,38 +215,11 @@ export default function UserLevel({
                             </div>
 
                             {totalPages > 1 && (
-                                <div className="d-flex align-items-center gap-1 flex-wrap">
-                                    <button
-                                        type="button"
-                                        disabled={safePage <= 1}
-                                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                        className="px-2 py-2 rounded-3 border border-secondary-subtle bg-body text-body-secondary cursor-pointer"
-                                    >
-                                        <i className="fa-solid fa-chevron-left fs-2xs" aria-hidden="true"></i>
-                                    </button>
-                                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                                        <button
-                                            key={p}
-                                            type="button"
-                                            onClick={() => setCurrentPage(p)}
-                                            className={`min-w-[2rem] px-2 py-2 rounded-3 border fw-semibold cursor-pointer ${
-                                                p === safePage
-                                                    ? 'border btn-indigo border-primary-subtle text-white'
-                                                    : 'border border-secondary-subtle bg-body text-body-secondary'
-                                            }`}
-                                        >
-                                            {p}
-                                        </button>
-                                    ))}
-                                    <button
-                                        type="button"
-                                        disabled={safePage >= totalPages}
-                                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                        className="px-2 py-2 rounded-3 border border-secondary-subtle bg-body text-body-secondary cursor-pointer"
-                                    >
-                                        <i className="fa-solid fa-chevron-right fs-2xs" aria-hidden="true"></i>
-                                    </button>
-                                </div>
+                                <TablePagination
+                                    currentPage={safePage}
+                                    totalPages={totalPages}
+                                    onPageChange={setCurrentPage}
+                                />
                             )}
                         </div>
                     )}

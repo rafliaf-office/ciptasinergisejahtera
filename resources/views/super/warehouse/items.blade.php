@@ -31,10 +31,10 @@
       <p class="fs-sm text-body-secondary mt-1">Kelola inventaris barang pelanggan, alokasi rak penyimpanan, dan monitoring batas minimum stok.</p>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
-      <a href="{{ route('super.warehouse.item_export', request()->query()) }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fs-xs fw-semibold shadow-sm">
+      <button type="button" data-href="{{ route('super.warehouse.item_export', request()->query()) }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fs-xs fw-semibold shadow-sm">
         <i class="fa-solid fa-file-excel text-success"></i>
         <span>Export Excel</span>
-      </a>
+      </button>
       <button type="button" onclick="openCreateItemModal()" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 btn-indigo text-white fs-xs fw-semibold shadow-sm">
         <i class="fa-solid fa-plus"></i>
         <span>Tambah Barang Baru</span>
@@ -110,9 +110,9 @@
         </select>
 
         @if(request()->hasAny(['search', 'customer_id', 'category', 'status', 'warehouse_id']))
-          <a href="{{ route('super.warehouse.items') }}" class="p-2 rounded-3 border border-secondary-subtle text-body-secondary flex-shrink-0" title="Reset Filter">
+          <button type="button" data-href="{{ route('super.warehouse.items') }}" class="bg-transparent p-2 rounded-3 border border-secondary-subtle text-body-secondary flex-shrink-0" title="Reset Filter">
             <i class="fa-solid fa-arrows-rotate fs-xs"></i>
-          </a>
+          </button>
         @endif
       </div>
 

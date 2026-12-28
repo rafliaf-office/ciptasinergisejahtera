@@ -116,7 +116,7 @@ class ContainerLogService
         $cNum = strtoupper(trim($containerNumber));
         if (!empty($cNum)) {
             try {
-                $latestLolo = ContainerLolo::when($containerId, fn ($q) => $q->where('container_id', $containerId))
+                $latestLolo = ContainerLolo::when($containerId, fn ($q) => $q->forContainer((int) $containerId))
                     ->when(!$containerId, fn ($q) => $q->whereHas('container', fn ($sub) => $sub->where('container_number', $cNum)))
                     ->orderByRaw('COALESCE(tanggal_shift, created_at) DESC')
                     ->orderBy('lolo_id', 'desc')
@@ -597,9 +597,9 @@ class ContainerLogService
             $container = $containerId ? Container::find($containerId) : Container::where('container_number', $cNumber)->first();
             $resolvedId = $containerId ?? $container?->container_id;
 
-            $loloRecords = ContainerLolo::with('customer')
-                ->where('container_number', $cNumber)
-                ->orderByRaw('COALESCE(jam_in_out, tanggal_shift, time_stamp) ASC')
+            $loloRecords = ContainerLolo::with(['customer', 'loloDetail', 'container'])
+                ->whereHas('container', fn ($q) => $q->where('container_number', $cNumber))
+                ->orderByRaw('COALESCE(tanggal_shift, created_at) ASC')
                 ->orderBy('lolo_id', 'asc')
                 ->get();
 

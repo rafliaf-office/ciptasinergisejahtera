@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
 
 const MOVEMENT_MODES = [
@@ -29,7 +29,7 @@ const MOVEMENT_MODES = [
 export default function ContainerMovementImport({
     title,
     defaultType = 'auto',
-    backUrl = '/super/container',
+    backUrl = '/super/master-data/container',
 }) {
     const fileInputRef = useRef(null);
     const [movementType, setMovementType] = useState(defaultType || 'auto');
@@ -39,7 +39,7 @@ export default function ContainerMovementImport({
     const [submitting, setSubmitting] = useState(false);
 
     const redirectRouteMap = {
-        auto: 'super.container',
+        auto: 'super.master_data.container',
         receiving: 'super.container_receiving',
         delivery: 'super.container_delivery',
     };
@@ -65,7 +65,7 @@ export default function ContainerMovementImport({
         formData.append('file', selectedFile);
         formData.append('default_movement', movementType);
         formData.append('duplicate_handling', duplicateHandling);
-        formData.append('redirect_route', redirectRouteMap[movementType] || 'super.container');
+        formData.append('redirect_route', redirectRouteMap[movementType] || 'super.master_data.container');
 
         router.post('/super/container/movement/stage', formData, {
             forceFormData: true,
@@ -96,27 +96,32 @@ export default function ContainerMovementImport({
                     </div>
 
                     <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
-                        <a
-                            href="/super/container/movement/template"
+                        <button
+                            type="button"
+                            onClick={() => {
+                                window.location.assign('/super/container/movement/template');
+                            }}
                             className="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 bg-body border border-secondary-subtle fs-xs fw-semibold text-indigo shadow-sm"
                         >
                             <i className="fa-solid fa-download" aria-hidden="true"></i>
                             <span>Download Template</span>
-                        </a>
-                        <Link
-                            href="/super/container/movement/check-page"
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => router.visit('/super/container/movement/check-page')}
                             className="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 surface-soft-amber border border-warning-subtle fs-xs fw-semibold text-warning shadow-sm"
                         >
                             <i className="fa-solid fa-list-check" aria-hidden="true"></i>
                             <span>Halaman Cek Batch</span>
-                        </Link>
-                        <Link
-                            href={backUrl}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => router.visit(backUrl)}
                             className="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 bg-body border border-secondary-subtle fs-xs fw-semibold text-body-secondary shadow-sm"
                         >
                             <i className="fa-solid fa-arrow-left" aria-hidden="true"></i>
                             <span>Kembali</span>
-                        </Link>
+                        </button>
                     </div>
                 </div>
 
@@ -283,12 +288,13 @@ export default function ContainerMovementImport({
                         </span>
 
                         <div className="d-flex align-items-center gap-2">
-                            <Link
-                                href={backUrl}
+                            <button
+                                type="button"
+                                onClick={() => router.visit(backUrl)}
                                 className="px-3 py-2 rounded-3 bg-body border border-secondary-subtle fs-xs fw-semibold text-body-secondary"
                             >
                                 Batal
-                            </Link>
+                            </button>
                             <button
                                 type="submit"
                                 disabled={!selectedFile || submitting}

@@ -158,10 +158,10 @@ export default function AuthSplitShell({ title, children }) {
                                     style={{ maxHeight: '40px', width: 'auto' }}
                                 />
                                 <img
-                                    src="/images/your-company-logo-with-text-white.png"
+                                    src="/images/css-logo-with-text-white.png"
                                     alt="PT. Cipta Sinergi Sejahtera"
                                     className="logo-dark img-fluid"
-                                    style={{ maxHeight: '40px', width: 'auto' }}
+                                    style={{ maxHeight: '36px', width: 'auto' }}
                                 />
                             </div>
 

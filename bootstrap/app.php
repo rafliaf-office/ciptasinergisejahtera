@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
             \App\Http\Middleware\DecryptRouteParameters::class,
+            \App\Http\Middleware\RecordActivityNotification::class,
             \App\Http\Middleware\HandleInertiaRequests::class,
         ]);
 

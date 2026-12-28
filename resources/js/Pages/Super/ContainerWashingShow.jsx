@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
 import WashingFileManager from '../../Components/WashingFileManager';
 
@@ -51,20 +51,22 @@ export default function ContainerWashingShow({ title, washing, washingOptions = 
                     </div>
 
                     <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
-                        <Link
-                            href="/super/container/washing"
+                        <button
+                            type="button"
+                            onClick={() => router.visit('/super/container/washing')}
                             className="d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body border border-secondary-subtle rounded-3 shadow-sm"
                         >
                             <i className="fa-solid fa-arrow-left fs-xs" aria-hidden="true"></i>
                             <span>Kembali</span>
-                        </Link>
-                        <Link
-                            href={`/super/container/washing/${washing?.container_washing_id}/edit`}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => router.visit(`/super/container/washing/${washing?.container_washing_id}/edit`)}
                             className="d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 fs-xs fw-semibold text-warning surface-soft-amber border border-warning-subtle rounded-3 shadow-sm"
                         >
                             <i className="fa-solid fa-pen-to-square fs-xs" aria-hidden="true"></i>
                             <span>Edit Data</span>
-                        </Link>
+                        </button>
                     </div>
                 </div>
 

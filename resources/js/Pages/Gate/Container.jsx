@@ -1,296 +1,338 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, router, usePage } from '@inertiajs/react';
 import GateLayout from '../../Layouts/GateLayout';
+import KepemilikanBadge from '../../Components/KepemilikanBadge';
+import ContainerFilterToolbar from '../../Components/ContainerFilterToolbar';
+import TablePagination, { TableLoadingRow } from '../../Components/TablePagination';
+
+const EMPTY_FILTERS = {
+    customer_id: '',
+    ownership_id: '',
+    grade_id: '',
+    category_id: '',
+    mlo_id: '',
+};
 
 export default function Container({
-    title = 'Master Container (Hanya Lihat) | Gate - Cipta Sinergi Sejahtera',
-    containers = [],
+    title = 'Master Container | Gate - Cipta Sinergi Sejahtera',
+    records: initialRecords = {
+        data: [],
+        current_page: 1,
+        last_page: 1,
+        per_page: 10,
+        total: 0,
+        from: 0,
+        to: 0,
+    },
+    counts: initialCounts = { all: 0, active: 0, inactive: 0 },
+    filterOptions = {},
 }) {
-    const [searchQuery, setSearchQuery] = useState('');
-    const [cyFilter, setCyFilter] = useState('all');
-    const [sizeFilter, setSizeFilter] = useState('all');
-    const [pageSize, setPageSize] = useState(15);
-    const [currentPage, setCurrentPage] = useState(1);
-    const [detailTarget, setDetailTarget] = useState(null);
+    const { csrf_token } = usePage().props;
+    const [records, setRecords] = useState(initialRecords);
+    const [counts, setCounts] = useState(initialCounts);
+    const [activeTab, setActiveTab] = useState('all'); // 'all' | 'active' | 'inactive'
+    const [search, setSearch] = useState('');
+    const [filters, setFilters] = useState(EMPTY_FILTERS);
+    const [perPage, setPerPage] = useState(Number(initialRecords?.per_page || 10));
+    const [loading, setLoading] = useState(false);
+    const isFirstRender = useRef(true);
+    const abortRef = useRef(null);
 
-    const uniqueSizes = useMemo(() => {
-        const set = new Set();
-        containers.forEach((c) => {
-            if (c.size && c.size !== '-') set.add(c.size);
-        });
-        return Array.from(set).sort();
-    }, [containers]);
+    const fetchData = async (overrides = {}) => {
+        const nextTab = overrides.tab !== undefined ? overrides.tab : activeTab;
+        const nextFilters = overrides.filters !== undefined ? overrides.filters : filters;
+        const cyVal = nextTab === 'active' || nextTab === 'inactive' ? nextTab : '';
+        const payload = {
+            search: (overrides.search !== undefined ? overrides.search : search).trim(),
+            cy: cyVal,
+            customer_id: nextFilters.customer_id || '',
+            ownership_id: nextFilters.ownership_id || '',
+            grade_id: nextFilters.grade_id || '',
+            category_id: nextFilters.category_id || '',
+            mlo_id: nextFilters.mlo_id || '',
+            per_page: overrides.per_page !== undefined ? overrides.per_page : perPage,
+            page: overrides.page !== undefined ? overrides.page : 1,
+        };
 
-    const filtered = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
-        return containers.filter((c) => {
-            if (cyFilter !== 'all') {
-                const isActive = String(c.cy || 'active').toLowerCase() !== 'inactive';
-                if (cyFilter === 'active' && !isActive) return false;
-                if (cyFilter === 'inactive' && isActive) return false;
+        if (abortRef.current) {
+            abortRef.current.abort();
+        }
+        const controller = new AbortController();
+        abortRef.current = controller;
+
+        setActiveTab(nextTab);
+        setLoading(true);
+        try {
+            const res = await fetch('/gate/master-data/container/data', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf_token || '',
+                },
+                body: JSON.stringify(payload),
+                signal: controller.signal,
+            });
+            if (!res.ok) return;
+            const json = await res.json();
+            if (json?.records) setRecords(json.records);
+            if (json?.counts) setCounts(json.counts);
+        } catch (err) {
+            if (err?.name !== 'AbortError') {
+                console.error('Gagal memuat data kontainer:', err);
             }
-            if (sizeFilter !== 'all' && c.size !== sizeFilter) return false;
-            if (q) {
-                const hay = [c.container_number, c.customer, c.size, c.blok, c.status, c.seal, c.grade]
-                    .filter(Boolean)
-                    .join(' ')
-                    .toLowerCase();
-                if (!hay.includes(q)) return false;
+        } finally {
+            if (abortRef.current === controller) {
+                setLoading(false);
             }
-            return true;
-        });
-    }, [containers, cyFilter, sizeFilter, searchQuery]);
+        }
+    };
 
-    const totalItems = filtered.length;
-    const effectiveSize = pageSize === 'all' ? Math.max(1, totalItems) : Number(pageSize);
-    const totalPages = Math.max(1, Math.ceil(totalItems / effectiveSize));
-    const safePage = Math.min(currentPage, totalPages);
+    useEffect(() => {
+        if (isFirstRender.current) {
+            isFirstRender.current = false;
+            return undefined;
+        }
+        const timer = setTimeout(() => {
+            fetchData({ search, page: 1 });
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [search]);
 
-    const paginated = useMemo(() => {
-        if (pageSize === 'all') return filtered;
-        const start = (safePage - 1) * effectiveSize;
-        return filtered.slice(start, start + effectiveSize);
-    }, [filtered, safePage, effectiveSize, pageSize]);
+    useEffect(() => {
+        return () => {
+            if (abortRef.current) abortRef.current.abort();
+        };
+    }, []);
 
-    const startDisplay = totalItems === 0 ? 0 : (safePage - 1) * effectiveSize + 1;
-    const endDisplay = Math.min(safePage * effectiveSize, totalItems);
+    const handleFilterChange = (key, val) => {
+        const nextFilters = { ...filters, [key]: val };
+        setFilters(nextFilters);
+        fetchData({ filters: nextFilters, page: 1 });
+    };
+
+    const handlePerPageChange = (val) => {
+        const next = Number(val) || 10;
+        setPerPage(next);
+        fetchData({ per_page: next, page: 1 });
+    };
+
+    const handleReset = () => {
+        setSearch('');
+        setFilters(EMPTY_FILTERS);
+        fetchData({ tab: 'all', search: '', filters: EMPTY_FILTERS, page: 1 });
+    };
+
+    const goToPage = (page) => {
+        if (page < 1 || page > (records.last_page || 1)) return;
+        fetchData({ page });
+    };
+
+    const items = records?.data || [];
+    const hasFilter =
+        search.trim() !== '' ||
+        activeTab !== 'all' ||
+        Object.values(filters).some((v) => String(v || '').trim() !== '');
+    const formatNumber = (num) => new Intl.NumberFormat('id-ID').format(Number(num || 0));
 
     return (
         <GateLayout title={title}>
-            <div className="bs-stack-4 w-100 pb-3">
+            <div className="bs-stack-4 w-100 pb-4">
                 {/* Header */}
                 <div className="bg-body rounded-4 border border-secondary-subtle p-3 p-md-4 shadow-sm d-flex flex-column flex-sm-row align-items-sm-center justify-content-sm-between gap-3">
                     <div className="d-flex align-items-center gap-3">
-                        <div className="w-12 h-12 rounded-4 btn-indigo text-white d-flex align-items-center justify-content-center shadow-sm flex-shrink-0">
-                            <i className="fa-solid fa-boxes-stacked fs-4"></i>
+                        <div className="w-10 h-10 rounded-3 surface-soft-indigo border border-primary-subtle d-flex align-items-center justify-content-center text-indigo flex-shrink-0">
+                            <i className="fa-solid fa-boxes-stacked fs-5" aria-hidden="true"></i>
                         </div>
                         <div>
                             <div className="fs-2xs fw-bold text-uppercase text-indigo">
-                                Level Gate • Master Container
+                                Master Data
                             </div>
-                            <h1 className="fs-3 fw-bold text-body mb-0">Master Data Container</h1>
+                            <h1 className="fs-4 fw-bold text-body mb-0">Data Kontainer</h1>
                             <p className="fs-xs text-body-secondary mt-1 mb-0">
-                                Daftar seluruh kontainer di sistem (mode hanya lihat, tanpa akses ubah atau hapus).
+                                Daftar seluruh master data kontainer.
                             </p>
                         </div>
                     </div>
                 </div>
 
-                {/* Table Card */}
+                {/* Tab Bar */}
+                <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm p-2 d-flex flex-wrap gap-2">
+                    <button
+                        type="button"
+                        onClick={() => fetchData({ tab: 'all', page: 1 })}
+                        className={`btn rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 ${
+                            activeTab === 'all'
+                                ? 'btn-primary shadow-sm'
+                                : 'bg-body-tertiary text-body-secondary border border-secondary-subtle'
+                        }`}
+                    >
+                        <i className="fa-solid fa-layer-group" aria-hidden="true"></i>
+                        <span>Semua Kontainer</span>
+                        <span
+                            className={`badge rounded-pill ${
+                                activeTab === 'all' ? 'bg-white text-primary' : 'bg-secondary-subtle text-body'
+                            }`}
+                        >
+                            {formatNumber(counts.all)}
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => fetchData({ tab: 'active', page: 1 })}
+                        className={`btn rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 ${
+                            activeTab === 'active'
+                                ? 'btn-success shadow-sm'
+                                : 'bg-body-tertiary text-body-secondary border border-secondary-subtle'
+                        }`}
+                    >
+                        <i className="fa-solid fa-circle-check" aria-hidden="true"></i>
+                        <span>Stok Aktif Yard</span>
+                        <span
+                            className={`badge rounded-pill ${
+                                activeTab === 'active' ? 'bg-white text-success' : 'surface-soft-emerald text-success'
+                            }`}
+                        >
+                            {formatNumber(counts.active)}
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => fetchData({ tab: 'inactive', page: 1 })}
+                        className={`btn rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 ${
+                            activeTab === 'inactive'
+                                ? 'btn-secondary shadow-sm'
+                                : 'bg-body-tertiary text-body-secondary border border-secondary-subtle'
+                        }`}
+                    >
+                        <i className="fa-solid fa-truck-arrow-right" aria-hidden="true"></i>
+                        <span>Delivery (Out)</span>
+                        <span
+                            className={`badge rounded-pill ${
+                                activeTab === 'inactive' ? 'bg-white text-dark' : 'bg-secondary-subtle text-body-secondary'
+                            }`}
+                        >
+                            {formatNumber(counts.inactive)}
+                        </span>
+                    </button>
+                </div>
+
+                {/* Simple Table Card (Read-Only, Matches SuperAdmin Design) */}
                 <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm overflow-hidden">
-                    <div className="p-3 border-bottom border-secondary-subtle d-flex flex-column flex-md-row align-items-md-center justify-content-md-between gap-2">
-                        <div className="position-relative flex-grow-1" style={{ maxWidth: '380px' }}>
-                            <i className="fa-solid fa-magnifying-glass position-absolute top-50 start-0 translate-middle-y ms-3 fs-xs text-body-secondary"></i>
-                            <input
-                                type="text"
-                                value={searchQuery}
-                                onChange={(e) => {
-                                    setSearchQuery(e.target.value);
-                                    setCurrentPage(1);
-                                }}
-                                placeholder="Cari no. kontainer, customer, blok, seal..."
-                                className="form-control form-control-sm ps-5 py-2 rounded-3 bg-body text-body border-secondary-subtle fs-xs"
-                            />
-                        </div>
-
-                        <div className="d-flex flex-wrap align-items-center gap-2">
-                            <select
-                                value={cyFilter}
-                                onChange={(e) => {
-                                    setCyFilter(e.target.value);
-                                    setCurrentPage(1);
-                                }}
-                                className="form-select form-select-sm py-2 px-3 rounded-3 fs-xs fw-semibold"
-                                style={{ width: 'auto' }}
-                            >
-                                <option value="all">Semua CY</option>
-                                <option value="active">Di Dalam Yard (Active)</option>
-                                <option value="inactive">Sudah Keluar (Out)</option>
-                            </select>
-
-                            <select
-                                value={sizeFilter}
-                                onChange={(e) => {
-                                    setSizeFilter(e.target.value);
-                                    setCurrentPage(1);
-                                }}
-                                className="form-select form-select-sm py-2 px-3 rounded-3 fs-xs fw-semibold"
-                                style={{ width: 'auto' }}
-                            >
-                                <option value="all">Semua Ukuran</option>
-                                {uniqueSizes.map((s) => (
-                                    <option key={s} value={s}>
-                                        {s}
-                                    </option>
-                                ))}
-                            </select>
-
-                            <select
-                                value={pageSize}
-                                onChange={(e) => {
-                                    setPageSize(e.target.value === 'all' ? 'all' : Number(e.target.value));
-                                    setCurrentPage(1);
-                                }}
-                                className="form-select form-select-sm py-2 px-3 rounded-3 fs-xs fw-semibold"
-                                style={{ width: 'auto' }}
-                            >
-                                <option value={15}>Baris: 15</option>
-                                <option value={30}>Baris: 30</option>
-                                <option value={50}>Baris: 50</option>
-                                <option value="all">Semua</option>
-                            </select>
-                        </div>
-                    </div>
+                    <ContainerFilterToolbar
+                        search={search}
+                        onSearchChange={setSearch}
+                        filters={filters}
+                        onFilterChange={handleFilterChange}
+                        filterOptions={filterOptions}
+                        perPage={perPage}
+                        onPerPageChange={handlePerPageChange}
+                        hasFilter={hasFilter}
+                        onReset={handleReset}
+                        loading={loading}
+                    />
 
                     <div className="table-responsive">
                         <table className="table table-hover align-middle mb-0 fs-xs">
-                            <thead className="bg-body-tertiary">
+                            <thead className="bg-body-tertiary text-body-secondary border-bottom border-secondary-subtle">
                                 <tr>
-                                    <th className="py-3 ps-3">No. Kontainer</th>
-                                    <th className="py-3 px-3">Ukuran</th>
-                                    <th className="py-3 px-3">Customer</th>
-                                    <th className="py-3 px-3">Lokasi Yard</th>
-                                    <th className="py-3 px-3">Grade</th>
-                                    <th className="py-3 px-3">Status</th>
-                                    <th className="py-3 pe-3 text-end">Detail</th>
+                                    <th className="ps-3 py-3">No</th>
+                                    <th className="py-3">No. Kontainer</th>
+                                    <th className="py-3">Customer</th>
+                                    <th className="py-3">Ownership</th>
+                                    <th className="py-3">Grade</th>
+                                    <th className="py-3">Kepemilikan</th>
+                                    <th className="py-3">MLO</th>
+                                    <th className="pe-3 py-3 text-center">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {paginated.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={7} className="text-center py-5 text-body-secondary">
-                                            Tidak ada data kontainer yang sesuai filter.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    paginated.map((c, idx) => {
-                                        const loc =
-                                            c.blok && c.blok !== '-'
-                                                ? `${c.blok} (${c.slot || '-'}/${c.row || '-'}/${c.tier || '-'})`
-                                                : '-';
+                                {loading ? (
+                                    <TableLoadingRow colSpan={8} label="Memuat data kontainer..." />
+                                ) : items.length > 0 ? (
+                                    items.map((row, idx) => {
+                                        const rowNo = (records.from || 1) + idx;
+                                        const custLabel = String(row.customer_short_name || row.customer_name || '').trim();
+                                        const ownershipLabel = String(row.ownership_name || '').trim();
+                                        const gradeLabel = String(row.grade_name || '').trim();
+                                        const categoryLabel = String(row.category_name || '').trim();
+                                        const mloLabel = String(row.mlo_name || '').trim();
+                                        const gradeBadgeClass = (() => {
+                                            const c = String(row.grade_badge_color || '').toLowerCase();
+                                            if (c === 'emerald' || c === 'green') return 'surface-soft-emerald text-success border border-success-subtle';
+                                            if (c === 'amber' || c === 'yellow' || c === 'orange') return 'surface-soft-amber text-warning border border-warning-subtle';
+                                            if (c === 'rose' || c === 'red') return 'surface-soft-rose text-danger border border-danger-subtle';
+                                            return 'surface-soft-cyan text-primary border border-info-subtle';
+                                        })();
                                         return (
-                                            <tr key={c.id || `${c.container_number}-${idx}`}>
-                                                <td className="ps-3 fw-bold font-monospace text-indigo">
-                                                    {c.container_number}
+                                            <tr key={row.container_id}>
+                                                <td className="ps-3 text-body-secondary fw-medium">{rowNo}</td>
+                                                <td>
+                                                    <Link
+                                                        href={`/gate/master-data/container/${row.container_id}`}
+                                                        className="fw-bold font-monospace text-body text-decoration-none fs-xs"
+                                                    >
+                                                        {row.container_number || '-'}
+                                                    </Link>
                                                 </td>
-                                                <td className="px-3">{c.size}</td>
-                                                <td className="px-3">{c.customer}</td>
-                                                <td className="px-3 font-monospace">{loc}</td>
-                                                <td className="px-3">{c.grade}</td>
-                                                <td className="px-3">
-                                                    <span className="badge surface-soft-cyan text-primary border border-info-subtle fs-2xs">
-                                                        {c.status}
-                                                    </span>
+                                                <td className="text-body">{custLabel || '-'}</td>
+                                                <td className="text-body">{ownershipLabel || '-'}</td>
+                                                <td>
+                                                    {gradeLabel ? (
+                                                        <span className={`badge rounded-pill ${gradeBadgeClass}`}>
+                                                            {gradeLabel}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-body-secondary">-</span>
+                                                    )}
                                                 </td>
-                                                <td className="pe-3 text-end">
+                                                <td>
+                                                    <KepemilikanBadge label={categoryLabel} color={row.category_color} />
+                                                </td>
+                                                <td className="text-body">{mloLabel || '-'}</td>
+                                                <td className="pe-3 text-center">
                                                     <button
                                                         type="button"
-                                                        onClick={() => setDetailTarget(c)}
-                                                        className="btn btn-sm bg-body-tertiary border border-secondary-subtle text-indigo rounded-2 px-2 py-1 fs-2xs fw-semibold"
+                                                        onClick={() => router.visit(`/gate/master-data/container/${row.container_id}`)}
+                                                        className="btn btn-sm bg-info-subtle text-info-emphasis border border-info-subtle rounded-2 px-2 py-1"
+                                                        title="Lihat Detail"
+                                                        aria-label={`Detail ${row.container_number}`}
                                                     >
-                                                        <i className="fa-solid fa-eye me-1"></i>
-                                                        Lihat
+                                                        <i className="fa-solid fa-eye" aria-hidden="true"></i>
                                                     </button>
                                                 </td>
                                             </tr>
                                         );
                                     })
+                                ) : (
+                                    <tr>
+                                        <td colSpan={8} className="text-center py-4 text-body-secondary">
+                                            Tidak ada data kontainer ditemukan.
+                                        </td>
+                                    </tr>
                                 )}
                             </tbody>
                         </table>
                     </div>
 
-                    {/* Pagination */}
-                    <div className="px-3 py-3 border-top border-secondary-subtle bg-body-tertiary d-flex flex-column flex-sm-row align-items-sm-center justify-content-sm-between gap-2 fs-xs">
+                    {/* Footer Pagination */}
+                    <div className="px-3 py-3 border-top border-secondary-subtle bg-body-tertiary d-flex flex-wrap align-items-center justify-content-between gap-2 fs-xs">
                         <div className="text-body-secondary">
-                            Menampilkan <strong className="text-body">{startDisplay}</strong> -{' '}
-                            <strong className="text-body">{endDisplay}</strong> dari{' '}
-                            <strong className="text-body">{totalItems}</strong> kontainer
+                            Menampilkan <span className="fw-semibold text-body">{records.from || 0}</span> -{' '}
+                            <span className="fw-semibold text-body">{records.to || 0}</span> dari{' '}
+                            <span className="fw-semibold text-body">{formatNumber(records.total)}</span> data
                         </div>
-
-                        {pageSize !== 'all' && totalPages > 1 && (
-                            <div className="d-flex align-items-center gap-1">
-                                <button
-                                    type="button"
-                                    disabled={safePage <= 1}
-                                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                    className="btn btn-sm bg-body border border-secondary-subtle px-2 py-1"
-                                >
-                                    <i className="fa-solid fa-chevron-left fs-2xs"></i>
-                                </button>
-                                <span className="px-2 fw-semibold">
-                                    {safePage} / {totalPages}
-                                </span>
-                                <button
-                                    type="button"
-                                    disabled={safePage >= totalPages}
-                                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                    className="btn btn-sm bg-body border border-secondary-subtle px-2 py-1"
-                                >
-                                    <i className="fa-solid fa-chevron-right fs-2xs"></i>
-                                </button>
-                            </div>
-                        )}
+                        <TablePagination
+                            currentPage={records.current_page || 1}
+                            totalPages={records.last_page || 1}
+                            onPageChange={goToPage}
+                            disabled={loading}
+                        />
                     </div>
                 </div>
             </div>
-
-            {/* Read-Only Detail Modal */}
-            {detailTarget && (
-                <div className="modal d-block app-modal-backdrop" tabIndex="-1" onClick={() => setDetailTarget(null)}>
-                    <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
-                        <div className="modal-content rounded-4 border-secondary-subtle shadow-lg">
-                            <div className="modal-header border-secondary-subtle">
-                                <h5 className="modal-title fs-6 fw-bold font-monospace text-indigo">
-                                    {detailTarget.container_number}
-                                </h5>
-                                <button type="button" className="btn-close" onClick={() => setDetailTarget(null)}></button>
-                            </div>
-                            <div className="modal-body fs-xs bs-stack-2">
-                                <div className="d-flex justify-content-between border-bottom pb-2">
-                                    <span className="text-body-secondary">Customer</span>
-                                    <strong className="text-body">{detailTarget.customer}</strong>
-                                </div>
-                                <div className="d-flex justify-content-between border-bottom pb-2">
-                                    <span className="text-body-secondary">Ukuran</span>
-                                    <strong className="text-body">{detailTarget.size}</strong>
-                                </div>
-                                <div className="d-flex justify-content-between border-bottom pb-2">
-                                    <span className="text-body-secondary">Ownership</span>
-                                    <strong className="text-body">{detailTarget.ownership}</strong>
-                                </div>
-                                <div className="d-flex justify-content-between border-bottom pb-2">
-                                    <span className="text-body-secondary">Grade</span>
-                                    <strong className="text-body">{detailTarget.grade}</strong>
-                                </div>
-                                <div className="d-flex justify-content-between border-bottom pb-2">
-                                    <span className="text-body-secondary">Seal</span>
-                                    <strong className="text-body">{detailTarget.seal}</strong>
-                                </div>
-                                <div className="d-flex justify-content-between border-bottom pb-2">
-                                    <span className="text-body-secondary">Lokasi (Blok/Slot/Row/Tier)</span>
-                                    <strong className="text-body font-monospace">
-                                        {detailTarget.blok || '-'} / {detailTarget.slot || '-'} / {detailTarget.row || '-'} /{' '}
-                                        {detailTarget.tier || '-'}
-                                    </strong>
-                                </div>
-                                <div className="d-flex justify-content-between">
-                                    <span className="text-body-secondary">Status</span>
-                                    <strong className="text-indigo">{detailTarget.status}</strong>
-                                </div>
-                            </div>
-                            <div className="modal-footer border-secondary-subtle">
-                                <button
-                                    type="button"
-                                    onClick={() => setDetailTarget(null)}
-                                    className="btn btn-sm btn-secondary rounded-3"
-                                >
-                                    Tutup
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
         </GateLayout>
     );
 }

@@ -192,7 +192,7 @@ export function SelectedFilesPreview({ files = [], onRemove }) {
     );
 }
 
-export function WashingFileCard({ file, showStageBadge = false, onEdit, onDelete }) {
+export function WashingFileCard({ file, showStageBadge = false, onEdit, onDelete, readOnly = false }) {
     const meta = WASHING_STAGE_META[file.stage] || WASHING_STAGE_META.before;
     const handleOpenPreview = (e) => {
         e?.preventDefault?.();
@@ -261,24 +261,26 @@ export function WashingFileCard({ file, showStageBadge = false, onEdit, onDelete
                         <i className="fa-solid fa-eye fs-2xs" aria-hidden="true"></i>
                         <span>Preview</span>
                     </button>
-                    <div className="d-inline-flex align-items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => onEdit(file)}
-                            className="btn btn-link btn-sm p-0 fs-2xs fw-semibold text-warning-emphasis text-decoration-none d-inline-flex align-items-center gap-1 cursor-pointer"
-                        >
-                            <i className="fa-solid fa-pen-to-square fs-2xs" aria-hidden="true"></i>
-                            <span>Edit</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => onDelete(file)}
-                            className="btn btn-link btn-sm p-0 fs-2xs fw-semibold text-danger text-decoration-none d-inline-flex align-items-center gap-1 cursor-pointer"
-                        >
-                            <i className="fa-solid fa-trash-can fs-2xs" aria-hidden="true"></i>
-                            <span>Hapus</span>
-                        </button>
-                    </div>
+                    {!readOnly && (
+                        <div className="d-inline-flex align-items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => onEdit(file)}
+                                className="btn btn-link btn-sm p-0 fs-2xs fw-semibold text-warning-emphasis text-decoration-none d-inline-flex align-items-center gap-1 cursor-pointer"
+                            >
+                                <i className="fa-solid fa-pen-to-square fs-2xs" aria-hidden="true"></i>
+                                <span>Edit</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onDelete(file)}
+                                className="btn btn-link btn-sm p-0 fs-2xs fw-semibold text-danger text-decoration-none d-inline-flex align-items-center gap-1 cursor-pointer"
+                            >
+                                <i className="fa-solid fa-trash-can fs-2xs" aria-hidden="true"></i>
+                                <span>Hapus</span>
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
         </div>
@@ -290,15 +292,12 @@ export default function WashingFileManager({
     containerNumber = '',
     files = [],
     washingOptions = [],
+    readOnly = false,
 }) {
     const directFileInputRef = useRef(null);
+    const directStageRef = useRef('before');
     const [directStage, setDirectStage] = useState('before');
     const [uploadingDirect, setUploadingDirect] = useState(false);
-
-    const [uploadModalOpen, setUploadModalOpen] = useState(false);
-    const [uploadStage, setUploadStage] = useState('before');
-    const [uploadFiles, setUploadFiles] = useState([]);
-    const [uploadingModal, setUploadingModal] = useState(false);
 
     const [editingFile, setEditingFile] = useState(null);
     const [editTargetWashingId, setEditTargetWashingId] = useState(washingId);
@@ -315,6 +314,7 @@ export default function WashingFileManager({
     const boxFiles = useMemo(() => files.filter((f) => f.stage === 'box'), [files]);
 
     const triggerDirectUpload = (stage) => {
+        directStageRef.current = stage;
         setDirectStage(stage);
         if (directFileInputRef.current) {
             directFileInputRef.current.value = '';
@@ -327,7 +327,7 @@ export default function WashingFileManager({
         if (picked.length === 0) return;
 
         const formData = new FormData();
-        formData.append('stage', directStage);
+        formData.append('stage', directStageRef.current);
         picked.forEach((f) => formData.append('files[]', f));
 
         setUploadingDirect(true);
@@ -338,32 +338,6 @@ export default function WashingFileManager({
                 setUploadingDirect(false);
                 if (directFileInputRef.current) directFileInputRef.current.value = '';
             },
-        });
-    };
-
-    const openUploadModal = (defaultStage = 'before') => {
-        setUploadStage(defaultStage);
-        setUploadFiles([]);
-        setUploadModalOpen(true);
-    };
-
-    const handleModalUploadSubmit = (e) => {
-        e.preventDefault();
-        if (uploadFiles.length === 0) return;
-
-        const formData = new FormData();
-        formData.append('stage', uploadStage);
-        uploadFiles.forEach((f) => formData.append('files[]', f));
-
-        setUploadingModal(true);
-        router.post(`/super/container/washing/${washingId}/files`, formData, {
-            forceFormData: true,
-            preserveScroll: true,
-            onSuccess: () => {
-                setUploadModalOpen(false);
-                setUploadFiles([]);
-            },
-            onFinish: () => setUploadingModal(false),
         });
     };
 
@@ -425,7 +399,23 @@ export default function WashingFileManager({
                         </span>
                         <span className="fs-xs fw-bold text-body-secondary">{meta.shortTitle}</span>
                     </div>
-                    <span className="fs-xs fw-semibold text-body-secondary">{list.length} file</span>
+                    <div className="d-flex align-items-center gap-2">
+                        <span className="fs-xs fw-semibold text-body-secondary">{list.length} file</span>
+                        {!readOnly && list.length > 0 && (
+                            <button
+                                type="button"
+                                disabled={uploadingDirect}
+                                onClick={() => triggerDirectUpload(stageKey)}
+                                className={`btn btn-sm rounded-3 d-inline-flex align-items-center gap-1 fs-2xs fw-bold py-1 px-2 cursor-pointer ${meta.btnCls}`}
+                            >
+                                <i
+                                    className={`fa-solid ${isStageUploading ? 'fa-spinner fa-spin' : 'fa-plus'} fs-2xs`}
+                                    aria-hidden="true"
+                                ></i>
+                                <span>{isStageUploading ? 'Mengupload...' : 'Tambah File'}</span>
+                            </button>
+                        )}
+                    </div>
                 </div>
 
                 {list.length === 0 ? (
@@ -435,14 +425,16 @@ export default function WashingFileManager({
                             aria-hidden="true"
                         ></i>
                         <p className="fs-xs fw-semibold text-body-secondary mb-0">{meta.emptyText}</p>
-                        <button
-                            type="button"
-                            disabled={uploadingDirect}
-                            onClick={() => triggerDirectUpload(stageKey)}
-                            className={`btn btn-link btn-sm p-0 fs-xs fw-bold text-decoration-none cursor-pointer ${meta.accentCls}`}
-                        >
-                            {isStageUploading ? `Mengupload ${meta.shortTitle}...` : `+ Upload File ${meta.shortTitle} Sekarang`}
-                        </button>
+                        {!readOnly && (
+                            <button
+                                type="button"
+                                disabled={uploadingDirect}
+                                onClick={() => triggerDirectUpload(stageKey)}
+                                className={`btn btn-link btn-sm p-0 fs-xs fw-bold text-decoration-none cursor-pointer ${meta.accentCls}`}
+                            >
+                                {isStageUploading ? `Mengupload ${meta.shortTitle}...` : `+ Upload File ${meta.shortTitle} Sekarang`}
+                            </button>
+                        )}
                     </div>
                 ) : (
                     <div className={gridCls}>
@@ -450,11 +442,39 @@ export default function WashingFileManager({
                             <div key={file.id} className="col">
                                 <WashingFileCard
                                     file={file}
+                                    readOnly={readOnly}
                                     onEdit={openEditModal}
                                     onDelete={(f) => setDeletingFile(f)}
                                 />
                             </div>
                         ))}
+                        {!readOnly && (
+                            <div className="col">
+                                <button
+                                    type="button"
+                                    disabled={uploadingDirect}
+                                    onClick={() => triggerDirectUpload(stageKey)}
+                                    className="w-100 h-100 rounded-3 border border-dashed bg-body-tertiary d-flex flex-column align-items-center justify-content-center text-center p-3 gap-2 cursor-pointer"
+                                    style={{ minHeight: '14rem' }}
+                                >
+                                    <span
+                                        className={`rounded-circle d-inline-flex align-items-center justify-content-center ${meta.badgeCls}`}
+                                        style={{ width: '2.75rem', height: '2.75rem' }}
+                                    >
+                                        <i
+                                            className={`fa-solid ${isStageUploading ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'} fs-6`}
+                                            aria-hidden="true"
+                                        ></i>
+                                    </span>
+                                    <span className={`fs-xs fw-bold ${meta.accentCls}`}>
+                                        {isStageUploading ? `Mengupload ${meta.shortTitle}...` : `+ Upload ${meta.shortTitle} Lagi`}
+                                    </span>
+                                    <span className="fs-2xs text-body-secondary">
+                                        Klik untuk upload langsung (gambar / PDF, bisa multi-file)
+                                    </span>
+                                </button>
+                            </div>
+                        )}
                     </div>
                 )}
             </div>
@@ -464,14 +484,16 @@ export default function WashingFileManager({
     return (
         <div className="card border rounded-4 shadow-sm overflow-hidden">
             {/* Hidden Direct Upload Input */}
-            <input
-                ref={directFileInputRef}
-                type="file"
-                multiple
-                className="d-none"
-                accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,.jpg,.jpeg,.png,.webp,.gif,.pdf"
-                onChange={handleDirectFilesSelected}
-            />
+            {!readOnly && (
+                <input
+                    ref={directFileInputRef}
+                    type="file"
+                    multiple
+                    className="d-none"
+                    accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,.jpg,.jpeg,.png,.webp,.gif,.pdf"
+                    onChange={handleDirectFilesSelected}
+                />
+            )}
 
             <div className="card-header bg-body-tertiary px-3 py-3 border-bottom d-flex flex-column flex-sm-row align-items-sm-center justify-content-sm-between gap-3">
                 <div>
@@ -486,44 +508,6 @@ export default function WashingFileManager({
                         &bull; {files.length} file terupload
                     </p>
                 </div>
-
-                <div className="d-flex flex-wrap align-items-center gap-2">
-                    <button
-                        type="button"
-                        disabled={uploadingDirect}
-                        onClick={() => triggerDirectUpload('before')}
-                        className={`btn btn-sm rounded-3 d-inline-flex align-items-center gap-2 fs-xs fw-bold cursor-pointer ${WASHING_STAGE_META.before.btnCls}`}
-                    >
-                        <i className={`fa-solid ${uploadingDirect && directStage === 'before' ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'} fs-2xs`} aria-hidden="true"></i>
-                        <span>+ Upload Before</span>
-                    </button>
-                    <button
-                        type="button"
-                        disabled={uploadingDirect}
-                        onClick={() => triggerDirectUpload('after')}
-                        className={`btn btn-sm rounded-3 d-inline-flex align-items-center gap-2 fs-xs fw-bold cursor-pointer ${WASHING_STAGE_META.after.btnCls}`}
-                    >
-                        <i className={`fa-solid ${uploadingDirect && directStage === 'after' ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'} fs-2xs`} aria-hidden="true"></i>
-                        <span>+ Upload After</span>
-                    </button>
-                    <button
-                        type="button"
-                        disabled={uploadingDirect}
-                        onClick={() => triggerDirectUpload('box')}
-                        className={`btn btn-sm rounded-3 d-inline-flex align-items-center gap-2 fs-xs fw-bold cursor-pointer ${WASHING_STAGE_META.box.btnCls}`}
-                    >
-                        <i className={`fa-solid ${uploadingDirect && directStage === 'box' ? 'fa-spinner fa-spin' : 'fa-box'} fs-2xs`} aria-hidden="true"></i>
-                        <span>+ Upload Fisik Box</span>
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => openUploadModal('before')}
-                        className="btn btn-info text-white btn-sm rounded-3 d-inline-flex align-items-center gap-2 fs-xs fw-bold shadow-sm cursor-pointer"
-                    >
-                        <i className="fa-solid fa-folder-plus fs-2xs" aria-hidden="true"></i>
-                        <span>Modal Upload</span>
-                    </button>
-                </div>
             </div>
 
             <div className="card-body p-3 d-flex flex-column gap-3">
@@ -532,113 +516,8 @@ export default function WashingFileManager({
                 {renderStageColumn('box', boxFiles, 'row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3')}
             </div>
 
-            {/* Modal Upload File (ReactJS Topmost Full-Width Layer) */}
-            {uploadModalOpen && (
-                <div
-                    className="modal fade show d-block app-modal-backdrop"
-                    style={{ zIndex: 9990 }}
-                    tabIndex="-1"
-                    role="dialog"
-                    aria-modal="true"
-                    onClick={() => !uploadingModal && setUploadModalOpen(false)}
-                >
-                    <div className="modal-dialog modal-dialog-centered">
-                        <div
-                            onClick={(e) => e.stopPropagation()}
-                            className="modal-content rounded-4 border shadow-lg overflow-hidden"
-                        >
-                            <form onSubmit={handleModalUploadSubmit}>
-                                <div className="modal-header bg-body-tertiary px-3 py-3 border-bottom d-flex align-items-center justify-content-between">
-                                    <div className="d-flex align-items-center gap-3">
-                                        <div
-                                            className="rounded-3 bg-info text-white d-flex align-items-center justify-content-center shadow-sm flex-shrink-0"
-                                            style={{ width: '2.25rem', height: '2.25rem' }}
-                                        >
-                                            <i className="fa-solid fa-cloud-arrow-up fs-sm" aria-hidden="true"></i>
-                                        </div>
-                                        <div>
-                                            <h3 className="fs-6 fw-bold text-body mb-0">
-                                                Upload File Gambar / PDF
-                                            </h3>
-                                            <p className="fs-2xs text-body-secondary mb-0">
-                                                ID #{washingId} &bull; {containerNumber}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        disabled={uploadingModal}
-                                        onClick={() => setUploadModalOpen(false)}
-                                        className="btn btn-sm btn-link text-body-secondary text-decoration-none p-1 cursor-pointer"
-                                    >
-                                        <i className="fa-solid fa-xmark" aria-hidden="true"></i>
-                                    </button>
-                                </div>
-
-                                <div className="modal-body p-3 d-flex flex-column gap-3">
-                                    <div>
-                                        <label className="form-label fs-xs fw-bold text-body mb-1">
-                                            Stage Dokumentasi <span className="text-danger">*</span>
-                                        </label>
-                                        <select
-                                            value={uploadStage}
-                                            onChange={(e) => setUploadStage(e.target.value)}
-                                            className="form-select rounded-3 fs-sm fw-semibold cursor-pointer"
-                                        >
-                                            <option value="before">Before Washing (Fisik Box Sebelum Pencucian)</option>
-                                            <option value="after">After Washing (Fisik Box Sesudah Pencucian)</option>
-                                            <option value="box">Fisik Box Container (Dokumentasi Kondisi Box)</option>
-                                        </select>
-                                    </div>
-
-                                    <div>
-                                        <label className="form-label fs-xs fw-bold text-body mb-1">
-                                            Pilih File Gambar atau PDF <span className="text-danger">*</span>
-                                        </label>
-                                        <input
-                                            type="file"
-                                            multiple
-                                            required
-                                            accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,.jpg,.jpeg,.png,.webp,.gif,.pdf"
-                                            onChange={(e) => setUploadFiles(Array.from(e.target.files || []))}
-                                            className="form-control form-control-sm border-dashed rounded-3 fs-xs fw-medium cursor-pointer"
-                                        />
-                                        <p className="mt-1 mb-0 fs-2xs text-body-secondary">
-                                            Mendukung multi-file: <strong>JPG, JPEG, PNG, WEBP, GIF, PDF</strong> (maks. 10 MB/file).
-                                        </p>
-                                        <SelectedFilesPreview
-                                            files={uploadFiles}
-                                            onRemove={(idx) => setUploadFiles((prev) => prev.filter((_, i) => i !== idx))}
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="modal-footer bg-body-tertiary px-3 py-3 border-top d-flex align-items-center justify-content-end gap-2">
-                                    <button
-                                        type="button"
-                                        disabled={uploadingModal}
-                                        onClick={() => setUploadModalOpen(false)}
-                                        className="btn btn-outline-secondary btn-sm rounded-3 px-3 py-2 fs-xs fw-semibold cursor-pointer"
-                                    >
-                                        Batal
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={uploadingModal || uploadFiles.length === 0}
-                                        className="btn btn-info text-white btn-sm rounded-3 px-3 py-2 fs-xs fw-bold shadow-sm d-inline-flex align-items-center gap-2 cursor-pointer"
-                                    >
-                                        <i className={`fa-solid ${uploadingModal ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'} fs-xs`} aria-hidden="true"></i>
-                                        <span>{uploadingModal ? 'Mengupload...' : 'Upload & Simpan'}</span>
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-            )}
-
             {/* Modal Edit File Dokumentasi */}
-            {editingFile && (
+            {!readOnly && editingFile && (
                 <div
                     className="modal fade show d-block app-modal-backdrop"
                     style={{ zIndex: 9990 }}
@@ -756,7 +635,7 @@ export default function WashingFileManager({
             )}
 
             {/* Modal Konfirmasi Hapus File */}
-            {deletingFile && (
+            {!readOnly && deletingFile && (
                 <div
                     className="modal fade show d-block app-modal-backdrop"
                     style={{ zIndex: 9990 }}

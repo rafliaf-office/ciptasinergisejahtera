@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
 
 const SETTING_SECTIONS = [
@@ -303,12 +303,13 @@ export default function Settings({
                                 {financeSummary.ppn_rate ?? '11'}% ({financeSummary.ppn_mode ?? 'exclude'})
                             </div>
                         </div>
-                        <Link
-                            href="/super/finance/settings"
-                            className="fs-xs fw-semibold text-indigo surface-soft-indigo px-3 py-2 rounded-3 flex-shrink-0"
+                        <button
+                            type="button"
+                            onClick={() => router.visit('/super/finance/settings')}
+                            className="fs-xs fw-semibold text-indigo surface-soft-indigo border-0 px-3 py-2 rounded-3 flex-shrink-0"
                         >
                             Ubah PPN
-                        </Link>
+                        </button>
                     </div>
                 </div>
 

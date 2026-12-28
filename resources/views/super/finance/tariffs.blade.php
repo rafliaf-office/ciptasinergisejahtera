@@ -30,14 +30,14 @@
                 <i class="fa-solid fa-circle-plus fs-xs"></i>
                 <span>Tambah Tarif Baru</span>
             </button>
-            <a href="{{ route('super.finance.invoice_create') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary border border-secondary-subtle rounded-3">
+            <button type="button" data-href="{{ route('super.finance.invoice_create') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary border border-secondary-subtle rounded-3">
                 <i class="fa-solid fa-file-circle-plus text-indigo"></i>
                 <span>Buat Invoice</span>
-            </a>
-            <a href="{{ route('super.finance.invoices') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary border border-secondary-subtle rounded-3">
+            </button>
+            <button type="button" data-href="{{ route('super.finance.invoices') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary border border-secondary-subtle rounded-3">
                 <i class="fa-solid fa-file-invoice text-body-secondary"></i>
                 <span>Daftar Tagihan</span>
-            </a>
+            </button>
         </div>
     </div>
 
@@ -99,40 +99,40 @@
         <div class="p-3 p-sm-4 border-bottom border-secondary-subtle d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 bg-body-tertiary">
             <!-- Category Tabs -->
             <div class="d-flex align-items-center gap-2 overflow-x-auto pb-1 pb-md-0 scrollbar-thin">
-                <a href="{{ route('super.finance.tariffs', ['category' => 'all', 'q' => $searchQuery]) }}" 
+                <button type="button" data-href="{{ route('super.finance.tariffs', ['category' => 'all', 'q' => $searchQuery]) }}" 
                    class="px-3 py-2 rounded-3 fs-xs fw-bold text-nowrap {{ $currentCategory === 'all' ? 'btn-indigo text-white shadow-sm' : 'bg-body text-body-secondary border border-secondary-subtle' }}">
                     Semua ({{ $stats['total'] }})
-                </a>
-                <a href="{{ route('super.finance.tariffs', ['category' => 'lolo', 'q' => $searchQuery]) }}" 
+                </button>
+                <button type="button" data-href="{{ route('super.finance.tariffs', ['category' => 'lolo', 'q' => $searchQuery]) }}" 
                    class="px-3 py-2 rounded-3 fs-xs fw-bold text-nowrap d-flex align-items-center gap-2 {{ $currentCategory === 'lolo' ? 'bg-success text-white shadow-sm' : 'bg-body text-body-secondary border border-secondary-subtle' }}">
                     <i class="fa-solid fa-truck-ramp-box fs-2xs"></i>
                     <span>LOLO ({{ $stats['lolo_count'] }})</span>
-                </a>
-                <a href="{{ route('super.finance.tariffs', ['category' => 'storage_container', 'q' => $searchQuery]) }}" 
+                </button>
+                <button type="button" data-href="{{ route('super.finance.tariffs', ['category' => 'storage_container', 'q' => $searchQuery]) }}" 
                    class="px-3 py-2 rounded-3 fs-xs fw-bold text-nowrap d-flex align-items-center gap-2 {{ $currentCategory === 'storage_container' ? 'bg-primary text-white shadow-sm' : 'bg-body text-body-secondary border border-secondary-subtle' }}">
                     <i class="fa-solid fa-cubes-stacked fs-2xs"></i>
                     <span>Storage Kontainer ({{ $stats['storage_container_count'] }})</span>
-                </a>
-                <a href="{{ route('super.finance.tariffs', ['category' => 'storage_gudang', 'q' => $searchQuery]) }}" 
+                </button>
+                <button type="button" data-href="{{ route('super.finance.tariffs', ['category' => 'storage_gudang', 'q' => $searchQuery]) }}" 
                    class="px-3 py-2 rounded-3 fs-xs fw-bold text-nowrap d-flex align-items-center gap-2 {{ $currentCategory === 'storage_gudang' ? 'btn-indigo text-white shadow-sm' : 'bg-body text-body-secondary border border-secondary-subtle' }}">
                     <i class="fa-solid fa-warehouse fs-2xs"></i>
                     <span>Storage Gudang ({{ $stats['storage_gudang_count'] }})</span>
-                </a>
-                <a href="{{ route('super.finance.tariffs', ['category' => 'washing', 'q' => $searchQuery]) }}" 
+                </button>
+                <button type="button" data-href="{{ route('super.finance.tariffs', ['category' => 'washing', 'q' => $searchQuery]) }}" 
                    class="px-3 py-2 rounded-3 fs-xs fw-bold text-nowrap d-flex align-items-center gap-2 {{ $currentCategory === 'washing' ? 'bg-info text-white shadow-sm' : 'bg-body text-body-secondary border border-secondary-subtle' }}">
                     <i class="fa-solid fa-shower fs-2xs"></i>
                     <span>Washing ({{ $stats['washing_count'] }})</span>
-                </a>
-                <a href="{{ route('super.finance.tariffs', ['category' => 'repair', 'q' => $searchQuery]) }}" 
+                </button>
+                <button type="button" data-href="{{ route('super.finance.tariffs', ['category' => 'repair', 'q' => $searchQuery]) }}" 
                    class="px-3 py-2 rounded-3 fs-xs fw-bold text-nowrap d-flex align-items-center gap-2 {{ $currentCategory === 'repair' ? 'btn-amber text-white shadow-sm' : 'bg-body text-body-secondary border border-secondary-subtle' }}">
                     <i class="fa-solid fa-wrench fs-2xs"></i>
                     <span>Repair ({{ $stats['repair_count'] }})</span>
-                </a>
-                <a href="{{ route('super.finance.tariffs', ['category' => 'other', 'q' => $searchQuery]) }}" 
+                </button>
+                <button type="button" data-href="{{ route('super.finance.tariffs', ['category' => 'other', 'q' => $searchQuery]) }}" 
                    class="px-3 py-2 rounded-3 fs-xs fw-bold text-nowrap d-flex align-items-center gap-2 {{ $currentCategory === 'other' ? 'btn-indigo text-white shadow-sm' : 'bg-body text-body-secondary border border-secondary-subtle' }}">
                     <i class="fa-solid fa-sliders fs-2xs"></i>
                     <span>Lainnya ({{ $stats['other_count'] }})</span>
-                </a>
+                </button>
             </div>
 
             <!-- Search Form -->

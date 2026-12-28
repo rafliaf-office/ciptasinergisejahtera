@@ -23,26 +23,26 @@
     <!-- 2. Quick Actions & Filter -->
     <div class="d-flex flex-column gap-3">
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('super.container_receiving_create') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-white bg-primary rounded-3 shadow-sm cursor-pointer">
+            <button type="button" data-href="{{ route('super.container_receiving_create') }}" class="border-0 d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-white bg-primary rounded-3 shadow-sm cursor-pointer">
                 <i class="fa-solid fa-plus"></i>
                 <span>Receiving Baru</span>
-            </a>
-            <a href="{{ route('super.container_receiving_create_multi') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-white btn-indigo rounded-3 shadow-sm cursor-pointer">
+            </button>
+            <button type="button" data-href="{{ route('super.container_receiving_create_multi') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-white btn-indigo rounded-3 shadow-sm cursor-pointer">
                 <i class="fa-solid fa-layer-group"></i>
                 <span>Receiving Multi Kontainer</span>
-            </a>
-            <a href="{{ route('super.container_movement_import_page', ['type' => 'receiving']) }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-indigo surface-soft-indigo border-primary-subtle rounded-3 shadow-sm cursor-pointer">
+            </button>
+            <button type="button" data-href="{{ route('super.container_movement_import_page', ['type' => 'receiving']) }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-indigo surface-soft-indigo border-primary-subtle rounded-3 shadow-sm cursor-pointer">
                 <i class="fa-solid fa-file-import text-indigo"></i>
                 <span>Import Excel</span>
-            </a>
-            <a href="{{ route('super.container_receiving_template') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border-secondary-subtle rounded-3 shadow-sm cursor-pointer" title="Download Template Format Excel">
+            </button>
+            <button type="button" data-href="{{ route('super.container_receiving_template') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border-secondary-subtle rounded-3 shadow-sm cursor-pointer" title="Download Template Format Excel">
                 <i class="fa-solid fa-download text-indigo"></i>
                 <span>Template</span>
-            </a>
-            <a id="btn-export-receiving" href="{{ route('super.container_receiving_export') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border-secondary-subtle rounded-3 shadow-sm cursor-pointer">
+            </button>
+            <button type="button" id="btn-export-receiving" data-href="{{ route('super.container_receiving_export') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border-secondary-subtle rounded-3 shadow-sm cursor-pointer">
                 <i class="fa-solid fa-file-excel text-success"></i>
                 <span>Export Excel</span>
-            </a>
+            </button>
         </div>
 
         <!-- Realtime DateTime Range Picker Filter (Murni JavaScript Tanpa Method GET) -->
@@ -1728,15 +1728,15 @@
                         <!-- Action -->
                         <td class="text-nowrap py-3 ps-3 pe-3 text-end">
                             <div class="d-flex align-items-center justify-content-end gap-2">
-                                <a href="/super/container/receiving/${encodeURIComponent(item.id || item.receiving_id)}/detail" class="p-2 text-primary rounded-3 cursor-pointer" title="Lihat Detail 29 Kolom">
+                                <button type="button" data-href="/super/container/receiving/${encodeURIComponent(item.id || item.receiving_id)}/detail" class="border-0 bg-transparent p-2 text-primary rounded-3 cursor-pointer" title="Lihat Detail 29 Kolom">
                                     <i class="fa-solid fa-eye fs-xs"></i>
-                                </a>
+                                </button>
                                 <button type="button" onclick="openSingleEditModal('${this.escapeHtml(String(item.id || item.receiving_id))}')" class="p-2 text-warning rounded-3 cursor-pointer" title="Edit Data Receiving">
                                     <i class="fa-solid fa-pen-to-square fs-xs"></i>
                                 </button>
-                                <a href="/super/container/receiving/${encodeURIComponent(item.id || item.receiving_id)}/pdf" class="p-2 text-danger rounded-3 cursor-pointer" title="Export PDF Gate Pass Inbound">
+                                <button type="button" data-href="/super/container/receiving/${encodeURIComponent(item.id || item.receiving_id)}/pdf" class="border-0 bg-transparent p-2 text-danger rounded-3 cursor-pointer" title="Export PDF Gate Pass Inbound">
                                     <i class="fa-solid fa-file-pdf fs-xs"></i>
-                                </a>
+                                </button>
                             </div>
                         </td>
                     </tr>

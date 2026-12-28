@@ -19,10 +19,10 @@
         </div>
 
         <div class="d-flex align-items-center gap-2">
-            <a href="{{ route('super.customer_detail', encrypt_id($customer['id'])) }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.href) : true;" class="px-3 py-2 rounded-3 bg-body border-secondary-subtle text-body-secondary fs-sm fw-medium shadow-sm d-flex align-items-center gap-2 cursor-pointer">
+            <button type="button" data-href="{{ route('super.customer_detail', encrypt_id($customer['id'])) }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.dataset.href) : (window.location.assign(this.dataset.href), false);" class="px-3 py-2 rounded-3 bg-body border-secondary-subtle text-body-secondary fs-sm fw-medium shadow-sm d-flex align-items-center gap-2 cursor-pointer">
                 <i class="fa-solid fa-arrow-left text-body-secondary"></i>
                 <span>Kembali</span>
-            </a>
+            </button>
             <button type="button" onclick="openBatchImportModal()" class="px-3 py-2 rounded-3 bg-success text-white fw-medium fs-sm d-flex align-items-center gap-2 shadow shadow-emerald-600/20 cursor-pointer">
                 <i class="fa-solid fa-file-import"></i>
                 <span>Batch Import Kontainer</span>
@@ -67,44 +67,44 @@
 
     <!-- DEDICATED SUB-PAGE DIRECT NAVIGATION LINKS (NO TABS) -->
     <div class="d-flex align-items-center gap-2 overflow-x-auto pb-2 border-bottom border-secondary-subtle">
-        <a href="{{ route('super.customer_detail', encrypt_id($customer['id'])) }}" 
-           class="d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
+        <button type="button" data-href="{{ route('super.customer_detail', encrypt_id($customer['id'])) }}" 
+           class="border-0 d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
             <i class="fa-solid fa-chart-pie"></i>
             <span>Ringkasan Overview</span>
-        </a>
+        </button>
         
-        <a href="{{ route('super.customer_containers', encrypt_id($customer['id'])) }}" 
-           class="d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-primary text-white shadow shadow-blue-500/20">
+        <button type="button" data-href="{{ route('super.customer_containers', encrypt_id($customer['id'])) }}" 
+           class="border-0 d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-primary text-white shadow shadow-blue-500/20">
             <i class="fa-solid fa-boxes-stacked"></i>
             <span>Master Data Kontainer</span>
             <span class="px-2 py-1 fs-xs rounded-pill bg-body text-white fw-bold">{{ $stats['total_containers'] ?? count($containers) }}</span>
-        </a>
+        </button>
 
-        <a href="{{ route('super.customer_vessels', encrypt_id($customer['id'])) }}" 
-           class="d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
+        <button type="button" data-href="{{ route('super.customer_vessels', encrypt_id($customer['id'])) }}" 
+           class="border-0 d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
             <i class="fa-solid fa-ship text-success"></i>
             <span>Master Data Kapal & Armada</span>
             <span class="px-2 py-1 fs-xs rounded-pill surface-soft-emerald text-success fw-bold">{{ $stats['total_vessels'] ?? 0 }}</span>
-        </a>
+        </button>
 
-        <a href="{{ route('super.customer_categories', encrypt_id($customer['id'])) }}" 
-           class="d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
+        <button type="button" data-href="{{ route('super.customer_categories', encrypt_id($customer['id'])) }}" 
+           class="border-0 d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
             <i class="fa-solid fa-tags text-indigo"></i>
             <span>Kategori & Grade</span>
-        </a>
+        </button>
 
-        <a href="{{ route('super.customer_profile', encrypt_id($customer['id'])) }}" 
-           class="d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
+        <button type="button" data-href="{{ route('super.customer_profile', encrypt_id($customer['id'])) }}" 
+           class="border-0 d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
             <i class="fa-solid fa-file-contract text-warning"></i>
             <span>Profil & Dokumen Kontrak</span>
-        </a>
+        </button>
 
-        <a href="{{ route('super.customer_gate_history', encrypt_id($customer['id'])) }}" 
-           class="d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
+        <button type="button" data-href="{{ route('super.customer_gate_history', encrypt_id($customer['id'])) }}" 
+           class="border-0 d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
             <i class="fa-solid fa-clock-rotate-left text-indigo"></i>
             <span>Riwayat Gate In / Out</span>
             <span class="px-2 py-1 fs-xs rounded-pill surface-soft-indigo text-indigo fw-bold">{{ ($stats['total_receiving'] ?? 0) + ($stats['total_delivery'] ?? 0) }}</span>
-        </a>
+        </button>
     </div>
 
     <!-- Main Data Table Card Container with Filter Toolbar, Sorting & Pagination -->
@@ -845,10 +845,10 @@
                                 <p class="fs-xs text-body-secondary mt-1">Template resmi 100% sesuai dengan kolom data tabel UI. Kolom opsional yang kosong dapat diisi dengan tanda strip (<strong class="text-success font-monospace">-</strong>).</p>
                             </div>
                         </div>
-                        <a href="{{ route('super.customer_container_template', $customer['id']) }}" class="d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 rounded-3 bg-success text-white fw-semibold fs-xs shadow-sm text-nowrap">
+                        <button type="button" data-href="{{ route('super.customer_container_template', $customer['id']) }}" class="border-0 d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 rounded-3 bg-success text-white fw-semibold fs-xs shadow-sm text-nowrap">
                             <i class="fa-solid fa-download"></i>
                             <span>Unduh Template .XLSX</span>
-                        </a>
+                        </button>
                     </div>
 
                     <!-- File Upload Dropzone Area -->
@@ -1405,7 +1405,7 @@ const normalizedCustomerData = rawCustomerContainers.map((item, idx) => {
         dwell_days: dwellDays,
         receiving_date: item.receiving_date || null,
         delivery_date: item.delivery_date || null,
-        detail_url: '/super/container/' + (item.hash_id || item.encrypted_id || item.id || (idx + 1)) + '/detail',
+        detail_url: '/super/master-data/container/' + (item.hash_id || item.encrypted_id || item.id || (idx + 1)) + '/detail',
         edit_url: '/super/customer/{{ encrypt_id($customer['id']) }}/container/' + (item.hash_id || item.encrypted_id || item.id || (idx + 1)) + '/edit',
         edit_yard_url: '/super/container/' + (item.hash_id || item.encrypted_id || item.id || (idx + 1)) + '/edit-yard',
     };

@@ -11,9 +11,9 @@
         $backUrl = request('return_url');
     } elseif (request()->filled('from')) {
         if (request('from') === 'detail') {
-            $backUrl = route('super.container_detail', encrypt_id($container['id']));
+            $backUrl = route('super.master_data.container.detail', encrypt_id($container['id']));
         } elseif (request('from') === 'container') {
-            $backUrl = route('super.container');
+            $backUrl = route('super.master_data.container');
         } elseif (request('from') === 'customer_containers') {
             $backUrl = route('super.customer_containers', encrypt_id($customer['id']));
         } else {
@@ -46,7 +46,7 @@
         </div>
 
         <div class="d-flex align-items-center gap-2">
-            <a href="{{ route('super.container_detail', encrypt_id($container['id'])) }}" class="px-3 py-2 rounded-3 surface-soft-indigo text-indigo border border-primary-subtle fs-sm fw-medium d-flex align-items-center gap-2">
+            <a href="{{ route('super.master_data.container.detail', encrypt_id($container['id'])) }}" class="px-3 py-2 rounded-3 surface-soft-indigo text-indigo border border-primary-subtle fs-sm fw-medium d-flex align-items-center gap-2">
                 <i class="fa-solid fa-passport"></i>
                 <span>Lihat Passport</span>
             </a>

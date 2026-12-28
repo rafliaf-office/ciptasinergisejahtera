@@ -125,9 +125,9 @@
                 </button>
 
                 @if(($search ?? '') !== '' || ($statusFilter ?? 'all') !== 'all')
-                    <a href="{{ route('super.user_washing') }}" class="px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary rounded-3">
+                    <button type="button" data-href="{{ route('super.user_washing') }}" class="border-0 px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary rounded-3">
                         Reset
-                    </a>
+                    </button>
                 @endif
             </form>
 

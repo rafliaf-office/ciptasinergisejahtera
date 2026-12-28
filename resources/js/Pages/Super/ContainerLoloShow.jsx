@@ -1,6 +1,7 @@
 import React from 'react';
 import { router } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
+import { getLoloPrintMeta } from '../../Components/loloPrintMeta';
 
 export default function ContainerLoloShow({
     title = 'Detail Data LOLO | Super Admin - Cipta Sinergi Sejahtera',
@@ -24,7 +25,16 @@ export default function ContainerLoloShow({
         { label: 'Tanggal Shift', value: record.tanggal || '-' },
         { label: 'Shift', value: record.shift || '-' },
         { label: 'Jam In / Out', value: record.jam_in_out || '-' },
-        { label: 'No. Kontainer', value: record.container_number || '-', mono: true, bold: true },
+        {
+            label: Array.isArray(record.container_numbers) && record.container_numbers.length > 1
+                ? `No. Kontainer (${record.container_numbers.length} Unit / Trailer)`
+                : 'No. Kontainer',
+            value: Array.isArray(record.container_numbers) && record.container_numbers.length > 0
+                ? record.container_numbers.join(' • ')
+                : (record.container_number || '-'),
+            mono: true,
+            bold: true,
+        },
         { label: 'Container Size', value: record.size || '-' },
         { label: 'Container Grade', value: record.grade_name || '-' },
         { label: 'Container Ownership', value: record.ownership_name || '-' },
@@ -72,23 +82,28 @@ export default function ContainerLoloShow({
                     <div className="d-flex flex-wrap align-items-center gap-2">
                         <button
                             type="button"
-                            onClick={() => router.visit('/super/container/lolo')}
+                            onClick={() => router.visit('/super/transaction/lolo')}
                             className="btn bg-body border border-secondary-subtle text-body rounded-3 px-3 py-2 fs-xs fw-semibold"
                         >
                             <i className="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>
                             Kembali
                         </button>
+                        {(() => {
+                            const printMeta = getLoloPrintMeta(record, '/super/transaction/lolo');
+                            return (
+                                <button
+                                    type="button"
+                                    onClick={() => window.open(printMeta.url, '_blank')}
+                                    className="btn btn-success rounded-3 px-3 py-2 fs-xs fw-semibold shadow-sm"
+                                >
+                                    <i className="fa-solid fa-print me-1" aria-hidden="true"></i>
+                                    {printMeta.label}
+                                </button>
+                            );
+                        })()}
                         <button
                             type="button"
-                            onClick={() => window.open(`/super/container/lolo/${record.lolo_id}/eir`, '_blank')}
-                            className="btn btn-success rounded-3 px-3 py-2 fs-xs fw-semibold shadow-sm"
-                        >
-                            <i className="fa-solid fa-print me-1" aria-hidden="true"></i>
-                            Cetak EIR
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => router.visit(`/super/container/lolo/${record.lolo_id}/edit`)}
+                            onClick={() => router.visit(`/super/transaction/lolo/${record.lolo_id}/edit`)}
                             className="btn btn-primary rounded-3 px-3 py-2 fs-xs fw-semibold shadow-sm"
                         >
                             <i className="fa-solid fa-pen-to-square me-1" aria-hidden="true"></i>
@@ -142,6 +157,66 @@ export default function ContainerLoloShow({
                         </div>
                     </div>
                 </div>
+
+                {Array.isArray(record.containers_list) && record.containers_list.length > 0 && (
+                    <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm overflow-hidden">
+                        <div className="px-3 px-md-4 py-3 border-bottom border-secondary-subtle bg-body-tertiary d-flex align-items-center justify-content-between gap-2">
+                            <div className="d-flex align-items-center gap-2">
+                                <i className="fa-solid fa-boxes-stacked text-indigo fs-xs" aria-hidden="true"></i>
+                                <h2 className="fs-sm fw-bold text-body mb-0">Detail Kontainer</h2>
+                            </div>
+                            <span className="badge rounded-pill surface-soft-indigo text-indigo border border-primary-subtle fs-2xs fw-semibold">
+                                {record.containers_list.length} Unit
+                            </span>
+                        </div>
+                        <div className="p-3 p-md-4">
+                            <div className="row g-3">
+                                {record.containers_list.map((item, idx) => {
+                                    const itemStatus = item.status || (idx === 0 ? record.status : '') || '-';
+                                    const isItemFull = String(itemStatus).toLowerCase() === 'full';
+                                    const itemTon = item.tonase && item.tonase !== '-'
+                                        ? `${item.tonase} Ton`
+                                        : (idx === 0 && record.tonase && record.tonase !== '-' ? `${record.tonase} Ton` : '-');
+                                    const itemSeal = isItemFull
+                                        ? ((item.seal && item.seal !== '-') ? item.seal : (idx === 0 && record.seal && record.seal !== '-' ? record.seal : '-'))
+                                        : '-';
+                                    return (
+                                        <div key={item.lolo_detail_id || `${item.container_number}-${idx}`} className="col-12 col-md-6">
+                                            <div className="p-3 rounded-3 bg-body-tertiary border border-secondary-subtle h-100 bs-stack-2">
+                                                <div className="d-flex align-items-center justify-content-between gap-2 pb-2 border-bottom border-secondary-subtle">
+                                                    <span className="badge rounded-pill surface-soft-indigo text-indigo border border-primary-subtle fs-2xs fw-bold">
+                                                        Kontainer ke-{idx + 1}
+                                                    </span>
+                                                    <span className={`badge rounded-pill border fs-2xs fw-semibold ${isItemFull ? 'bg-warning-subtle text-warning-emphasis border-warning-subtle' : 'bg-info-subtle text-info-emphasis border-info-subtle'}`}>
+                                                        {itemStatus}
+                                                    </span>
+                                                </div>
+                                                <div className="row g-2 fs-xs">
+                                                    <div className="col-6">
+                                                        <div className="fs-2xs text-body-secondary text-uppercase fw-semibold">No. Kontainer</div>
+                                                        <div className="fw-bold font-monospace text-body">{item.container_number || '-'}</div>
+                                                    </div>
+                                                    <div className="col-6">
+                                                        <div className="fs-2xs text-body-secondary text-uppercase fw-semibold">Size</div>
+                                                        <div className="fw-semibold text-body">{item.size || '-'}</div>
+                                                    </div>
+                                                    <div className="col-6">
+                                                        <div className="fs-2xs text-body-secondary text-uppercase fw-semibold">Tonase</div>
+                                                        <div className="fw-semibold font-monospace text-body">{itemTon}</div>
+                                                    </div>
+                                                    <div className="col-6">
+                                                        <div className="fs-2xs text-body-secondary text-uppercase fw-semibold">Nomor Seal</div>
+                                                        <div className="fw-semibold font-monospace text-body">{itemSeal}</div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    </div>
+                )}
             </div>
         </SuperLayout>
     );

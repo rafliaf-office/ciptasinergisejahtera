@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { router } from '@inertiajs/react';
 import GateLayout from '../../Layouts/GateLayout';
+import TablePagination from '../../Components/TablePagination';
 
 export default function Delivery({
     title = 'Delivery (Gate-Out) | Gate - Cipta Sinergi Sejahtera',
@@ -150,15 +151,14 @@ export default function Delivery({
                                             </td>
                                             <td className="pe-3 text-end">
                                                 {d.id ? (
-                                                    <a
-                                                        href={`/gate/container/delivery/${d.id}/pdf-preview`}
-                                                        target="_blank"
-                                                        rel="noreferrer"
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => window.open(`/gate/container/delivery/${d.id}/pdf-preview`, '_blank', 'noopener,noreferrer')}
                                                         className="btn btn-sm bg-body-tertiary border border-secondary-subtle text-danger rounded-2 px-2 py-1 fs-2xs fw-semibold"
                                                     >
                                                         <i className="fa-solid fa-file-pdf me-1"></i>
                                                         EIR
-                                                    </a>
+                                                    </button>
                                                 ) : (
                                                     '-'
                                                 )}
@@ -170,33 +170,15 @@ export default function Delivery({
                         </table>
                     </div>
 
-                    <div className="px-3 py-3 border-top border-secondary-subtle bg-body-tertiary d-flex align-items-center justify-content-between fs-xs">
+                    <div className="px-3 py-3 border-top border-secondary-subtle bg-body-tertiary d-flex flex-wrap align-items-center justify-content-between gap-2 fs-xs">
                         <span className="text-body-secondary">
                             Total: <strong className="text-body">{totalItems}</strong> data
                         </span>
-                        {pageSize !== 'all' && totalPages > 1 && (
-                            <div className="d-flex align-items-center gap-1">
-                                <button
-                                    type="button"
-                                    disabled={safePage <= 1}
-                                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                    className="btn btn-sm bg-body border border-secondary-subtle px-2 py-1"
-                                >
-                                    <i className="fa-solid fa-chevron-left fs-2xs"></i>
-                                </button>
-                                <span className="px-2 fw-semibold">
-                                    {safePage} / {totalPages}
-                                </span>
-                                <button
-                                    type="button"
-                                    disabled={safePage >= totalPages}
-                                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                    className="btn btn-sm bg-body border border-secondary-subtle px-2 py-1"
-                                >
-                                    <i className="fa-solid fa-chevron-right fs-2xs"></i>
-                                </button>
-                            </div>
-                        )}
+                        <TablePagination
+                            currentPage={safePage}
+                            totalPages={totalPages}
+                            onPageChange={setCurrentPage}
+                        />
                     </div>
                 </div>
             </div>

@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use App\Models\Container;
 use App\Models\ContainerDetail;
+use App\Models\ContainerMlo;
 use App\Models\ContainerWashing;
 use App\Models\ContainerDamage;
 use App\Models\ContainerLog;
@@ -36,7 +37,10 @@ use App\Models\ContainerBlockDetail;
 use App\Models\ContainerBlockPlot;
 use App\Models\ContainerBlockFifoVessel;
 use App\Models\News;
+use App\Services\ContainerDetailService;
 use App\Services\ContainerLogService;
+use App\Services\ContainerMloImportService;
+use App\Services\ContainerTableService;
 use App\Services\YardFifoService;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -51,103 +55,68 @@ class SuperController extends Controller
     protected string $loloRoutePrefix = 'super';
     protected string $loloPagePrefix = 'Super';
 
+    protected function loloRouteName(string $action = 'index'): string
+    {
+        return match ($action) {
+            'eir' => 'super.transaction.lolo.eir',
+            'surat_jalan' => 'super.transaction.lolo.surat_jalan',
+            default => 'super.transaction.lolo',
+        };
+    }
+
     public function index() 
     {
-        $customersCount = $this->isDatabaseConnected()
-            ? Customer::count()
-            : count($this->getCustomersData() ?? []);
-        $kpi = $this->getContainerKpi(null, null, null);
+        $isDbConnected = $this->isDatabaseConnected();
 
-        // Client invoices mapped for Tailwind cards (like Tuple, SavvyCal, Reform)
-        $clientInvoices = [
-            [
-                'id' => 1,
-                'name' => 'Tuple',
-                'customer_code' => 'TUPLE-01',
-                'type' => 'tech',
-                'logo_style' => 'tuple',
-                'last_invoice' => 'December 13, 2022',
-                'amount' => '$2,000.00',
-                'status' => 'Overdue',
-                'status_badge' => 'overdue',
-                'view_url' => route('super.customer'),
-                'edit_url' => route('super.customer'),
-            ],
-            [
-                'id' => 2,
-                'name' => 'SavvyCal',
-                'customer_code' => 'SAVVY-02',
-                'type' => 'tech',
-                'logo_style' => 'savvycal',
-                'last_invoice' => 'January 22, 2023',
-                'amount' => '$14,000.00',
-                'status' => 'Paid',
-                'status_badge' => 'paid',
-                'view_url' => route('super.customer'),
-                'edit_url' => route('super.customer'),
-            ],
-            [
-                'id' => 3,
-                'name' => 'Reform',
-                'customer_code' => 'REFORM-03',
-                'type' => 'tech',
-                'logo_style' => 'reform',
-                'last_invoice' => 'January 23, 2023',
-                'amount' => '$7,600.00',
-                'status' => 'Paid',
-                'status_badge' => 'paid',
-                'view_url' => route('super.customer'),
-                'edit_url' => route('super.customer'),
-            ],
-            [
-                'id' => 4,
-                'name' => 'PT Meratus Line',
-                'customer_code' => 'CUST-MRTS01',
-                'type' => 'shipping',
-                'logo_style' => 'meratus',
-                'last_invoice' => 'January 28, 2026',
-                'amount' => '$24,500.00',
-                'status' => 'Paid',
-                'status_badge' => 'paid',
-                'view_url' => route('super.customer_detail', 1),
-                'edit_url' => route('super.customer_edit', 1),
-            ],
-            [
-                'id' => 5,
-                'name' => 'PT Samudera Indonesia',
-                'customer_code' => 'CUST-SMDR02',
-                'type' => 'shipping',
-                'logo_style' => 'samudera',
-                'last_invoice' => 'February 02, 2026',
-                'amount' => '$18,200.00',
-                'status' => 'Paid',
-                'status_badge' => 'paid',
-                'view_url' => route('super.customer_detail', 2),
-                'edit_url' => route('super.customer_edit', 2),
-            ],
-            [
-                'id' => 6,
-                'name' => 'PT Salam Pacific Indonesia Lines (SPIL)',
-                'customer_code' => 'CUST-SPIL03',
-                'type' => 'shipping',
-                'logo_style' => 'spil',
-                'last_invoice' => 'February 10, 2026',
-                'amount' => '$9,400.00',
-                'status' => 'Overdue',
-                'status_badge' => 'overdue',
-                'view_url' => route('super.customer_detail', 3),
-                'edit_url' => route('super.customer_edit', 3),
-            ],
+        $totalContainers = $isDbConnected
+            ? Container::count()
+            : 0;
+
+        $now = now('Asia/Jakarta');
+        $todayDate = $now->toDateString();
+        $todayLabel = $now->format('d/m/Y');
+
+        $loloStats = [
+            'total' => 0,
+            'receiving' => 0,
+            'delivery' => 0,
+            'relokasi' => 0,
+            'out' => 0,
         ];
 
-        $data = [
+        if ($isDbConnected && $this->schemaHasTable('container_lolo')) {
+            $movRows = DB::table('container_lolo')
+                ->whereRaw('DATE(COALESCE(tanggal_shift, created_at)) = ?', [$todayDate])
+                ->selectRaw("LOWER(TRIM(COALESCE(movement_type, ''))) as mov, COUNT(*) as total")
+                ->groupByRaw("LOWER(TRIM(COALESCE(movement_type, '')))")
+                ->get();
+
+            foreach ($movRows as $mr) {
+                $cnt = (int) $mr->total;
+                $mov = (string) $mr->mov;
+                $loloStats['total'] += $cnt;
+                if (str_contains($mov, 'relokasi')) {
+                    $loloStats['relokasi'] += $cnt;
+                } elseif (str_contains($mov, 'delivery') || str_contains($mov, 'dlv') || str_contains($mov, 'out')) {
+                    $loloStats['delivery'] += $cnt;
+                } elseif (str_contains($mov, 'receiving') || str_contains($mov, 'rcv') || str_contains($mov, 'in')) {
+                    $loloStats['receiving'] += $cnt;
+                }
+            }
+            $loloStats['out'] = $loloStats['delivery'] + $loloStats['relokasi'];
+        }
+
+        $blocksCount = ($isDbConnected && $this->schemaHasTable('container_block'))
+            ? ContainerBlock::count()
+            : count($this->getYardBlocksMeta());
+
+        return Inertia::render('Super/Dashboard', [
             'title' => 'Dashboard | Super Admin - Cipta Sinergi Sejahtera',
-            'customersCount' => $customersCount,
-            'clientInvoices' => $clientInvoices,
-            'kpi' => $kpi,
-        ];
-        // 
-        return inertia_view('super.dashboard', $data);
+            'todayLabel' => $todayLabel,
+            'totalContainers' => $totalContainers,
+            'loloStats' => $loloStats,
+            'blocksCount' => $blocksCount,
+        ]);
     }
     // 
     public function registerAdmin(Request $request) 
@@ -189,7 +158,7 @@ class SuperController extends Controller
         return $connected;
     }
 
-    private function schemaHasTable(string $table): bool
+    protected function schemaHasTable(string $table): bool
     {
         static $cache = [];
         return $cache[$table] ??= \Illuminate\Support\Facades\Schema::hasTable($table);
@@ -808,7 +777,7 @@ class SuperController extends Controller
                         $hasNumCol = $this->schemaHasColumn('container_lolo', 'container_number');
                         $tglCol = $hasTglShift ? 'tanggal_shift' : 'tanggal';
                         $selectFields = [
-                            'container_lolo.container_id',
+                            'cld.container_id as container_id',
                             'container_lolo.movement_type',
                             'container_lolo.created_at',
                             $hasNumCol ? 'container_lolo.container_number' : 'container.container_number as container_number',
@@ -817,9 +786,10 @@ class SuperController extends Controller
                         if ($this->schemaHasColumn('container_lolo', 'tanggal')) $selectFields[] = 'container_lolo.tanggal';
                         if ($hasVesselCol) $selectFields[] = 'container_lolo.vessel';
 
-                        $loloQuery = \Illuminate\Support\Facades\DB::table('container_lolo');
+                        $loloQuery = \Illuminate\Support\Facades\DB::table('container_lolo')
+                            ->leftJoin('container_lolo_detail as cld', 'cld.lolo_id', '=', 'container_lolo.lolo_id');
                         if (!$hasNumCol) {
-                            $loloQuery->leftJoin('container', 'container.container_id', '=', 'container_lolo.container_id');
+                            $loloQuery->leftJoin('container', 'container.container_id', '=', 'cld.container_id');
                         }
                         $loloRows = $loloQuery
                             ->orderBy("container_lolo.{$tglCol}", 'desc')
@@ -1876,30 +1846,35 @@ class SuperController extends Controller
         return false;
     }
 
-    // 1. Dedicated Page: Master & Stok Aktif Kontainer Depo (Yard Stock)
-    public function container_stock() 
+    // 1. Dedicated Page: Stok Aktif Kontainer Depo (Yard Stock)
+    public function container_stock()
     {
-        $customersData = $this->getCustomersData() ?? [];
-        $customersList = $this->getCustomersList() ?? [];
-        $masterContainers = $this->getMasterContainers() ?? [];
-        $kpi = $this->getContainerKpi($masterContainers, null, null);
-        $activeMasterContainers = array_values(array_filter(
-            $masterContainers,
-            static fn ($c) => strtolower(trim((string) ($c['cy'] ?? ''))) === 'active'
-        ));
+        return Inertia::render('Super/ContainerStock', [
+            'title' => 'Stok Kontainer | Super Admin - Cipta Sinergi Sejahtera',
+            'records' => ContainerTableService::query('', 'active', 10, 1, false)['records'],
+            'filterOptions' => ContainerTableService::getFilterOptions(),
+        ]);
+    }
 
-        $data = [
-            'title' => 'Stok Aktif Kontainer Depo | Super Admin - Cipta Sinergi Sejahtera',
-            'activeCard' => 'stock',
-            'customersData' => $customersData,
-            'customersList' => $customersList,
-            'masterContainers' => $activeMasterContainers,
-            'categories' => $this->isDatabaseConnected() ? ContainerCategory::where('is_active', true)->orderBy('sort_order', 'asc')->get() : [],
-            'containerSizes' => $this->isDatabaseConnected() ? ContainerSize::where('is_active', true)->orderBy('sort_order', 'asc')->get() : [],
-            'kpi' => $kpi,
+    public function container_stock_data(Request $request)
+    {
+        $search = trim((string) $request->input('search', ''));
+        $filters = [
+            'customer_id' => (int) $request->input('customer_id', 0),
+            'ownership_id' => (int) $request->input('ownership_id', 0),
+            'grade_id' => (int) $request->input('grade_id', 0),
+            'category_id' => (int) $request->input('category_id', 0),
+            'mlo_id' => (int) $request->input('mlo_id', 0),
         ];
-        
-        return inertia_view('super.container_stock', $data);
+        $perPage = (int) $request->input('per_page', 10);
+        if (!in_array($perPage, [10, 25, 50, 100], true)) {
+            $perPage = 10;
+        }
+        $page = max(1, (int) $request->input('page', 1));
+
+        return response()->json([
+            'records' => ContainerTableService::query($search, 'active', $perPage, $page, false, $filters)['records'],
+        ]);
     }
 
     public function container_stock_import(Request $request)
@@ -1950,85 +1925,42 @@ class SuperController extends Controller
             ]);
         }
 
-        $customersData = $this->getCustomersData() ?? [];
-        $customersList = $this->getCustomersList() ?? [];
-        $masterContainers = $this->getMasterContainers() ?? [];
-        $receivingRecords = $this->getReceivingRecords('all', null, '', '') ?? [];
-        $deliveryRecords = $this->getDeliveryRecords('all', null, '', '') ?? [];
-
-        $kpi = $this->getContainerKpi($masterContainers, $receivingRecords, $deliveryRecords);
-
-        // Slim down payloads sent to client JS to keep /super/container fast & lightweight
-        $slimMasterContainers = array_map(static function ($c) {
-            return [
-                'id' => $c['id'] ?? null,
-                'hash_id' => $c['hash_id'] ?? ($c['encrypted_id'] ?? null),
-                'container_number' => $c['container_number'] ?? '-',
-                'seal' => $c['seal'] ?? '-',
-                'size' => $c['size'] ?? '20_GP',
-                'container_size_id' => $c['container_size_id'] ?? ($c['size_id'] ?? null),
-                'type_code' => $c['type_code'] ?? '',
-                'customer' => $c['customer'] ?? '-',
-                'customer_short_name' => $c['customer_short_name'] ?? '',
-                'ownership' => $c['ownership'] ?? '-',
-                'ownership_name' => $c['ownership_name'] ?? '',
-                'container_ownership_id' => $c['container_ownership_id'] ?? null,
-                'container_category_id' => $c['container_category_id'] ?? '',
-                'category_name' => $c['category_name'] ?? ($c['kepemilikan'] ?? ''),
-                'category_code' => $c['category_code'] ?? '',
-                'category_color' => $c['category_color'] ?? '',
-                'container_grade_id' => $c['container_grade_id'] ?? ($c['grade_id'] ?? ''),
-                'container_grade_name' => $c['container_grade_name'] ?? ($c['grade_name'] ?? ($c['grade'] ?? 'Grade A Biasa')),
-                'grade_code' => $c['grade_code'] ?? ($c['container_grade_code'] ?? ''),
-                'badge_color' => $c['badge_color'] ?? ($c['grade_badge_color'] ?? ''),
-                'blok' => $c['blok'] ?? ($c['block'] ?? ''),
-                'slot' => $c['slot'] ?? '',
-                'row' => $c['row'] ?? '',
-                'tier' => $c['tier'] ?? '',
-                'cy' => $c['cy'] ?? 'active',
-                'condition' => $c['condition'] ?? 'available',
-                'status' => $c['status'] ?? ($c['status_display'] ?? 'Available'),
-                'dwell_days_num' => $c['dwell_days_num'] ?? 0,
-                'dwell_days' => $c['dwell_days'] ?? ($c['duration'] ?? '0 hari'),
-            ];
-        }, $masterContainers);
-
-        $slimReceivingForKpi = array_map(static function ($r) {
-            return [
-                'datetime_full' => $r['datetime_full'] ?? '',
-                'tanggal' => $r['tanggal'] ?? ($r['tanggal_shift'] ?? ''),
-                'jam_in' => $r['jam_in'] ?? ($r['jam_in_out'] ?? ''),
-                'shift' => $r['shift'] ?? '',
-            ];
-        }, $receivingRecords);
-
-        $slimDeliveryForKpi = array_map(static function ($d) {
-            return [
-                'datetime_full' => $d['datetime_full'] ?? '',
-                'tanggal' => $d['tanggal'] ?? ($d['tanggal_shift'] ?? ''),
-                'jam_out' => $d['jam_out'] ?? ($d['jam_in_out'] ?? ''),
-                'status' => $d['status'] ?? '',
-            ];
-        }, $deliveryRecords);
-
-        $activeSizes = $this->isDatabaseConnected() ? ContainerSize::where('is_active', true)->orderBy('sort_order', 'asc')->get() : [];
-
-        $data = [
+        return Inertia::render('Super/Container', [
             'title' => 'Master Kontainer | Super Admin - Cipta Sinergi Sejahtera',
-            'activeCard' => 'master',
-            'customersData' => $customersData,
-            'customersList' => $customersList,
-            'masterContainers' => $slimMasterContainers,
-            'receivingRecords' => $slimReceivingForKpi,
-            'deliveryRecords' => $slimDeliveryForKpi,
-            'categories' => $this->isDatabaseConnected() ? ContainerCategory::where('is_active', true)->orderBy('sort_order', 'asc')->get() : [],
-            'containerSizes' => $activeSizes,
-            'sizes' => $activeSizes,
-            'grades' => $this->isDatabaseConnected() ? ContainerGrade::where('is_active', true)->orderBy('sort_order', 'asc')->get() : [],
-            'kpi' => $kpi,
-        ];
+            'mode' => 'master',
+            'records' => $this->querySimpleContainerTable('', '', 10, 1),
+            'filterOptions' => ContainerTableService::getFilterOptions(),
+        ]);
+    }
 
-        return inertia_view('super.container', $data);
+    public function container_data(Request $request)
+    {
+        $search = trim((string) $request->input('search', ''));
+        $cyFilter = strtolower(trim((string) $request->input('cy', '')));
+        if (!in_array($cyFilter, ['active', 'inactive'], true)) {
+            $cyFilter = '';
+        }
+        $filters = [
+            'customer_id' => (int) $request->input('customer_id', 0),
+            'ownership_id' => (int) $request->input('ownership_id', 0),
+            'grade_id' => (int) $request->input('grade_id', 0),
+            'category_id' => (int) $request->input('category_id', 0),
+            'mlo_id' => (int) $request->input('mlo_id', 0),
+        ];
+        $perPage = (int) $request->input('per_page', 10);
+        if (!in_array($perPage, [10, 25, 50, 100], true)) {
+            $perPage = 10;
+        }
+        $page = max(1, (int) $request->input('page', 1));
+
+        return response()->json([
+            'records' => $this->querySimpleContainerTable($search, $cyFilter, $perPage, $page, $filters),
+        ]);
+    }
+
+    private function querySimpleContainerTable(string $search, string $cyFilter, int $perPage, int $page, array $filters = []): array
+    {
+        return ContainerTableService::query($search, $cyFilter, $perPage, $page, false, $filters)['records'];
     }
 
     private function getImportCustomersDropdown(): array
@@ -2053,9 +1985,9 @@ class SuperController extends Controller
         return Inertia::render('Super/ContainerImportMaster', [
             'title' => 'Import Master Container | Super Admin',
             'customers' => $this->getImportCustomersDropdown(),
-            'submitUrl' => route('super.container_import'),
-            'templateUrl' => route('super.container_template'),
-            'backUrl' => route('super.container'),
+            'submitUrl' => route('super.master_data.container.import.store'),
+            'templateUrl' => route('super.master_data.container.template'),
+            'backUrl' => route('super.master_data.container'),
             'dashboardUrl' => route('super.dashboard'),
         ]);
     }
@@ -2067,21 +1999,21 @@ class SuperController extends Controller
             'customers' => $this->getImportCustomersDropdown(),
             'submitUrl' => route('super.container_import_update'),
             'templateUrl' => route('super.container_template_update'),
-            'backUrl' => route('super.container'),
+            'backUrl' => route('super.master_data.container'),
             'dashboardUrl' => route('super.dashboard'),
         ]);
     }
 
     public function container_import(Request $request)
     {
-        return $this->stageContainerImportCheck($request, 'super.container');
+        return $this->stageContainerImportCheck($request, 'super.master_data.container');
     }
 
     /**
      * Step 1: Parse Excel Master Container (6 kolom) & simpan preview ke session untuk dicek sebelum import
      * Format 6 Kolom: No Kontainer | Kode Tipe kontainer | Ownership | Grade | Kategori | Keterangan
      */
-    private function stageContainerImportCheck(Request $request, string $redirectRoute = 'super.container')
+    private function stageContainerImportCheck(Request $request, string $redirectRoute = 'super.master_data.container')
     {
         $request->validate([
             'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
@@ -2413,7 +2345,7 @@ class SuperController extends Controller
                 ],
             ]);
 
-            return redirect()->route('super.container_import_check');
+            return redirect()->route('super.master_data.container.import.check');
         } catch (\Throwable $e) {
             return redirect()->back()->with('error', 'Gagal membaca file Excel master: ' . $e->getMessage());
         }
@@ -2426,7 +2358,7 @@ class SuperController extends Controller
     {
         $pending = session('pending_master_import');
         if (empty($pending) || empty($pending['rows'])) {
-            return redirect()->route('super.container_import_page')
+            return redirect()->route('super.master_data.container.import')
                 ->with('error', 'Tidak ada data preview import master yang aktif. Silakan unggah file Excel terlebih dahulu.');
         }
 
@@ -2448,9 +2380,9 @@ class SuperController extends Controller
             'defaultCustomerId' => !empty($pending['selected_customer_id']) ? (string) $pending['selected_customer_id'] : '',
             'rows' => $rows,
             'summary' => $summary,
-            'commitUrl' => route('super.container_import_commit'),
-            'backUrl' => route('super.container_import_page'),
-            'masterUrl' => route('super.container'),
+            'commitUrl' => route('super.master_data.container.import.commit'),
+            'backUrl' => route('super.master_data.container.import'),
+            'masterUrl' => route('super.master_data.container'),
         ]);
     }
 
@@ -2461,7 +2393,7 @@ class SuperController extends Controller
     {
         $pending = session('pending_master_import');
         if (empty($pending) || empty($pending['rows'])) {
-            return redirect()->route('super.container')
+            return redirect()->route('super.master_data.container')
                 ->with('error', 'Sesi preview import master sudah kedaluwarsa. Silakan unggah ulang file Excel.');
         }
 
@@ -2638,7 +2570,7 @@ class SuperController extends Controller
                 );
 
                 if ($explicitCustomer && !empty($targetCustomerId)) {
-                    $loloSyncedCount += ContainerLolo::where('container_id', $cId)
+                    $loloSyncedCount += ContainerLolo::forContainer((int) $cId)
                         ->update(['customer_id' => (int) $targetCustomerId]);
                 }
 
@@ -2659,7 +2591,7 @@ class SuperController extends Controller
             }
         }
 
-        $redirectRoute = $pending['redirect_route'] ?? 'super.container';
+        $redirectRoute = $pending['redirect_route'] ?? 'super.master_data.container';
         session()->forget('pending_master_import');
 
         $msg = "Import Master Container berhasil: {$importedCount} kontainer baru ditambahkan";
@@ -3012,7 +2944,7 @@ class SuperController extends Controller
                 $chKepemilikan = ($rawKepemilikan !== '' && $rawKepemilikan !== '-') && strcasecmp(trim($oldKepemilikan), trim($nextKepemilikan)) !== 0;
 
                 $hasAnyChange = $chSize || $chOwnership || $chGrade || $chKepemilikan;
-                $loloCount = ContainerLolo::where('container_id', $container->container_id)->count();
+                $loloCount = ContainerLolo::forContainer((int) $container->container_id)->count();
 
                 $previewRows[] = [
                     'row_id' => $seq++,
@@ -3074,7 +3006,7 @@ class SuperController extends Controller
     {
         $pending = session('pending_master_update_import');
         if (empty($pending) || empty($pending['rows'])) {
-            return redirect()->route('super.container')->with('error', 'Tidak ada data preview import update yang aktif. Silakan unggah file Excel terlebih dahulu.');
+            return redirect()->route('super.master_data.container')->with('error', 'Tidak ada data preview import update yang aktif. Silakan unggah file Excel terlebih dahulu.');
         }
 
         $rows = $pending['rows'];
@@ -3094,7 +3026,7 @@ class SuperController extends Controller
             'rows' => $rows,
             'summary' => $summary,
             'commitUrl' => route('super.container_import_update_commit'),
-            'backUrl' => route('super.container'),
+            'backUrl' => route('super.master_data.container'),
         ]);
     }
 
@@ -3105,11 +3037,11 @@ class SuperController extends Controller
     {
         $pending = session('pending_master_update_import');
         if (empty($pending) || empty($pending['rows'])) {
-            return redirect()->route('super.container')->with('error', 'Sesi preview import sudah berakhir. Silakan unggah ulang file Excel.');
+            return redirect()->route('super.master_data.container')->with('error', 'Sesi preview import sudah berakhir. Silakan unggah ulang file Excel.');
         }
 
         if (!$this->isDatabaseConnected()) {
-            return redirect()->route('super.container')->with('error', 'Database tidak terhubung.');
+            return redirect()->route('super.master_data.container')->with('error', 'Database tidak terhubung.');
         }
 
         $selectedIds = $request->input('selected_row_ids');
@@ -3235,7 +3167,7 @@ class SuperController extends Controller
             $detail->save();
 
             if (!empty($resolvedCustomerId)) {
-                $loloSyncedCount += ContainerLolo::where('container_id', $container->container_id)
+                $loloSyncedCount += ContainerLolo::forContainer((int) $container->container_id)
                     ->update(['customer_id' => (int) $resolvedCustomerId]);
             }
 
@@ -3272,7 +3204,7 @@ class SuperController extends Controller
         }
         $msg .= '.';
 
-        return redirect()->route('super.container')->with('success', $msg);
+        return redirect()->route('super.master_data.container')->with('success', $msg);
     }
 
     /**
@@ -3591,7 +3523,7 @@ class SuperController extends Controller
         return $fallbackGrade;
     }
 
-    private function processContainerImport(Request $request, string $redirectRoute = 'super.container')
+    private function processContainerImport(Request $request, string $redirectRoute = 'super.master_data.container')
     {
         $request->validate([
             'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
@@ -4095,73 +4027,6 @@ class SuperController extends Controller
         ]);
     }
 
-    public function container_export()
-    {
-        $containers = $this->getMasterContainers();
-
-        $spreadsheet = new Spreadsheet();
-        $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('Data Master Kontainer');
-
-        // Header Columns
-        $headers = [
-            'A1' => 'No',
-            'B1' => 'No Kontainer',
-            'C1' => 'Ukuran (Size)',
-            'D1' => 'Customer / Ownership',
-            'E1' => 'Blok',
-            'F1' => 'Slot',
-            'G1' => 'Row',
-            'H1' => 'Tier',
-            'I1' => 'Status Kontainer',
-            'J1' => 'Grade',
-            'K1' => 'No Seal',
-            'L1' => 'Vessel',
-            'M1' => 'Waktu Masuk',
-            'N1' => 'Keterangan',
-        ];
-
-        foreach ($headers as $cell => $value) {
-            $sheet->setCellValue($cell, $value);
-        }
-
-        $sheet->getStyle('A1:N1')->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
-        $sheet->getStyle('A1:N1')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('4F46E5');
-
-        $rowNum = 2;
-        $no = 1;
-        foreach ($containers as $item) {
-            $sheet->setCellValue('A' . $rowNum, $no++);
-            $sheet->setCellValue('B' . $rowNum, $item['container_number'] ?? '-');
-            $sheet->setCellValue('C' . $rowNum, $item['size'] ?? '20ft');
-            $sheet->setCellValue('D' . $rowNum, $item['customer'] ?? '-');
-            $sheet->setCellValue('E' . $rowNum, $item['blok'] ?? $item['block'] ?? '');
-            $sheet->setCellValue('F' . $rowNum, $item['slot'] ?? '');
-            $sheet->setCellValue('G' . $rowNum, $item['row'] ?? '');
-            $sheet->setCellValue('H' . $rowNum, $item['tier'] ?? '');
-            $sheet->setCellValue('I' . $rowNum, $item['status'] ?? '');
-            $sheet->setCellValue('J' . $rowNum, $item['grade'] ?? 'Cargo Worthy');
-            $sheet->setCellValue('K' . $rowNum, $item['seal'] ?? '-');
-            $sheet->setCellValue('L' . $rowNum, $item['vessel'] ?? '-');
-            $sheet->setCellValue('M' . $rowNum, $item['jam_in_out'] ?? '-');
-            $sheet->setCellValue('N' . $rowNum, $item['keterangan'] ?? '-');
-            $rowNum++;
-        }
-
-        foreach (range('A', 'N') as $col) {
-            $sheet->getColumnDimension($col)->setAutoSize(true);
-        }
-
-        $writer = new Xlsx($spreadsheet);
-        $fileName = 'data_master_kontainer_' . date('Ymd_His') . '.xlsx';
-
-        return response()->streamDownload(function() use ($writer) {
-            $writer->save('php://output');
-        }, $fileName, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        ]);
-    }
-
     // 2. Dedicated Page: Catatan Riwayat Receiving (Gate-In) Kontainer
     public function container_receiving()
     {
@@ -4371,12 +4236,11 @@ class SuperController extends Controller
             }
         } catch (\Throwable $e) {}
 
-        // Ambil juga dari session custom records & master jika ada
+        // Ambil juga dari session custom records jika ada (tanpa memuat seluruh master container ke RAM)
         $sessionRec = session('custom_receiving_records', []);
         $sessionDel = session('custom_delivery_records', []);
-        $master = $this->getMasterContainers() ?? [];
 
-        foreach (array_merge($sessionRec, $sessionDel, $master) as $item) {
+        foreach (array_merge($sessionRec, $sessionDel) as $item) {
             if (!empty($item['vessel']) && $item['vessel'] !== '-') {
                 $vessels[] = trim((string)$item['vessel']);
             }
@@ -4705,8 +4569,8 @@ class SuperController extends Controller
             $prevDelCount = 0;
             if ($this->isDatabaseConnected()) {
                 if ($dbContainer) {
-                    $prevRecCount = ContainerReceiving::where('container_id', $dbContainer->container_id)->count();
-                    $prevDelCount = ContainerDelivery::where('container_id', $dbContainer->container_id)->count();
+                    $prevRecCount = ContainerReceiving::forContainer((int) $dbContainer->container_id)->count();
+                    $prevDelCount = ContainerDelivery::forContainer((int) $dbContainer->container_id)->count();
                 } else {
                     $prevRecCount = ContainerReceiving::whereHas('container', fn ($q) => $q->where('container_number', $containerNum))->count();
                     $prevDelCount = ContainerDelivery::whereHas('container', fn ($q) => $q->where('container_number', $containerNum))->count();
@@ -4795,7 +4659,7 @@ class SuperController extends Controller
                 ];
 
                 if ($saveMode === 'update') {
-                    $existingRec = ContainerReceiving::where('container_id', $containerId)
+                    $existingRec = ContainerReceiving::forContainer((int) $containerId)
                         ->orderByDesc('lolo_id')
                         ->first();
                     if ($existingRec) {
@@ -5130,7 +4994,7 @@ class SuperController extends Controller
                 'container_lolo_slug' => ContainerLolo::generateLoloSlug($containerNum, 'Receiving', $tanggalShift, $cycleCount),
             ];
 
-            $existingRec = ContainerReceiving::where('container_id', $containerId)->first();
+            $existingRec = ContainerReceiving::forContainer((int) $containerId)->first();
             if ($existingRec) {
                 $existingRec->update($recPayload);
                 $savedRec = $existingRec;
@@ -5536,7 +5400,7 @@ class SuperController extends Controller
         $backUrl = match ($type) {
             'receiving' => route('super.container_receiving'),
             'delivery' => route('super.container_delivery'),
-            default => route('super.container'),
+            default => route('super.master_data.container'),
         };
 
         return Inertia::render('Super/ContainerMovementImport', [
@@ -5552,9 +5416,9 @@ class SuperController extends Controller
     public function container_movement_import(Request $request)
     {
         if ($request->boolean('direct_commit')) {
-            return $this->processMovementImport($request, 'auto', 'super.container');
+            return $this->processMovementImport($request, 'auto', 'super.master_data.container');
         }
-        return $this->stageMovementImportToCheckPage($request, 'auto', 'super.container');
+        return $this->stageMovementImportToCheckPage($request, 'auto', 'super.master_data.container');
     }
 
     /**
@@ -5563,9 +5427,9 @@ class SuperController extends Controller
     public function container_movement_stage(Request $request)
     {
         $defaultMovement = $request->input('default_movement', 'auto');
-        $redirectRoute = $request->input('redirect_route', 'super.container');
-        if (!in_array($redirectRoute, ['super.container_receiving', 'super.container_delivery', 'super.container', 'super.container_stock'])) {
-            $redirectRoute = 'super.container';
+        $redirectRoute = $request->input('redirect_route', 'super.master_data.container');
+        if (!in_array($redirectRoute, ['super.container_receiving', 'super.container_delivery', 'super.master_data.container', 'super.container_stock'])) {
+            $redirectRoute = 'super.master_data.container';
         }
         return $this->stageMovementImportToCheckPage($request, $defaultMovement, $redirectRoute);
     }
@@ -5573,7 +5437,7 @@ class SuperController extends Controller
     /**
      * Simpan File Excel Sementara (Staging) lalu Redirect ke Halaman Pengecekan Batch Excel Receiving & Delivery
      */
-    private function stageMovementImportToCheckPage(Request $request, string $defaultMovement = 'auto', string $redirectRoute = 'super.container')
+    private function stageMovementImportToCheckPage(Request $request, string $defaultMovement = 'auto', string $redirectRoute = 'super.master_data.container')
     {
         $request->validate([
             'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
@@ -5700,10 +5564,10 @@ class SuperController extends Controller
             })->values()->all()
             : [];
 
-        $allowedRedirectRoutes = ['super.container_receiving', 'super.container_delivery', 'super.container', 'super.container_stock'];
-        $metaRedirectRoute = $meta['redirect_route'] ?? 'super.container';
+        $allowedRedirectRoutes = ['super.container_receiving', 'super.container_delivery', 'super.master_data.container', 'super.container_stock'];
+        $metaRedirectRoute = $meta['redirect_route'] ?? 'super.master_data.container';
         if (!in_array($metaRedirectRoute, $allowedRedirectRoutes, true)) {
-            $metaRedirectRoute = 'super.container';
+            $metaRedirectRoute = 'super.master_data.container';
         }
 
         return Inertia::render('Super/ContainerMovementCheck', [
@@ -5742,9 +5606,9 @@ class SuperController extends Controller
             $rows = $sheet->toArray(null, true, true, true);
 
             $defaultMovement = $request->input('default_movement', $meta['default_movement'] ?? 'auto');
-            $redirectRoute = $request->input('redirect_route', $meta['redirect_route'] ?? 'super.container');
-            if (!in_array($redirectRoute, ['super.container_receiving', 'super.container_delivery', 'super.container', 'super.container_stock'])) {
-                $redirectRoute = 'super.container';
+            $redirectRoute = $request->input('redirect_route', $meta['redirect_route'] ?? 'super.master_data.container');
+            if (!in_array($redirectRoute, ['super.container_receiving', 'super.container_delivery', 'super.master_data.container', 'super.container_stock'])) {
+                $redirectRoute = 'super.master_data.container';
             }
             $selectedCustomerId = $request->input('customer_id', $meta['customer_id'] ?? null);
             $duplicateHandling = $request->input('duplicate_handling', $meta['duplicate_handling'] ?? 'real_data');
@@ -7237,7 +7101,7 @@ class SuperController extends Controller
     /**
      * Core Engine: Smart Movement Import (Receiving & Delivery) ke Database MySQL & Session
      */
-    private function processMovementImport(Request $request, string $defaultMovement = 'auto', string $redirectRoute = 'super.container')
+    private function processMovementImport(Request $request, string $defaultMovement = 'auto', string $redirectRoute = 'super.master_data.container')
     {
         $request->validate([
             'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
@@ -7274,7 +7138,7 @@ class SuperController extends Controller
     /**
      * Eksekusi Import Data Transaksi Kontainer (Receiving & Delivery) dari Array Baris Excel yang Telah Dicek
      */
-    private function executeMovementImportFromRows(array $rows, string $defaultMovement = 'auto', string $redirectRoute = 'super.container', $selectedCustomerId = null, string $duplicateHandling = 'real_data', string $validationMode = 'skip_invalid', string $existingAction = 'skip')
+    private function executeMovementImportFromRows(array $rows, string $defaultMovement = 'auto', string $redirectRoute = 'super.master_data.container', $selectedCustomerId = null, string $duplicateHandling = 'real_data', string $validationMode = 'skip_invalid', string $existingAction = 'skip')
     {
         try {
             // Jalankan Pre-Check & Validasi 2-Pass terlebih dahulu sebelum menyentuh Database
@@ -8375,6 +8239,7 @@ class SuperController extends Controller
      */
     public function container_report(\Illuminate\Http\Request $request)
     {
+        $ctx = $this->reportContext();
         $reportData = $this->getContainerShiftReportData($request);
 
         if (!$request->header('X-Inertia') && ($request->ajax() || $request->wantsJson() || $request->input('ajax') || $request->isMethod('post'))) {
@@ -8384,12 +8249,14 @@ class SuperController extends Controller
             ]);
         }
 
-        $data = [
-            'title' => 'Laporan Pergerakan Kontainer (Daily & Shift Report) | Super Admin',
+        return \Inertia\Inertia::render('Super/ContainerLoloReport', [
+            'title' => 'Laporan LOLO (Daily & Shift Report) | ' . $ctx['titleSuffix'],
             'reportData' => $reportData,
-        ];
-
-        return inertia_view('super.container_report', $data);
+            'reportUrl' => route($ctx['shiftRoute']),
+            'exportUrl' => route($ctx['shiftExportRoute']),
+            'reportRole' => $ctx['role'],
+            'loloIndexUrl' => $ctx['urls']['loloIndex'],
+        ]);
     }
 
     /**
@@ -8403,13 +8270,13 @@ class SuperController extends Controller
 
         $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('Report Harian Shift');
+        $sheet->setTitle('Laporan Harian Per Shift');
 
         // Headers
         $headers = [
             'A1' => 'Tanggal',
             'B1' => 'Shift',
-            'C1' => 'Receiving or Delivery',
+            'C1' => 'In / Out',
             'D1' => 'Size',
             'E1' => 'Status',
             'F1' => 'BOX',
@@ -8643,43 +8510,87 @@ class SuperController extends Controller
         $rawRecords = collect([]);
 
         try {
-            if ($this->isDatabaseConnected() && \Illuminate\Support\Facades\Schema::hasTable('container_lolo')) {
-                $query = \App\Models\ContainerLolo::query();
+            if ($this->isDatabaseConnected() && $this->schemaHasTable('container_lolo')) {
+                $query = \Illuminate\Support\Facades\DB::table('container_lolo as cl');
+                $selects = [
+                    'cl.lolo_id',
+                    'cl.lolo_code',
+                    'cl.tanggal_shift',
+                    'cl.jam_in_out',
+                    'cl.shift',
+                    'cl.movement_type',
+                    'cl.condition',
+                ];
+
+                $hasLoloDetail = $this->schemaHasTable('container_lolo_detail');
+                $hasContainer = $this->schemaHasTable('container');
+                $hasContainerDetail = $this->schemaHasTable('container_detail');
+                $hasContainerSize = $this->schemaHasTable('container_size');
+
+                if ($hasLoloDetail) {
+                    $query->leftJoin('container_lolo_detail as cld', 'cld.lolo_id', '=', 'cl.lolo_id');
+                    $selects[] = 'cld.lolo_detail_id';
+                    $selects[] = 'cld.container_id';
+                    if ($this->schemaHasColumn('container_lolo_detail', 'status')) {
+                        $selects[] = 'cld.status as detail_status';
+                    }
+                    if ($hasContainer) {
+                        $query->leftJoin('container as c', 'c.container_id', '=', 'cld.container_id');
+                        if ($hasContainerDetail && $hasContainerSize) {
+                            $query->leftJoin('container_detail as cd', 'cd.container_id', '=', 'c.container_id')
+                                ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
+                            $selects[] = 'cs.code as size_code';
+                            $selects[] = 'cs.size_category as size_category';
+                            $selects[] = 'cs.teus as size_teus';
+                        }
+                    }
+                }
 
                 if ($startDate && $endDate) {
                     if ($startDate === $endDate) {
-                        $query->whereDate('tanggal_shift', $startDate);
+                        $query->whereDate('cl.tanggal_shift', $startDate);
                     } else {
-                        $query->whereDate('tanggal_shift', '>=', $startDate)
-                              ->whereDate('tanggal_shift', '<=', $endDate);
+                        $query->whereDate('cl.tanggal_shift', '>=', $startDate)
+                              ->whereDate('cl.tanggal_shift', '<=', $endDate);
                     }
                 }
 
                 if ($filterShift !== 'all') {
                     if (str_contains($filterShift, 'I') && !str_contains($filterShift, 'II') && !str_contains($filterShift, 'III')) {
-                        $query->where(function($q) {
-                            $q->where('shift', 'like', '%I (%')->orWhere('shift', 'Shift 1')->orWhere('shift', '1');
+                        $query->where(function ($q) {
+                            $q->where('cl.shift', 'like', '%I (%')->orWhere('cl.shift', 'Shift 1')->orWhere('cl.shift', '1');
                         });
                     } elseif (str_contains($filterShift, 'II') && !str_contains($filterShift, 'III')) {
-                        $query->where(function($q) {
-                            $q->where('shift', 'like', '%II (%')->orWhere('shift', 'Shift 2')->orWhere('shift', '2');
+                        $query->where(function ($q) {
+                            $q->where('cl.shift', 'like', '%II (%')->orWhere('cl.shift', 'Shift 2')->orWhere('cl.shift', '2');
                         });
                     } elseif (str_contains($filterShift, 'III')) {
-                        $query->where(function($q) {
-                            $q->where('shift', 'like', '%III (%')->orWhere('shift', 'Shift 3')->orWhere('shift', '3');
+                        $query->where(function ($q) {
+                            $q->where('cl.shift', 'like', '%III (%')->orWhere('cl.shift', 'Shift 3')->orWhere('cl.shift', '3');
                         });
                     }
                 }
 
-                if ($filterMovement === 'RECEIVING') {
-                    $query->where(function($q) {
-                        $q->where('movement_type', 'like', '%Receiving%')->orWhereNull('movement_type');
+                $filterMoveUpper = strtoupper(trim((string) $filterMovement));
+                if ($filterMoveUpper === 'IN' || $filterMoveUpper === 'RECEIVING') {
+                    $query->where(function ($q) {
+                        $q->where('cl.movement_type', 'like', '%Receiving%')->orWhereNull('cl.movement_type');
                     });
-                } elseif ($filterMovement === 'DELIVERY') {
-                    $query->where('movement_type', 'like', '%Delivery%');
+                } elseif ($filterMoveUpper === 'OUT') {
+                    $query->where(function ($q) {
+                        $q->where('cl.movement_type', 'like', '%Delivery%')
+                          ->orWhere('cl.movement_type', 'like', '%Relokasi%');
+                    });
+                } elseif ($filterMoveUpper === 'DELIVERY') {
+                    $query->where('cl.movement_type', 'like', '%Delivery%');
+                } elseif ($filterMoveUpper === 'RELOKASI') {
+                    $query->where('cl.movement_type', 'like', '%Relokasi%');
                 }
 
-                $rawRecords = $query->orderBy('tanggal_shift', 'asc')->orderBy('lolo_id', 'asc')->get();
+                $rawRecords = $query->select($selects)
+                    ->orderBy('cl.tanggal_shift', 'desc')
+                    ->orderBy('cl.lolo_id', 'desc')
+                    ->get();
             }
         } catch (\Throwable $e) {
             // fallback
@@ -8722,7 +8633,7 @@ class SuperController extends Controller
                 $t = strtotime($rawTgl);
                 $tglYmd = $t ? date('Y-m-d', $t) : (string)$rawTgl;
             } else {
-                $tglYmd = $filterDate;
+                $tglYmd = $startDate ?? date('Y-m-d');
             }
 
             $tglLabel = $this->formatIndonesianDate($tglYmd);
@@ -8740,16 +8651,20 @@ class SuperController extends Controller
                 $shiftOrder = 1;
             }
 
-            // Movement Normalization
+            // Movement Normalization: Receiving => IN, Delivery/Relokasi => OUT
             $rawMove = strtoupper((string)($r->movement_type ?? 'RECEIVING'));
-            $movement = str_contains($rawMove, 'DEL') ? 'DELIVERY' : 'RECEIVING';
+            if (str_contains($rawMove, 'RELOK') || str_contains($rawMove, 'DEL') || str_contains($rawMove, 'DLV') || str_contains($rawMove, 'OUT')) {
+                $movement = 'OUT';
+            } else {
+                $movement = 'IN';
+            }
 
-            // Size Normalization (ambil angka ukuran sesuai data asli, contoh: 20ft -> 20, 21 -> 21)
-            $rawSize = (string)($r->size ?? '');
+            // Size Normalization (dari container_size.size_category / container_size.code)
+            $rawSize = (string)($r->size_category ?? ($r->size_code ?? ($r->size ?? '')));
             $size = preg_match('/(\d{2})/', $rawSize, $sm) ? $sm[1] : '20';
 
-            // Status Normalization
-            $rawStat = strtoupper((string)($r->status ?? ''));
+            // Status Normalization (dari container_lolo_detail.status, fallback container_lolo.condition)
+            $rawStat = strtoupper((string)($r->detail_status ?? ($r->status ?? ($r->condition ?? ''))));
             $status = (str_contains($rawStat, 'FULL') || str_contains($rawStat, 'STUFF') || str_contains($rawStat, 'LOAD')) ? 'FULL' : 'EMPTY';
 
             // Kumpulkan daftar size yang tersedia (sebelum filter size diterapkan)
@@ -8759,8 +8674,8 @@ class SuperController extends Controller
             if ($filterSize !== 'all' && $size !== $filterSize) continue;
             if ($filterStatus !== 'all' && $status !== $filterStatus) continue;
 
-            // TEUS Calculation
-            $teus = floatval($r->teus ?? 0);
+            // TEUS Calculation (dari container_size.teus, fallback 40+ => 2.0)
+            $teus = floatval($r->size_teus ?? ($r->teus ?? 0));
             if ($teus <= 0) {
                 $teus = ((int)$size >= 40) ? 2.0 : 1.0;
             }
@@ -8825,7 +8740,7 @@ class SuperController extends Controller
             // KPIs
             $kpi['total_boxes']++;
             $kpi['total_teus'] += $teus;
-            if ($movement === 'RECEIVING') {
+            if ($movement === 'IN') {
                 $kpi['receiving_boxes']++;
                 $kpi['receiving_teus'] += $teus;
             } else {
@@ -8848,8 +8763,9 @@ class SuperController extends Controller
         foreach ($tree as $tglKey => &$tglGroup) {
             uasort($tglGroup['shifts'], fn($a, $b) => $a['order'] <=> $b['order']);
             foreach ($tglGroup['shifts'] as &$shiftGroup) {
-                // Urutan movement: RECEIVING terlebih dahulu, lalu DELIVERY
-                uksort($shiftGroup['movements'], fn($a, $b) => ($a === 'RECEIVING' ? 0 : 1) <=> ($b === 'RECEIVING' ? 0 : 1));
+                // Urutan movement: IN, lalu OUT
+                $moveOrderMap = ['IN' => 1, 'OUT' => 2];
+                uksort($shiftGroup['movements'], fn($a, $b) => ($moveOrderMap[$a] ?? 9) <=> ($moveOrderMap[$b] ?? 9));
                 foreach ($shiftGroup['movements'] as &$moveGroup) {
                     ksort($moveGroup['sizes']);
                     foreach ($moveGroup['sizes'] as &$sizeGroup) {
@@ -8860,6 +8776,7 @@ class SuperController extends Controller
         }
         unset($tglGroup, $shiftGroup, $moveGroup, $sizeGroup);
 
+        krsort($tree);
         ksort($availableSizes, SORT_NUMERIC);
 
         // Format label periode informatif
@@ -8974,7 +8891,7 @@ class SuperController extends Controller
         return inertia_view('super.container_delivery', $data);
     }
 
-    private function fetchContainerLoloData(
+    protected function fetchContainerLoloData(
         string $tab = 'all',
         string $search = '',
         string $statusFilter = '',
@@ -8984,7 +8901,7 @@ class SuperController extends Controller
         ?string $month = null
     ): array {
         $tab = strtolower(trim($tab));
-        if (!in_array($tab, ['all', 'receiving', 'delivery'], true)) {
+        if (!in_array($tab, ['all', 'receiving', 'delivery', 'relokasi'], true)) {
             $tab = 'all';
         }
         $search = trim($search);
@@ -9098,6 +9015,7 @@ class SuperController extends Controller
             }
 
             $hasContainerTable = $this->schemaHasTable('container');
+            $hasLoloDetailTable = $this->schemaHasTable('container_lolo_detail');
             $hasUserTable = $this->schemaHasTable('users') && $this->schemaHasColumn('container_lolo', 'user_id');
             $hasGradeTable = $this->schemaHasTable('container_grades') && $this->schemaHasColumn('container_lolo', 'container_grade_id');
             $hasOwnTable = $this->schemaHasTable('container_ownership') && $this->schemaHasColumn('container_lolo', 'container_ownership_id');
@@ -9107,7 +9025,7 @@ class SuperController extends Controller
             $selects = ['cl.lolo_id'];
 
             $optionalCols = [
-                'container_id', 'container_grade_id', 'container_ownership_id',
+                'container_grade_id', 'container_ownership_id',
                 'movement_type', 'tanggal_shift', 'tanggal', 'shift', 'jam_in_out',
                 'status', 'condition', 'seal', 'tonase', 'ro_number', 'do_number', 'komoditi', 'commodity_id',
                 'pol', 'pod', 'tujuan_kepada', 'tujuan_kota',
@@ -9120,17 +9038,6 @@ class SuperController extends Controller
                 }
             }
 
-            if ($hasContainerTable && $this->schemaHasColumn('container_lolo', 'container_id')) {
-                $query->leftJoin('container as c', 'cl.container_id', '=', 'c.container_id');
-                $selects[] = 'c.container_number as master_container_number';
-                if ($this->schemaHasColumn('container', 'size')) {
-                    $selects[] = 'c.size as master_size';
-                } elseif ($this->schemaHasTable('container_detail') && $this->schemaHasTable('container_size')) {
-                    $query->leftJoin('container_detail as cd', 'cd.container_id', '=', 'c.container_id')
-                          ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
-                    $selects[] = 'cs.code as master_size';
-                }
-            }
             if ($hasUserTable) {
                 $query->leftJoin('users as u', 'cl.user_id', '=', 'u.user_id');
                 $selects[] = 'u.name as user_name';
@@ -9148,11 +9055,7 @@ class SuperController extends Controller
                 $selects[] = 'cmd.name as commodity_name';
             }
             if ($this->schemaHasTable('customer') && $this->schemaHasColumn('container_lolo', 'customer_id')) {
-                if ($hasContainerTable && $this->schemaHasColumn('container_lolo', 'container_id')) {
-                    $query->leftJoin('customer as cust', \Illuminate\Support\Facades\DB::raw('COALESCE(cl.customer_id, c.customer_id)'), '=', 'cust.customer_id');
-                } else {
-                    $query->leftJoin('customer as cust', 'cl.customer_id', '=', 'cust.customer_id');
-                }
+                $query->leftJoin('customer as cust', 'cl.customer_id', '=', 'cust.customer_id');
                 $selects[] = 'cust.name as customer_name';
             }
 
@@ -9183,10 +9086,16 @@ class SuperController extends Controller
                 $hasDo = $this->schemaHasColumn('container_lolo', 'do_number');
                 $hasKomoditi = $this->schemaHasColumn('container_lolo', 'komoditi');
 
-                $query->where(function ($q) use ($like, $hasContainerTable, $hasClNum, $hasVessel, $hasNopol, $hasRo, $hasDo, $hasKomoditi) {
+                $query->where(function ($q) use ($like, $hasContainerTable, $hasLoloDetailTable, $hasClNum, $hasVessel, $hasNopol, $hasRo, $hasDo, $hasKomoditi) {
                     $applied = false;
-                    if ($hasContainerTable) {
-                        $q->where('c.container_number', 'LIKE', $like);
+                    if ($hasContainerTable && $hasLoloDetailTable) {
+                        $q->whereExists(function ($sub) use ($like) {
+                            $sub->select(\Illuminate\Support\Facades\DB::raw(1))
+                                ->from('container_lolo_detail as cld_s')
+                                ->join('container as c_s', 'c_s.container_id', '=', 'cld_s.container_id')
+                                ->whereColumn('cld_s.lolo_id', 'cl.lolo_id')
+                                ->where('c_s.container_number', 'LIKE', $like);
+                        });
                         $applied = true;
                     }
                     if ($hasClNum) {
@@ -9217,9 +9126,12 @@ class SuperController extends Controller
 
             $query->orderByDesc('cl.lolo_id');
             $paginator = $query->paginate($perPage, ['*'], 'page', $page);
+            $pageItems = collect($paginator->items());
+            $loloIds = $pageItems->pluck('lolo_id')->map(fn ($v) => (int) $v)->filter()->values()->all();
+            $detailsByLoloId = $this->hydrateLoloDetailContainers($loloIds);
 
             $records = [
-                'data' => collect($paginator->items())->map(fn ($row) => $this->mapContainerLoloRow($row))->values()->all(),
+                'data' => $pageItems->map(fn ($row) => $this->mapContainerLoloRow($row, $detailsByLoloId[(int) $row->lolo_id] ?? []))->values()->all(),
                 'current_page' => $paginator->currentPage(),
                 'last_page' => $paginator->lastPage(),
                 'per_page' => $paginator->perPage(),
@@ -9249,7 +9161,7 @@ class SuperController extends Controller
         $payload = $this->fetchContainerLoloData();
 
         return Inertia::render("{$this->loloPagePrefix}/ContainerLolo", [
-            'title' => 'Data LOLO | Super Admin - Cipta Sinergi Sejahtera',
+            'title' => 'Daftar LOLO | Super Admin - Cipta Sinergi Sejahtera',
             ...$payload,
         ]);
     }
@@ -9410,6 +9322,231 @@ class SuperController extends Controller
         ]);
     }
 
+    private function hydrateLoloDetailContainers(array $loloIds): array
+    {
+        $cleanIds = array_values(array_unique(array_filter(array_map('intval', $loloIds))));
+        if (empty($cleanIds) || !$this->schemaHasTable('container_lolo_detail')) {
+            return [];
+        }
+
+        $hasContainerTable = $this->schemaHasTable('container');
+        $hasDetailTable = $this->schemaHasTable('container_detail');
+        $hasSizeTable = $this->schemaHasTable('container_size');
+        $hasCustomerTable = $this->schemaHasTable('customer');
+
+        $query = \Illuminate\Support\Facades\DB::table('container_lolo_detail as cld')
+            ->whereIn('cld.lolo_id', $cleanIds)
+            ->orderBy('cld.lolo_detail_id', 'asc');
+
+        $selects = ['cld.lolo_detail_id', 'cld.lolo_id', 'cld.container_id'];
+        $loloDetailCols = [
+            'size' => 'lolo_detail_size',
+            'container_grade_id' => 'lolo_detail_grade_id',
+            'container_ownership_id' => 'lolo_detail_ownership_id',
+            'container_category_id' => 'lolo_detail_category_id',
+            'status' => 'lolo_detail_status',
+            'tonase' => 'lolo_detail_tonase',
+            'seal' => 'lolo_detail_seal',
+        ];
+        foreach ($loloDetailCols as $col => $alias) {
+            if ($this->schemaHasColumn('container_lolo_detail', $col)) {
+                $selects[] = "cld.{$col} as {$alias}";
+            }
+        }
+
+        if ($hasContainerTable) {
+            $query->leftJoin('container as c', 'c.container_id', '=', 'cld.container_id');
+            $selects[] = 'c.container_number';
+            if ($this->schemaHasColumn('container', 'size')) {
+                $selects[] = 'c.size as master_size';
+            }
+            if ($hasDetailTable && $hasSizeTable) {
+                $query->leftJoin('container_detail as cd', 'cd.container_id', '=', 'c.container_id')
+                    ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
+                $selects[] = 'cs.code as master_size';
+                $selects[] = 'cs.code as master_size_code';
+                $selects[] = 'cs.size_category as master_size_category';
+                $selects[] = 'cd.container_grade_id as detail_grade_id';
+                $selects[] = 'cd.container_ownership_id as detail_ownership_id';
+                $selects[] = 'cd.container_category_id as detail_category_id';
+                if ($this->schemaHasTable('container_grade')) {
+                    $query->leftJoin('container_grade as cd_g', 'cd_g.container_grade_id', '=', 'cd.container_grade_id');
+                    $selects[] = 'cd_g.container_grade_name as detail_grade_name';
+                }
+                if ($this->schemaHasTable('container_ownership')) {
+                    $query->leftJoin('container_ownership as cd_o', 'cd_o.container_ownership_id', '=', 'cd.container_ownership_id');
+                    $selects[] = 'cd_o.ownership_name as detail_ownership_name';
+                }
+                if ($this->schemaHasTable('container_categories')) {
+                    $query->leftJoin('container_categories as cd_c', 'cd_c.container_category_id', '=', 'cd.container_category_id');
+                    $selects[] = 'cd_c.container_category_name as detail_category_name';
+                }
+            }
+            if ($hasCustomerTable) {
+                $query->leftJoin('customer as c_cust', 'c_cust.customer_id', '=', 'c.customer_id');
+                $selects[] = 'c_cust.name as customer_name';
+            }
+        }
+
+        $grouped = [];
+        foreach ($query->select($selects)->get() as $d) {
+            $lId = (int) $d->lolo_id;
+            $grouped[$lId][] = [
+                'lolo_detail_id' => (int) $d->lolo_detail_id,
+                'container_id' => $d->container_id ? (int) $d->container_id : '',
+                'container_number' => $d->container_number ?? '-',
+                'size' => ($d->lolo_detail_size ?? null) ?: ($d->master_size ?? '-'),
+                'size_code' => ($d->lolo_detail_size ?? null) ?: ($d->master_size_code ?? ($d->master_size ?? '')),
+                'size_category' => $d->master_size_category ?? '',
+                'status' => $d->lolo_detail_status ?? '',
+                'tonase' => $d->lolo_detail_tonase ?? '',
+                'seal' => $d->lolo_detail_seal ?? '',
+                'customer_name' => $d->customer_name ?? '-',
+                'grade_name' => $d->detail_grade_name ?? '-',
+                'ownership_name' => $d->detail_ownership_name ?? '-',
+                'category_name' => $d->detail_category_name ?? '-',
+                'container_grade_id' => ($d->lolo_detail_grade_id ?? null) ?: ($d->detail_grade_id ?? ''),
+                'container_ownership_id' => ($d->lolo_detail_ownership_id ?? null) ?: ($d->detail_ownership_id ?? ''),
+                'container_category_id' => ($d->lolo_detail_category_id ?? null) ?: ($d->detail_category_id ?? ''),
+                'detail_grade_id' => ($d->lolo_detail_grade_id ?? null) ?: ($d->detail_grade_id ?? ''),
+                'detail_ownership_id' => ($d->lolo_detail_ownership_id ?? null) ?: ($d->detail_ownership_id ?? ''),
+                'detail_category_id' => ($d->lolo_detail_category_id ?? null) ?: ($d->detail_category_id ?? ''),
+            ];
+        }
+
+        return $grouped;
+    }
+
+    private function resolveAndValidateLoloContainers(array $validated, bool $allowCreate = true): array
+    {
+        $normalizeNum = static fn ($val) => strtoupper(preg_replace('/[^A-Za-z0-9]/', '', trim((string) $val)));
+
+        $rawEntries = [];
+        if (!empty($validated['container_numbers']) && is_array($validated['container_numbers'])) {
+            foreach ($validated['container_numbers'] as $idx => $rawNum) {
+                $clean = $normalizeNum($rawNum);
+                if ($clean === '') {
+                    continue;
+                }
+                $rawId = $validated['container_ids'][$idx] ?? null;
+                $rawEntries[] = [
+                    'container_id' => (!empty($rawId) && (int) $rawId > 0) ? (int) $rawId : null,
+                    'container_number' => $clean,
+                ];
+            }
+        } else {
+            $primaryClean = $normalizeNum($validated['container_number'] ?? '');
+            if ($primaryClean !== '') {
+                $rawEntries[] = [
+                    'container_id' => (!empty($validated['container_id']) && (int) $validated['container_id'] > 0) ? (int) $validated['container_id'] : null,
+                    'container_number' => $primaryClean,
+                ];
+            }
+            $extraClean = $normalizeNum($validated['extra_container_number'] ?? '');
+            if ($extraClean !== '') {
+                $rawEntries[] = [
+                    'container_id' => (!empty($validated['extra_container_id']) && (int) $validated['extra_container_id'] > 0) ? (int) $validated['extra_container_id'] : null,
+                    'container_number' => $extraClean,
+                ];
+            }
+        }
+
+        if (empty($rawEntries)) {
+            return ['error' => ['container_number' => 'No. Kontainer wajib diisi.']];
+        }
+
+        if (count($rawEntries) > 2) {
+            return ['error' => ['extra_container_number' => 'Maksimal 2 No. Kontainer per transaksi LOLO (kapasitas maksimal 1 truk/trailer).']];
+        }
+
+        if (count($rawEntries) === 2) {
+            $sameNum = $rawEntries[0]['container_number'] === $rawEntries[1]['container_number'];
+            $sameId = $rawEntries[0]['container_id'] !== null && $rawEntries[0]['container_id'] === $rawEntries[1]['container_id'];
+            if ($sameNum || $sameId) {
+                return ['error' => ['extra_container_number' => 'No. Kontainer ke-2 tidak boleh sama dengan No. Kontainer ke-1.']];
+            }
+        }
+
+        $resolvedContainers = [];
+        $resolvedIds = [];
+        $resolvedNumbers = [];
+        $canCheckDeliveryBlock = $validated['movement_type'] === 'delivery'
+            && $this->schemaHasTable('container_ownership')
+            && $this->schemaHasTable('container_categories');
+
+        foreach ($rawEntries as $idx => $entry) {
+            $cNum = $entry['container_number'];
+            $dbContainer = null;
+            if (!empty($entry['container_id'])) {
+                $dbContainer = Container::where('container_id', $entry['container_id'])->first();
+            }
+            if (!$dbContainer) {
+                $dbContainer = Container::where('container_number', $cNum)->first();
+            }
+
+            if ($idx > 0 && $dbContainer && $canCheckDeliveryBlock) {
+                $detailRow = $this->schemaHasTable('container_detail')
+                    ? \Illuminate\Support\Facades\DB::table('container_detail')->where('container_id', (int) $dbContainer->container_id)->first(['container_ownership_id', 'container_category_id'])
+                    : null;
+                if ($detailRow) {
+                    $ownRow = !empty($detailRow->container_ownership_id)
+                        ? \Illuminate\Support\Facades\DB::table('container_ownership')->where('container_ownership_id', (int) $detailRow->container_ownership_id)->first(['ownership_name'])
+                        : null;
+                    $catRow = !empty($detailRow->container_category_id)
+                        ? \Illuminate\Support\Facades\DB::table('container_categories')->where('container_category_id', (int) $detailRow->container_category_id)->first(['container_category_code', 'container_category_name'])
+                        : null;
+                    $normOwn = $ownRow ? strtolower(preg_replace('/[^a-z0-9]/i', '', (string) ($ownRow->ownership_name ?? ''))) : '';
+                    $normCode = $catRow ? strtolower(preg_replace('/[^a-z0-9]/i', '', (string) ($catRow->container_category_code ?? ''))) : '';
+                    $normName = $catRow ? strtolower(preg_replace('/[^a-z0-9]/i', '', (string) ($catRow->container_category_name ?? ''))) : '';
+                    $isBlockedOwn = $normOwn !== '' && in_array($normOwn, ['rent', 'customer'], true);
+                    $isBlockedCat = ($normCode !== '' && in_array($normCode, ['freeuse', 'export', 'pelanggan'], true))
+                        || ($normName !== '' && in_array($normName, ['freeuse', 'export', 'pelanggan'], true));
+                    if ($isBlockedOwn || $isBlockedCat) {
+                        return ['error' => ['extra_container_number' => "Kontainer ke-2 ({$cNum}) tidak boleh di-release melalui Delivery (Out) karena Ownership/Kategori dibatasi. Gunakan Relokasi (Out)."]];
+                    }
+                }
+            }
+
+            if (!$dbContainer && $allowCreate) {
+                $initialCy = (strtolower(trim((string) ($validated['movement_type'] ?? 'receiving'))) === 'receiving') ? 'active' : 'inactive';
+                $masterCondition = Container::normalizeCondition(null, $validated['status'], $initialCy);
+                $dbContainer = Container::create([
+                    'container_slug' => Container::generateSlug($cNum),
+                    'container_number' => $cNum,
+                    'size' => $validated['size'],
+                    'condition' => $masterCondition,
+                    'cy' => $initialCy,
+                    'customer_id' => 1,
+                ]);
+
+                if ($this->schemaHasTable('container_details')) {
+                    ContainerDetail::updateOrCreate(
+                        ['container_id' => $dbContainer->container_id],
+                        [
+                            'container_ownership_id' => (int) $validated['container_ownership_id'],
+                            'container_category_id' => !empty($validated['container_category_id']) ? (int) $validated['container_category_id'] : null,
+                            'container_grade_id' => (int) $validated['container_grade_id'],
+                            'yard' => 'Yard Depo CSS',
+                            'note' => trim((string) ($validated['keterangan'] ?? '')) ?: 'Input LOLO manual',
+                        ]
+                    );
+                }
+            }
+
+            if ($dbContainer) {
+                $resolvedContainers[] = $dbContainer;
+                $resolvedIds[] = (int) $dbContainer->container_id;
+            }
+            $resolvedNumbers[] = $cNum;
+        }
+
+        return [
+            'containers' => $resolvedContainers,
+            'ids' => $resolvedIds,
+            'numbers' => $resolvedNumbers,
+        ];
+    }
+
     public function container_lolo_store(Request $request)
     {
         $validated = $request->validate([
@@ -9419,6 +9556,19 @@ class SuperController extends Controller
             'jam_in_out' => 'required|string|max:20',
             'container_id' => 'nullable|integer',
             'container_number' => 'required|string|max:50',
+            'extra_container_id' => 'nullable|integer',
+            'extra_container_number' => 'nullable|string|max:50',
+            'extra_size' => 'nullable|string|max:30',
+            'extra_container_grade_id' => 'nullable|integer',
+            'extra_container_ownership_id' => 'nullable|integer',
+            'extra_container_category_id' => 'nullable|integer',
+            'extra_status' => 'nullable|in:Empty,Full',
+            'extra_tonase' => 'nullable|string|max:30',
+            'extra_seal' => 'nullable|string|max:100',
+            'container_numbers' => 'nullable|array|max:2',
+            'container_numbers.*' => 'nullable|string|max:50',
+            'container_ids' => 'nullable|array|max:2',
+            'container_ids.*' => 'nullable|integer',
             'size' => 'required|string|max:30',
             'container_grade_id' => 'required|integer',
             'container_ownership_id' => 'required|integer',
@@ -9445,6 +9595,8 @@ class SuperController extends Controller
             'shift.required' => 'Shift wajib dipilih.',
             'jam_in_out.required' => 'Jam In / Out wajib diisi.',
             'container_number.required' => 'No. Kontainer wajib diisi.',
+            'container_numbers.max' => 'Maksimal 2 No. Kontainer per transaksi LOLO (kapasitas maksimal 1 truk/trailer).',
+            'container_ids.max' => 'Maksimal 2 No. Kontainer per transaksi LOLO (kapasitas maksimal 1 truk/trailer).',
             'size.required' => 'Container Size wajib diisi.',
             'container_grade_id.required' => 'Container Grade wajib dipilih.',
             'container_ownership_id.required' => 'Container Ownership wajib dipilih.',
@@ -9482,16 +9634,13 @@ class SuperController extends Controller
             }
         }
 
-        if ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Empty' && !filled($validated['ro_number'] ?? null)) {
-            return back()->withErrors(['ro_number' => 'No. RO wajib diisi untuk status Empty.'])->withInput();
+        if ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && !filled($validated['ro_number'] ?? null)) {
+            return back()->withErrors(['ro_number' => 'No. RO wajib diisi untuk Delivery status Empty.'])->withInput();
         }
         if ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Full' && !filled($validated['do_number'] ?? null)) {
             return back()->withErrors(['do_number' => 'No. DO wajib diisi untuk status Full.'])->withInput();
         }
-        if ($validated['status'] === 'Full' && !filled($validated['seal'] ?? null)) {
-            return back()->withErrors(['seal' => 'Nomor Seal wajib diisi untuk status Full.'])->withInput();
-        }
-        if ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Empty' && filled($validated['ro_number'] ?? null) && !filled($validated['komoditi'] ?? null)) {
+        if ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($validated['ro_number'] ?? null) && !filled($validated['komoditi'] ?? null)) {
             return back()->withErrors(['komoditi' => 'Komoditi wajib diisi.'])->withInput();
         }
 
@@ -9506,6 +9655,9 @@ class SuperController extends Controller
             $tonaseFormatted = number_format((float) $validated['tonase'], 2, '.', '');
         } else {
             $tonaseFormatted = trim((string) ($validated['tonase'] ?? '')) ?: null;
+        }
+        if ($validated['status'] === 'Empty' && empty($tonaseFormatted)) {
+            $tonaseFormatted = $this->resolveEmptyTareWeight($validated['size'] ?? null);
         }
 
         if (!$this->isDatabaseConnected() || !$this->schemaHasTable('container_lolo')) {
@@ -9530,47 +9682,26 @@ class SuperController extends Controller
         }
         $timestampJamInOut = $tanggal . ' ' . $timePart;
 
-        $dbContainer = null;
-        if (!empty($validated['container_id'])) {
-            $dbContainer = Container::where('container_id', (int) $validated['container_id'])->first();
+        $resolvedResult = $this->resolveAndValidateLoloContainers($validated, true);
+        if (!empty($resolvedResult['error'])) {
+            return back()->withErrors($resolvedResult['error'])->withInput();
         }
-        if (!$dbContainer) {
-            $dbContainer = Container::where('container_number', $containerNum)->first();
+        $dbContainer = $resolvedResult['containers'][0] ?? null;
+        $resolvedIds = $resolvedResult['ids'];
+        $resolvedNumbers = $resolvedResult['numbers'];
+        $extraNormalized = $this->validateAndNormalizeExtraContainer($validated, $resolvedIds);
+        if (!empty($extraNormalized['error'])) {
+            return back()->withErrors($extraNormalized['error'])->withInput();
         }
-
-        if (!$dbContainer) {
-            $masterCondition = Container::normalizeCondition(null, $validated['status'], 'active');
-            $dbContainer = Container::create([
-                'container_slug' => Container::generateSlug($containerNum),
-                'container_number' => $containerNum,
-                'size' => $validated['size'],
-                'condition' => $masterCondition,
-                'cy' => 'active',
-                'customer_id' => 1,
-            ]);
-
-            if ($this->schemaHasTable('container_details')) {
-                ContainerDetail::updateOrCreate(
-                    ['container_id' => $dbContainer->container_id],
-                    [
-                        'container_ownership_id' => (int) $validated['container_ownership_id'],
-                        'container_category_id' => !empty($validated['container_category_id']) ? (int) $validated['container_category_id'] : null,
-                        'container_grade_id' => (int) $validated['container_grade_id'],
-                        'yard' => 'Yard Depo CSS',
-                        'note' => trim((string) ($validated['keterangan'] ?? '')) ?: 'Input LOLO manual',
-                    ]
-                );
-            }
-        }
-
-        $containerId = $dbContainer->container_id;
+        $containerId = $dbContainer ? (int) $dbContainer->container_id : ($resolvedIds[0] ?? null);
+        $containerNum = $resolvedNumbers[0] ?? $containerNum;
         $customerId = $dbContainer->customer_id ?? 1;
         $cleanNopol = filled($validated['nomor_polisi'] ?? null) ? $this->formatNomorPolisi($validated['nomor_polisi']) : null;
         $vesselClean = filled($validated['vessel'] ?? null) ? trim((string) $validated['vessel']) : null;
-        $roNumber = $validated['status'] === 'Empty' ? trim((string) ($validated['ro_number'] ?? '')) : null;
-        $doNumber = $validated['status'] === 'Full' ? trim((string) ($validated['do_number'] ?? '')) : null;
+        $roNumber = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty') ? trim((string) ($validated['ro_number'] ?? '')) : null;
+        $doNumber = ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Full') ? trim((string) ($validated['do_number'] ?? '')) : null;
         $sealVal = ($validated['status'] === 'Full' && filled($validated['seal'] ?? null)) ? strtoupper(trim((string) $validated['seal'])) : null;
-        $komoditi = ($validated['status'] === 'Empty' && filled($roNumber)) ? trim((string) ($validated['komoditi'] ?? '')) : null;
+        $komoditi = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($roNumber)) ? trim((string) ($validated['komoditi'] ?? '')) : null;
         $commodityId = null;
         if (filled($komoditi) && $this->schemaHasTable('commodities')) {
             $cmdRow = \Illuminate\Support\Facades\DB::table('commodities')
@@ -9580,8 +9711,8 @@ class SuperController extends Controller
                 $commodityId = (int) $cmdRow->commodity_id;
             }
         }
-        $polVal = ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Empty' && filled($roNumber) && filled($validated['pol'] ?? null)) ? strtoupper(trim((string) $validated['pol'])) : null;
-        $podVal = ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Empty' && filled($roNumber) && filled($validated['pod'] ?? null)) ? strtoupper(trim((string) $validated['pod'])) : null;
+        $polVal = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($roNumber) && filled($validated['pol'] ?? null)) ? strtoupper(trim((string) $validated['pol'])) : null;
+        $podVal = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($roNumber) && filled($validated['pod'] ?? null)) ? strtoupper(trim((string) $validated['pod'])) : null;
         $shipperVal = $validated['movement_type'] === 'relokasi'
             ? (filled($validated['tujuan_kepada'] ?? null) ? trim((string) $validated['tujuan_kepada']) : null)
             : (filled($validated['shipper'] ?? null) ? trim((string) $validated['shipper']) : null);
@@ -9594,7 +9725,7 @@ class SuperController extends Controller
         $keteranganClean = filled($validated['keterangan'] ?? null) ? trim((string) $validated['keterangan']) : null;
         $userId = \Illuminate\Support\Facades\Auth::id() ?? (!empty($validated['user_id']) ? (int) $validated['user_id'] : null);
         $staffName = $request->user()?->name ?? 'Admin Gate';
-        $cycleCount = (int) ContainerLolo::where('container_id', $containerId)->count() + 1;
+        $cycleCount = (int) ContainerLolo::forContainer((int) $containerId)->count() + 1;
 
         $movementKey = match ($validated['movement_type']) {
             'delivery' => 'dlv',
@@ -9662,33 +9793,334 @@ class SuperController extends Controller
             }
         }
 
-        \Illuminate\Support\Facades\DB::table('container_lolo')->insert($insertData);
+        $newLoloId = \Illuminate\Support\Facades\DB::transaction(function () use ($insertData, $resolvedIds, $validated, $tonaseFormatted, $sealVal, $extraNormalized) {
+            $id = \Illuminate\Support\Facades\DB::table('container_lolo')->insertGetId($insertData);
+            if ($this->schemaHasTable('container_lolo_detail') && !empty($resolvedIds)) {
+                $rows = $this->buildLoloDetailInsertRows((int) $id, $resolvedIds, $validated, $tonaseFormatted, $sealVal, $extraNormalized);
+                \Illuminate\Support\Facades\DB::table('container_lolo_detail')->insert($rows);
+            }
+            $this->syncLoloContainersStatus($resolvedIds, $validated, $extraNormalized);
+            return $id;
+        });
 
-        return redirect()->route("{$this->loloRoutePrefix}.container_lolo")
-            ->with('success', "Data LOLO ({$movementLabel}) untuk kontainer {$containerNum} berhasil disimpan.");
+        $containerSummary = implode(', ', $resolvedNumbers);
+        return redirect()->route($this->loloRouteName('index'))
+            ->with('success', "Data LOLO ({$movementLabel}) untuk kontainer {$containerSummary} berhasil disimpan.");
     }
 
-    private function mapContainerLoloRow(object $row): array
+    protected function syncLoloContainersStatus(array $resolvedIds, array $validated, array $extraNormalized = []): void
     {
+        if (empty($resolvedIds) || !$this->schemaHasTable('container')) {
+            return;
+        }
+
+        $movementType = strtolower(trim((string) ($validated['movement_type'] ?? 'receiving')));
+        $targetCy = $movementType === 'receiving' ? 'active' : 'inactive';
+        $hasCy = $this->schemaHasColumn('container', 'cy');
+        $hasCondition = $this->schemaHasColumn('container', 'condition');
+        $hasUpdatedAt = $this->schemaHasColumn('container', 'updated_at');
+
+        if (!$hasCy && !$hasCondition) {
+            return;
+        }
+
+        foreach (array_values($resolvedIds) as $idx => $rawCid) {
+            $cid = (int) $rawCid;
+            if ($cid <= 0) {
+                continue;
+            }
+            $rowStatus = ($idx > 0 && !empty($extraNormalized['status']))
+                ? (string) $extraNormalized['status']
+                : (string) ($validated['status'] ?? 'Empty');
+
+            $updates = [];
+            if ($hasCy) {
+                $updates['cy'] = $targetCy;
+            }
+            if ($hasCondition) {
+                $updates['condition'] = Container::normalizeCondition(null, $rowStatus, $targetCy);
+            }
+            if ($hasUpdatedAt) {
+                $updates['updated_at'] = now();
+            }
+
+            \Illuminate\Support\Facades\DB::table('container')
+                ->where('container_id', $cid)
+                ->update($updates);
+        }
+    }
+
+    private function resolveEmptyTareWeight(?string $sizeCode): ?string
+    {
+        $code = trim((string) $sizeCode);
+        if ($code === '' || !$this->isDatabaseConnected() || !$this->schemaHasTable('container_size') || !$this->schemaHasColumn('container_size', 'tare_weight_ton')) {
+            return null;
+        }
+        $row = \Illuminate\Support\Facades\DB::table('container_size')
+            ->where('code', $code)
+            ->first(['tare_weight_ton']);
+        if ($row && $row->tare_weight_ton !== null && $row->tare_weight_ton !== '' && is_numeric($row->tare_weight_ton)) {
+            return number_format((float) $row->tare_weight_ton, 2, '.', '');
+        }
+        return null;
+    }
+
+    private function isContainerSize40OrAbove(?string $sizeCode): bool
+    {
+        $code = trim((string) $sizeCode);
+        if ($code === '' || $code === '-') {
+            return false;
+        }
+        if ($this->isDatabaseConnected() && $this->schemaHasTable('container_size') && $this->schemaHasColumn('container_size', 'size_category')) {
+            $row = \Illuminate\Support\Facades\DB::table('container_size')
+                ->whereRaw('UPPER(TRIM(code)) = ?', [strtoupper($code)])
+                ->first(['size_category']);
+            if ($row && preg_match('/(\d+)/', (string) ($row->size_category ?? ''), $m)) {
+                return (int) $m[1] >= 40;
+            }
+        }
+        if (preg_match('/(\d+)/', $code, $m)) {
+            return (int) $m[1] >= 40;
+        }
+        return false;
+    }
+
+    private function validateAndNormalizeExtraContainer(array $validated, array $resolvedIds): array
+    {
+        if (count($resolvedIds) < 2) {
+            return ['error' => null, 'status' => null, 'tonase' => null, 'seal' => null];
+        }
+
+        $resolveDbSize = function (?int $containerId, ?string $fallback): ?string {
+            if ($containerId && $this->isDatabaseConnected() && $this->schemaHasTable('container')) {
+                if ($this->schemaHasTable('container_detail') && $this->schemaHasTable('container_size')) {
+                    $szRow = \Illuminate\Support\Facades\DB::table('container_detail as cd')
+                        ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id')
+                        ->where('cd.container_id', $containerId)
+                        ->first(['cs.code']);
+                    if ($szRow && filled($szRow->code ?? null)) {
+                        return (string) $szRow->code;
+                    }
+                }
+                if ($this->schemaHasColumn('container', 'size')) {
+                    $cRow = \Illuminate\Support\Facades\DB::table('container')
+                        ->where('container_id', $containerId)
+                        ->first(['size']);
+                    if ($cRow && filled($cRow->size ?? null)) {
+                        return (string) $cRow->size;
+                    }
+                }
+            }
+            return $fallback;
+        };
+
+        $primaryDbSize = $resolveDbSize(isset($resolvedIds[0]) ? (int) $resolvedIds[0] : null, $validated['size'] ?? null);
+        if ($this->isContainerSize40OrAbove($primaryDbSize) || $this->isContainerSize40OrAbove($validated['size'] ?? null)) {
+            return [
+                'error' => ['extra_container_number' => 'Kontainer ke-1 berukuran 40ft ke atas tidak dapat menggunakan multi kontainer / combo.'],
+                'status' => null,
+                'tonase' => null,
+                'seal' => null,
+            ];
+        }
+
+        $extraDbSize = $resolveDbSize(isset($resolvedIds[1]) ? (int) $resolvedIds[1] : null, $validated['extra_size'] ?? null);
+        if ($this->isContainerSize40OrAbove($extraDbSize) || $this->isContainerSize40OrAbove($validated['extra_size'] ?? null)) {
+            return [
+                'error' => ['extra_container_number' => 'Kontainer ke-2 berukuran 40ft ke atas tidak dapat digabungkan dalam multi kontainer / combo.'],
+                'status' => null,
+                'tonase' => null,
+                'seal' => null,
+            ];
+        }
+
+        $extraStatus = filled($validated['extra_status'] ?? null) ? trim((string) $validated['extra_status']) : '';
+        if (!in_array($extraStatus, ['Empty', 'Full'], true)) {
+            return [
+                'error' => ['extra_status' => 'Status kontainer ke-2 wajib dipilih (Empty atau Full).'],
+                'status' => null,
+                'tonase' => null,
+                'seal' => null,
+            ];
+        }
+
+        if ($extraStatus === 'Full') {
+            $rawExtraSeal = trim((string) ($validated['extra_seal'] ?? ''));
+            $rawExtraTonase = trim((string) ($validated['extra_tonase'] ?? ''));
+            if ($rawExtraTonase === '' || !preg_match('/^\d+(\.\d{1,2})?$/', $rawExtraTonase) || (float) $rawExtraTonase <= 0) {
+                return [
+                    'error' => ['extra_tonase' => 'Tonase kontainer ke-2 wajib berupa angka desimal 2 angka di belakang koma (contoh: 24.50).'],
+                    'status' => null,
+                    'tonase' => null,
+                    'seal' => null,
+                ];
+            }
+            return [
+                'error' => null,
+                'status' => 'Full',
+                'tonase' => number_format((float) $rawExtraTonase, 2, '.', ''),
+                'seal' => $rawExtraSeal !== '' ? strtoupper($rawExtraSeal) : null,
+            ];
+        }
+
+        $rawExtraTonase = trim((string) ($validated['extra_tonase'] ?? ''));
+        $extraTonaseFormatted = ($rawExtraTonase !== '' && is_numeric($rawExtraTonase))
+            ? number_format((float) $rawExtraTonase, 2, '.', '')
+            : $this->resolveEmptyTareWeight($validated['extra_size'] ?? null);
+
         return [
+            'error' => null,
+            'status' => 'Empty',
+            'tonase' => $extraTonaseFormatted,
+            'seal' => null,
+        ];
+    }
+
+    private function buildLoloDetailInsertRows(int $loloId, array $resolvedIds, array $validated, ?string $primaryTonase, ?string $primarySeal, array $extraNormalized = []): array
+    {
+        $hasSize = $this->schemaHasColumn('container_lolo_detail', 'size');
+        $hasGrade = $this->schemaHasColumn('container_lolo_detail', 'container_grade_id');
+        $hasOwn = $this->schemaHasColumn('container_lolo_detail', 'container_ownership_id');
+        $hasCat = $this->schemaHasColumn('container_lolo_detail', 'container_category_id');
+        $hasStatus = $this->schemaHasColumn('container_lolo_detail', 'status');
+        $hasTonase = $this->schemaHasColumn('container_lolo_detail', 'tonase');
+        $hasSeal = $this->schemaHasColumn('container_lolo_detail', 'seal');
+
+        $primaryStatus = filled($validated['status'] ?? null) ? (string) $validated['status'] : null;
+        $primarySealClean = ($primaryStatus === 'Full' && filled($primarySeal)) ? strtoupper(trim((string) $primarySeal)) : null;
+
+        $extraStatus = $extraNormalized['status'] ?? (filled($validated['extra_status'] ?? null) ? (string) $validated['extra_status'] : null);
+        $rawExtraTonase = trim((string) ($validated['extra_tonase'] ?? ''));
+        $extraTonaseFormatted = array_key_exists('tonase', $extraNormalized)
+            ? $extraNormalized['tonase']
+            : ($rawExtraTonase !== ''
+                ? (is_numeric($rawExtraTonase) ? number_format((float) $rawExtraTonase, 2, '.', '') : $rawExtraTonase)
+                : null);
+        $rawExtraSeal = trim((string) ($validated['extra_seal'] ?? ''));
+        $extraSealVal = array_key_exists('seal', $extraNormalized)
+            ? $extraNormalized['seal']
+            : (($extraStatus === 'Full' && $rawExtraSeal !== '') ? strtoupper($rawExtraSeal) : null);
+
+        $now = now();
+        $rows = [];
+        foreach (array_values($resolvedIds) as $idx => $cid) {
+            $detailRow = [
+                'lolo_id' => $loloId,
+                'container_id' => (int) $cid,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+
+            if ($idx === 0) {
+                if ($hasSize) {
+                    $detailRow['size'] = filled($validated['size'] ?? null) ? (string) $validated['size'] : null;
+                }
+                if ($hasGrade) {
+                    $detailRow['container_grade_id'] = !empty($validated['container_grade_id']) ? (int) $validated['container_grade_id'] : null;
+                }
+                if ($hasOwn) {
+                    $detailRow['container_ownership_id'] = !empty($validated['container_ownership_id']) ? (int) $validated['container_ownership_id'] : null;
+                }
+                if ($hasCat) {
+                    $detailRow['container_category_id'] = !empty($validated['container_category_id']) ? (int) $validated['container_category_id'] : null;
+                }
+                if ($hasStatus) {
+                    $detailRow['status'] = $primaryStatus;
+                }
+                if ($hasTonase) {
+                    $detailRow['tonase'] = $primaryTonase;
+                }
+                if ($hasSeal) {
+                    $detailRow['seal'] = $primarySealClean;
+                }
+            } else {
+                if ($hasSize) {
+                    $detailRow['size'] = filled($validated['extra_size'] ?? null) ? (string) $validated['extra_size'] : null;
+                }
+                if ($hasGrade) {
+                    $detailRow['container_grade_id'] = !empty($validated['extra_container_grade_id']) ? (int) $validated['extra_container_grade_id'] : null;
+                }
+                if ($hasOwn) {
+                    $detailRow['container_ownership_id'] = !empty($validated['extra_container_ownership_id']) ? (int) $validated['extra_container_ownership_id'] : null;
+                }
+                if ($hasCat) {
+                    $detailRow['container_category_id'] = !empty($validated['extra_container_category_id']) ? (int) $validated['extra_container_category_id'] : null;
+                }
+                if ($hasStatus) {
+                    $detailRow['status'] = $extraStatus;
+                }
+                if ($hasTonase) {
+                    $detailRow['tonase'] = $extraTonaseFormatted;
+                }
+                if ($hasSeal) {
+                    $detailRow['seal'] = $extraSealVal;
+                }
+            }
+
+            $rows[] = $detailRow;
+        }
+
+        return $rows;
+    }
+
+    private function mapContainerLoloRow(object $row, array $detailContainers = []): array
+    {
+        $containerNumbers = [];
+        $containerIds = [];
+        foreach ($detailContainers as $dc) {
+            if (!empty($dc['container_number']) && $dc['container_number'] !== '-') {
+                $containerNumbers[] = $dc['container_number'];
+            }
+            if (!empty($dc['container_id'])) {
+                $containerIds[] = (int) $dc['container_id'];
+            }
+        }
+        $primary = $detailContainers[0] ?? null;
+        $fallbackNum = $row->master_container_number ?? ($row->container_number ?? '-');
+        if (empty($containerNumbers) && !empty($fallbackNum) && $fallbackNum !== '-') {
+            $containerNumbers[] = $fallbackNum;
+        }
+        $joinedNumbers = !empty($containerNumbers) ? implode(', ', $containerNumbers) : '-';
+
+        $rawStatus = trim((string) ($row->status ?? ''));
+        $resolvedStatus = ($rawStatus !== '' && $rawStatus !== '-')
+            ? $rawStatus
+            : (trim((string) ($primary['status'] ?? '')) ?: '-');
+
+        $rawSeal = trim((string) ($row->seal ?? ''));
+        $resolvedSeal = ($rawSeal !== '' && $rawSeal !== '-')
+            ? $rawSeal
+            : (trim((string) ($primary['seal'] ?? '')) ?: '-');
+
+        $rawTonase = trim((string) ($row->tonase ?? ''));
+        $resolvedTonase = ($rawTonase !== '' && $rawTonase !== '-')
+            ? $rawTonase
+            : (trim((string) ($primary['tonase'] ?? '')) ?: '-');
+
+        $mapped = [
             'lolo_id' => $row->lolo_id,
             'lolo_code' => $row->lolo_code ?? ('EIR-' . $row->lolo_id),
-            'container_id' => $row->container_id ?? '',
-            'container_grade_id' => $row->container_grade_id ?? ($row->detail_grade_id ?? ''),
-            'container_ownership_id' => $row->container_ownership_id ?? ($row->detail_ownership_id ?? ''),
-            'container_category_id' => $row->container_category_id ?? ($row->detail_category_id ?? ''),
+            'container_id' => $primary['container_id'] ?? ($row->container_id ?? ''),
+            'container_ids' => $containerIds,
+            'container_numbers' => $containerNumbers,
+            'containers_list' => $detailContainers,
+            'container_count' => count($containerNumbers),
+            'container_grade_id' => $row->container_grade_id ?? ($primary['detail_grade_id'] ?? ($row->detail_grade_id ?? '')),
+            'container_ownership_id' => $row->container_ownership_id ?? ($primary['detail_ownership_id'] ?? ($row->detail_ownership_id ?? '')),
+            'container_category_id' => $row->container_category_id ?? ($primary['detail_category_id'] ?? ($row->detail_category_id ?? '')),
             'movement_type' => $row->movement_type ?? '-',
             'tanggal' => $row->tanggal ?? ($row->tanggal_shift ? date('Y-m-d', strtotime($row->tanggal_shift)) : '-'),
             'shift' => $row->shift ?? '-',
             'jam_in_out' => $row->jam_in_out ? date('H:i', strtotime($row->jam_in_out)) : '-',
-            'container_number' => $row->master_container_number ?? ($row->container_number ?? '-'),
-            'size' => $row->size ?? ($row->master_size ?? '-'),
-            'size_category' => $row->master_size_category ?? '',
-            'size_code' => $row->master_size_code ?? ($row->size ?? ($row->master_size ?? '')),
-            'status' => $row->status ?? '-',
+            'container_number' => $joinedNumbers,
+            'size' => $row->size ?? ($primary['size'] ?? ($row->master_size ?? '-')),
+            'size_category' => $primary['size_category'] ?? ($row->master_size_category ?? ''),
+            'size_code' => $primary['size_code'] ?? ($row->master_size_code ?? ($row->size ?? ($row->master_size ?? ''))),
+            'status' => $resolvedStatus,
+            'condition' => $row->condition ?? '-',
             'status_activity' => $row->status_activity ?? '-',
-            'seal' => $row->seal ?? '-',
-            'tonase' => $row->tonase ?? '-',
+            'seal' => $resolvedSeal,
+            'tonase' => $resolvedTonase,
             'ro_number' => $row->ro_number ?? '-',
             'do_number' => $row->do_number ?? '-',
             'komoditi' => $row->commodity_name ?? ($row->komoditi ?? '-'),
@@ -9702,19 +10134,80 @@ class SuperController extends Controller
             'tujuan_kota' => $row->tujuan_kota ?? '-',
             'grade_name' => $row->grade_name ?? '-',
             'ownership_name' => $row->ownership_name ?? '-',
-            'customer_name' => $row->customer_name ?? '-',
+            'customer_name' => $row->customer_name ?? ($primary['customer_name'] ?? '-'),
             'staff' => $row->user_name ?? ($row->staff ?? '-'),
             'keterangan' => $row->keterangan ?? ($row->note ?? ''),
         ];
+
+        $printType = $this->resolveLoloPrintType($mapped);
+        $mapped['print_type'] = $printType;
+        $mapped['print_label'] = $printType === 'surat_jalan' ? 'Cetak Surat Jalan' : 'Cetak EIR';
+
+        return $mapped;
     }
 
-    private function findContainerLoloRecord(int $id): ?array
+    protected function resolveLoloPrintType(array $record): string
+    {
+        $clean = static function ($v): string {
+            $t = trim((string) ($v ?? ''));
+            return ($t !== '' && $t !== '-' && $t !== ':') ? $t : '';
+        };
+
+        $movementRaw = strtolower(trim((string) ($record['movement_type'] ?? '')));
+        $loloCodeRaw = strtolower(trim((string) ($record['lolo_code'] ?? '')));
+
+        if (str_contains($movementRaw, 'relokasi') || str_contains($loloCodeRaw, '_rel_')) {
+            return 'surat_jalan';
+        }
+
+        if (str_contains($movementRaw, 'receiving') || str_contains($movementRaw, 'rcv') || str_contains($loloCodeRaw, '_rcv_')) {
+            return 'surat_jalan';
+        }
+
+        $isDelivery = str_contains($movementRaw, 'delivery')
+            || str_contains($movementRaw, 'dlv')
+            || str_contains($movementRaw, 'out')
+            || str_contains($loloCodeRaw, '_dlv_');
+
+        if ($isDelivery) {
+            $hasDo = $clean($record['do_number'] ?? '') !== '';
+            $hasRo = $clean($record['ro_number'] ?? '') !== '';
+
+            $containersList = is_array($record['containers_list'] ?? null) ? $record['containers_list'] : [];
+            $primaryStatus = $clean($containersList[0]['status'] ?? '');
+            if ($primaryStatus === '') {
+                $primaryStatus = $clean($record['status'] ?? '');
+            }
+            $statusNorm = strtolower($primaryStatus);
+
+            if ($hasDo && !$hasRo) {
+                return 'surat_jalan';
+            }
+            if ($hasRo && !$hasDo) {
+                return 'eir';
+            }
+            if ($statusNorm === 'full') {
+                return 'surat_jalan';
+            }
+            if ($statusNorm === 'empty') {
+                return 'eir';
+            }
+            if ($hasDo) {
+                return 'surat_jalan';
+            }
+
+            return 'eir';
+        }
+
+        return 'surat_jalan';
+    }
+
+    protected function findContainerLoloRecord(int $id): ?array
     {
         if (!$this->isDatabaseConnected() || !$this->schemaHasTable('container_lolo')) {
             return null;
         }
 
-        $hasContainerTable = $this->schemaHasTable('container');
         $hasUserTable = $this->schemaHasTable('users') && $this->schemaHasColumn('container_lolo', 'user_id');
         $hasGradeTable = $this->schemaHasTable('container_grades') && $this->schemaHasColumn('container_lolo', 'container_grade_id');
         $hasOwnTable = $this->schemaHasTable('container_ownership') && $this->schemaHasColumn('container_lolo', 'container_ownership_id');
@@ -9722,7 +10215,7 @@ class SuperController extends Controller
         $query = \Illuminate\Support\Facades\DB::table('container_lolo as cl');
         $selects = ['cl.lolo_id'];
         $optionalCols = [
-            'lolo_code', 'container_id', 'container_grade_id', 'container_ownership_id',
+            'lolo_code', 'container_grade_id', 'container_ownership_id',
             'movement_type', 'tanggal_shift', 'tanggal', 'shift', 'jam_in_out',
             'status', 'condition', 'seal', 'tonase', 'ro_number', 'do_number', 'komoditi',
             'pol', 'pod', 'tujuan_kepada', 'tujuan_kota',
@@ -9735,23 +10228,6 @@ class SuperController extends Controller
             }
         }
 
-        if ($hasContainerTable && $this->schemaHasColumn('container_lolo', 'container_id')) {
-            $query->leftJoin('container as c', 'cl.container_id', '=', 'c.container_id');
-            $selects[] = 'c.container_number as master_container_number';
-            if ($this->schemaHasColumn('container', 'size')) {
-                $selects[] = 'c.size as master_size';
-            }
-            if ($this->schemaHasTable('container_detail') && $this->schemaHasTable('container_size')) {
-                $query->leftJoin('container_detail as cd', 'cd.container_id', '=', 'c.container_id')
-                      ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
-                $selects[] = 'cs.code as master_size';
-                $selects[] = 'cs.code as master_size_code';
-                $selects[] = 'cs.size_category as master_size_category';
-                $selects[] = 'cd.container_grade_id as detail_grade_id';
-                $selects[] = 'cd.container_ownership_id as detail_ownership_id';
-                $selects[] = 'cd.container_category_id as detail_category_id';
-            }
-        }
         if ($hasUserTable) {
             $query->leftJoin('users as u', 'cl.user_id', '=', 'u.user_id');
             $selects[] = 'u.name as user_name';
@@ -9769,23 +10245,23 @@ class SuperController extends Controller
             $selects[] = 'cmd.name as commodity_name';
         }
         if ($this->schemaHasTable('customer') && $this->schemaHasColumn('container_lolo', 'customer_id')) {
-            if ($hasContainerTable && $this->schemaHasColumn('container_lolo', 'container_id')) {
-                $query->leftJoin('customer as cust', \Illuminate\Support\Facades\DB::raw('COALESCE(cl.customer_id, c.customer_id)'), '=', 'cust.customer_id');
-            } else {
-                $query->leftJoin('customer as cust', 'cl.customer_id', '=', 'cust.customer_id');
-            }
+            $query->leftJoin('customer as cust', 'cl.customer_id', '=', 'cust.customer_id');
             $selects[] = 'cust.name as customer_name';
         }
 
         $row = $query->select($selects)->where('cl.lolo_id', $id)->first();
-        return $row ? $this->mapContainerLoloRow($row) : null;
+        if (!$row) {
+            return null;
+        }
+        $details = $this->hydrateLoloDetailContainers([$id]);
+        return $this->mapContainerLoloRow($row, $details[$id] ?? []);
     }
 
     public function container_lolo_show($id)
     {
         $record = $this->findContainerLoloRecord((int) $id);
         if (!$record) {
-            return redirect()->route("{$this->loloRoutePrefix}.container_lolo")->with('error', 'Data LOLO tidak ditemukan.');
+            return redirect()->route($this->loloRouteName('index'))->with('error', 'Data LOLO tidak ditemukan.');
         }
 
         return Inertia::render("{$this->loloPagePrefix}/ContainerLoloShow", [
@@ -9794,19 +10270,33 @@ class SuperController extends Controller
         ]);
     }
 
+    public function container_lolo_surat_jalan($id)
+    {
+        $record = $this->findContainerLoloRecord((int) $id);
+        if (!$record) {
+            return redirect()->route($this->loloRouteName('index'))->with('error', 'Data LOLO tidak ditemukan.');
+        }
+
+        if ($this->resolveLoloPrintType($record) === 'eir') {
+            return redirect()->route($this->loloRouteName('eir'), ['id' => $id]);
+        }
+
+        return $this->buildSuratJalanPdf($record);
+    }
+
     public function container_lolo_eir($id)
     {
         $record = $this->findContainerLoloRecord((int) $id);
         if (!$record) {
-            return redirect()->route("{$this->loloRoutePrefix}.container_lolo")->with('error', 'Data LOLO tidak ditemukan.');
+            return redirect()->route($this->loloRouteName('index'))->with('error', 'Data LOLO tidak ditemukan.');
+        }
+
+        if ($this->resolveLoloPrintType($record) === 'surat_jalan') {
+            return redirect()->route($this->loloRouteName('surat_jalan'), ['id' => $id]);
         }
 
         $movementRaw = strtolower(trim((string) ($record['movement_type'] ?? '')));
         $loloCodeRaw = strtolower(trim((string) ($record['lolo_code'] ?? '')));
-        $isRelokasi = str_contains($movementRaw, 'relokasi') || str_contains($loloCodeRaw, '_rel_');
-        if ($isRelokasi) {
-            return $this->buildRelokasiSuratJalanPdf($record);
-        }
 
         $templatePath = resource_path('templates/eir_template.pdf');
         if (!file_exists($templatePath)) {
@@ -9961,8 +10451,13 @@ class SuperController extends Controller
         ]);
     }
 
-    private function buildRelokasiSuratJalanPdf(array $record)
+    private function buildSuratJalanPdf(array $record)
     {
+        $clean = static function ($v): string {
+            $t = trim((string) ($v ?? ''));
+            return ($t !== '' && $t !== '-' && $t !== ':') ? $t : '';
+        };
+
         $code = (string) ($record['lolo_code'] ?? ('SJ-' . ($record['lolo_id'] ?? '0')));
         $safeFilename = preg_replace('/[^A-Za-z0-9_\-]/', '_', $code) . '.pdf';
 
@@ -9972,34 +10467,154 @@ class SuperController extends Controller
             $dateFormatted = $ts ? date('d/m/Y', $ts) : (string) $record['tanggal'];
         }
 
-        $nopolVal = (!empty($record['nomor_polisi']) && $record['nomor_polisi'] !== '-') ? (string) $record['nomor_polisi'] : '-';
-        $polVal = 'DEPO CSS';
-        $diVal = (!empty($record['tujuan_kota']) && $record['tujuan_kota'] !== '-') ? (string) $record['tujuan_kota'] : '-';
-        $kepadaVal = (!empty($record['tujuan_kepada']) && $record['tujuan_kepada'] !== '-')
-            ? (string) $record['tujuan_kepada']
-            : ((!empty($record['shipper']) && $record['shipper'] !== '-')
-                ? (string) $record['shipper']
-                : ((!empty($record['customer_name']) && $record['customer_name'] !== '-') ? (string) $record['customer_name'] : '-'));
-        $keVal = (!empty($record['tujuan_kepada']) && $record['tujuan_kepada'] !== '-') ? (string) $record['tujuan_kepada'] : $kepadaVal;
+        $movementRaw = strtolower(trim((string) ($record['movement_type'] ?? '')));
+        $loloCodeRaw = strtolower(trim((string) ($record['lolo_code'] ?? '')));
+        $isRelokasi = str_contains($movementRaw, 'relokasi') || str_contains($loloCodeRaw, '_rel_');
+        $isReceiving = !$isRelokasi && (str_contains($movementRaw, 'receiving') || str_contains($movementRaw, 'rcv') || str_contains($loloCodeRaw, '_rcv_'));
+        $isDelivery = !$isRelokasi && !$isReceiving;
 
-        $sizeCategory = trim((string) ($record['size_category'] ?? ''));
-        $sizeCode = trim((string) ($record['size_code'] ?? ($record['size'] ?? '')));
-        if ($sizeCategory === '' && $sizeCode !== '' && $sizeCode !== '-' && $this->isDatabaseConnected() && $this->schemaHasTable('container_size')) {
-            $csRow = ContainerSize::where('code', $sizeCode)->first(['size_category', 'code', 'name']);
-            if ($csRow) {
-                $sizeCategory = trim((string) ($csRow->size_category ?? ''));
-                $sizeCode = trim((string) ($csRow->code ?? $sizeCode));
+        $nopolVal = $clean($record['nomor_polisi'] ?? '') ?: '-';
+        $pol = $clean($record['pol'] ?? '');
+        $pod = $clean($record['pod'] ?? '');
+        $shipper = $clean($record['shipper'] ?? '');
+        $customerName = $clean($record['customer_name'] ?? '');
+        $tujuanKepada = $clean($record['tujuan_kepada'] ?? '');
+        $tujuanKota = $clean($record['tujuan_kota'] ?? '');
+        $roNumber = $clean($record['ro_number'] ?? '');
+        $doNumber = $clean($record['do_number'] ?? '');
+        $komoditi = $clean($record['komoditi'] ?? '');
+        $staffVal = $clean($record['staff'] ?? '');
+        $conditionRaw = strtolower($clean($record['condition'] ?? ''));
+
+        $kepadaLine2 = '';
+        if ($isReceiving) {
+            $dariVal = $customerName ?: '-';
+            $keVal = 'DEPO CSS';
+            $kepadaLine1 = 'DEPO CSS';
+            $diVal = $tujuanKota ?: 'SURABAYA';
+            $pengirimName = $customerName;
+            $penerimaName = $staffVal;
+        } elseif ($isRelokasi) {
+            $dariVal = 'DEPO CSS';
+            $keVal = $tujuanKepada ?: ($shipper ?: ($customerName ?: '-'));
+            $kepadaLine1 = $tujuanKepada ?: ($shipper ?: '-');
+            $diVal = $tujuanKota ?: '-';
+            $pengirimName = $staffVal;
+            $penerimaName = $keVal !== '-' ? $keVal : '';
+        } else {
+            // Delivery (DO / Full)
+            $dariVal = 'DEPO CSS';
+            $keVal = $tujuanKepada ?: ($pod ?: ($shipper ?: ($customerName ?: '-')));
+            $kepadaLine1 = $tujuanKepada ?: ($shipper ?: ($pod ?: '-'));
+            $diVal = $tujuanKota ?: ($pod ?: '-');
+            $pengirimName = $staffVal;
+            $penerimaName = $kepadaLine1 !== '-' ? $kepadaLine1 : '';
+        }
+
+        $sizeTareMap = [];
+        if ($this->isDatabaseConnected() && $this->schemaHasTable('container_size') && $this->schemaHasColumn('container_size', 'tare_weight_ton')) {
+            foreach (ContainerSize::all(['code', 'tare_weight_ton']) as $csRow) {
+                $cKey = trim((string) ($csRow->code ?? ''));
+                if ($cKey !== '' && $csRow->tare_weight_ton !== null && $csRow->tare_weight_ton !== '' && is_numeric($csRow->tare_weight_ton)) {
+                    $sizeTareMap[$cKey] = number_format((float) $csRow->tare_weight_ton, 2, '.', '');
+                }
             }
         }
-        $jenisKontainer = $sizeCategory !== '' ? $sizeCategory : ($sizeCode !== '' ? $sizeCode : '-');
-        $sizeDisplay = $sizeCode !== '' ? $sizeCode : '-';
-        $sealVal = (!empty($record['seal']) && $record['seal'] !== '-') ? (string) $record['seal'] : '-';
-        $tonVal = (!empty($record['tonase']) && $record['tonase'] !== '-') ? (string) $record['tonase'] : '-';
-        $ketVal = trim((string) ($record['keterangan'] ?? ''));
-        if ($ketVal === '' || $ketVal === '-') {
-            $ketVal = (!empty($record['komoditi']) && $record['komoditi'] !== '-') ? (string) $record['komoditi'] : '-';
+
+        $sizeCode = $clean($record['size_code'] ?? ($record['size'] ?? ''));
+        $sealVal = $clean($record['seal'] ?? '') ?: '-';
+        $tonVal = $clean($record['tonase'] ?? '') ?: '-';
+        $ketVal = $clean($record['keterangan'] ?? '');
+        if ($ketVal === '') {
+            if ($doNumber !== '') {
+                $ketVal = 'DO: ' . $doNumber;
+            } elseif ($roNumber !== '') {
+                $ketVal = 'RO: ' . $roNumber;
+            } elseif ($komoditi !== '') {
+                $ketVal = $komoditi;
+            } else {
+                $ketVal = '-';
+            }
         }
-        $staffVal = (!empty($record['staff']) && $record['staff'] !== '-') ? (string) $record['staff'] : '';
+
+        $resolveRowStatus = static function (string $itemStatus) use ($record, $clean, $isDelivery, $doNumber, $roNumber, $conditionRaw): string {
+            $s = $clean($itemStatus);
+            if ($s === '') {
+                $s = $clean($record['status'] ?? '');
+            }
+            if ($s === '') {
+                if ($isDelivery && $doNumber !== '') {
+                    return 'FULL';
+                }
+                if ($isDelivery && $roNumber !== '') {
+                    return 'EMPTY';
+                }
+                if (str_contains($conditionRaw, 'full') || str_contains($conditionRaw, 'stuff') || str_contains($conditionRaw, 'load')) {
+                    return 'FULL';
+                }
+                if (str_contains($conditionRaw, 'empty') || str_contains($conditionRaw, 'avail')) {
+                    return 'EMPTY';
+                }
+                return '-';
+            }
+            return strtoupper($s);
+        };
+
+        $containersList = is_array($record['containers_list'] ?? null) ? array_values($record['containers_list']) : [];
+        $tableRows = [];
+        foreach ($containersList as $idx => $item) {
+            $itemNumber = $clean($item['container_number'] ?? '');
+            $itemSizeCode = $clean($item['size_code'] ?? ($item['size'] ?? ''));
+            if ($itemSizeCode === '' && $idx === 0) {
+                $itemSizeCode = $sizeCode;
+            }
+
+            $statusLabel = $resolveRowStatus((string) ($item['status'] ?? ''));
+            $isEmpty = strcasecmp($statusLabel, 'EMPTY') === 0;
+
+            if ($isEmpty) {
+                $itemSeal = '-';
+            } else {
+                $rawItemSeal = $clean($item['seal'] ?? '');
+                $itemSeal = $rawItemSeal !== '' ? $rawItemSeal : ($idx === 0 ? $sealVal : '-');
+            }
+
+            $rawItemTon = $clean($item['tonase'] ?? '');
+            if ($rawItemTon !== '') {
+                $itemTon = $rawItemTon;
+            } elseif ($isEmpty && $itemSizeCode !== '' && isset($sizeTareMap[$itemSizeCode])) {
+                $itemTon = $sizeTareMap[$itemSizeCode];
+            } else {
+                $itemTon = $idx === 0 ? $tonVal : '-';
+            }
+
+            $tableRows[] = [
+                'NO.' => (string) ($idx + 1),
+                'NO. KONTAINER' => $itemNumber !== '' ? $itemNumber : '-',
+                'SIZE' => $itemSizeCode !== '' ? $itemSizeCode : '-',
+                'STATUS' => $statusLabel,
+                'TON' => $itemTon,
+                'SEGEL' => $itemSeal,
+                'KETERANGAN' => $ketVal,
+            ];
+        }
+        if (empty($tableRows)) {
+            $statusLabel = $resolveRowStatus('');
+            $isEmpty = strcasecmp($statusLabel, 'EMPTY') === 0;
+            $fallbackTon = $tonVal;
+            if ($fallbackTon === '-' && $isEmpty && $sizeCode !== '' && isset($sizeTareMap[$sizeCode])) {
+                $fallbackTon = $sizeTareMap[$sizeCode];
+            }
+            $tableRows[] = [
+                'NO.' => '1',
+                'NO. KONTAINER' => $clean($record['container_number'] ?? '') ?: '-',
+                'SIZE' => $sizeCode !== '' ? $sizeCode : '-',
+                'STATUS' => $statusLabel,
+                'TON' => $fallbackTon,
+                'SEGEL' => $isEmpty ? '-' : $sealVal,
+                'KETERANGAN' => $ketVal,
+            ];
+        }
 
         $pdf = new \setasign\Fpdi\Fpdi('L', 'mm', [210.0, 148.0]);
         $pdf->SetAutoPageBreak(false);
@@ -10011,7 +10626,7 @@ class SuperController extends Controller
         $pdf->SetXY(10, 8);
         $pdf->Cell(190, 6, 'SURAT JALAN / PENGANTAR', 0, 0, 'C');
 
-        $pdf->SetTextColor(29, 111, 232);
+        $pdf->SetTextColor(59, 130, 246);
         $pdf->SetFont('Helvetica', 'BI', 8.5);
         $pdf->SetXY(165, 8);
         $pdf->Cell(35, 5, '*KONTAINER', 0, 0, 'R');
@@ -10064,7 +10679,7 @@ class SuperController extends Controller
         $pdf->SetXY(10, 48); $pdf->Cell(25, 4.5, 'Dari *)', 0, 0, 'L');
         $pdf->SetXY(35, 48); $pdf->Cell(3, 4.5, ':', 0, 0, 'C');
         $pdf->SetFont('Helvetica', '', 8.5);
-        $pdf->SetXY(39, 47.5); $pdf->Cell(85, 4.5, $polVal, 0, 0, 'L');
+        $pdf->SetXY(39, 47.5); $pdf->Cell(85, 4.5, $dariVal, 0, 0, 'L');
         $drawDottedLine(39, 52.2, 125);
 
         $pdf->SetFont('Helvetica', 'B', 8.5);
@@ -10078,8 +10693,11 @@ class SuperController extends Controller
         $pdf->SetFont('Helvetica', 'B', 8.5);
         $pdf->SetXY(146, 36); $pdf->Cell(54, 4.5, 'Kepada,', 0, 0, 'L');
         $pdf->SetFont('Helvetica', '', 8.5);
-        $pdf->SetXY(142, 40.5); $pdf->Cell(58, 4.5, $kepadaVal, 0, 0, 'L');
+        $pdf->SetXY(142, 40.5); $pdf->Cell(58, 4.5, $kepadaLine1, 0, 0, 'L');
         $drawDottedLine(142, 45.2, 200);
+        if ($kepadaLine2 !== '') {
+            $pdf->SetXY(142, 47.5); $pdf->Cell(58, 4.5, $kepadaLine2, 0, 0, 'L');
+        }
         $drawDottedLine(142, 52.2, 200);
 
         $pdf->SetFont('Helvetica', 'B', 8.5);
@@ -10090,19 +10708,21 @@ class SuperController extends Controller
 
         // Table (7 columns, total width = 190mm from x=10 to x=200)
         $cols = [
-            ['label' => 'NO.', 'w' => 14, 'val' => '1', 'align' => 'C'],
-            ['label' => 'NO. KONTAINER', 'w' => 34, 'val' => (string) ($record['container_number'] ?? '-'), 'align' => 'C'],
-            ['label' => 'JENIS KONTAINER', 'w' => 34, 'val' => $jenisKontainer, 'align' => 'C'],
-            ['label' => 'SEGEL', 'w' => 34, 'val' => $sealVal, 'align' => 'C'],
-            ['label' => 'SIZE', 'w' => 18, 'val' => $sizeDisplay, 'align' => 'C'],
-            ['label' => 'TON', 'w' => 18, 'val' => $tonVal, 'align' => 'C'],
-            ['label' => 'KETERANGAN', 'w' => 38, 'val' => $ketVal, 'align' => 'L'],
+            ['label' => 'NO.', 'w' => 15, 'align' => 'C'],
+            ['label' => 'NO. KONTAINER', 'w' => 35, 'align' => 'C'],
+            ['label' => 'SIZE', 'w' => 19, 'align' => 'C'],
+            ['label' => 'STATUS', 'w' => 30, 'align' => 'C'],
+            ['label' => 'TON', 'w' => 17, 'align' => 'C'],
+            ['label' => 'SEGEL', 'w' => 32, 'align' => 'C'],
+            ['label' => 'KETERANGAN', 'w' => 42, 'align' => 'C'],
         ];
 
         $tableX = 10.0;
         $tableY = 66.0;
         $hdrH = 10.0;
-        $bodyH = 26.0;
+        $totalBodyH = 26.0;
+        $rowCount = count($tableRows);
+        $rowH = $rowCount > 1 ? ($totalBodyH / $rowCount) : $totalBodyH;
 
         $pdf->SetDrawColor(15, 23, 42);
         $pdf->SetLineWidth(0.3);
@@ -10117,25 +10737,58 @@ class SuperController extends Controller
             $curX += $col['w'];
         }
 
-        $pdf->SetFont('Helvetica', '', 8.5);
-        $curX = $tableX;
-        foreach ($cols as $col) {
-            $pdf->Rect($curX, $tableY + $hdrH, $col['w'], $bodyH, 'D');
-            $pdf->SetXY($curX + 1.5, $tableY + $hdrH + 3.0);
-            if ($col['label'] === 'KETERANGAN') {
-                $pdf->MultiCell($col['w'] - 3.0, 4.2, $col['val'], 0, 'L');
-            } else {
-                $pdf->Cell($col['w'] - 3.0, 5.0, $col['val'], 0, 0, $col['align']);
+        $pdf->SetFont('Helvetica', '', $rowCount > 1 ? 8.0 : 8.5);
+        foreach ($tableRows as $rIdx => $rowData) {
+            $rowY = $tableY + $hdrH + ($rIdx * $rowH);
+            $textY = $rowY + (($rowH - 5.0) / 2.0);
+            $curX = $tableX;
+            foreach ($cols as $col) {
+                $val = (string) ($rowData[$col['label']] ?? '-');
+                $pdf->Rect($curX, $rowY, $col['w'], $rowH, 'D');
+                if ($col['label'] === 'KETERANGAN') {
+                    $cellW = $col['w'] - 3.0;
+                    if (!str_contains($val, "\n") && $pdf->GetStringWidth($val) <= $cellW) {
+                        $pdf->SetXY($curX + 1.5, $textY);
+                        $pdf->Cell($cellW, 5.0, $val, 0, 0, 'C');
+                    } else {
+                        $lineH = 3.8;
+                        $lines = 0;
+                        foreach (preg_split('/\r?\n/', $val) as $para) {
+                            $words = preg_split('/\s+/', trim($para));
+                            $currentLine = '';
+                            $paraLines = 1;
+                            foreach ($words as $word) {
+                                if ($word === '') {
+                                    continue;
+                                }
+                                $testLine = $currentLine === '' ? $word : ($currentLine . ' ' . $word);
+                                if ($currentLine !== '' && $pdf->GetStringWidth($testLine) > $cellW) {
+                                    $paraLines++;
+                                    $currentLine = $word;
+                                } else {
+                                    $currentLine = $testLine;
+                                }
+                            }
+                            $lines += max(1, $paraLines);
+                        }
+                        $startY = $rowY + max(1.0, ($rowH - ($lines * $lineH)) / 2.0);
+                        $pdf->SetXY($curX + 1.5, $startY);
+                        $pdf->MultiCell($cellW, $lineH, $val, 0, 'C');
+                    }
+                } else {
+                    $pdf->SetXY($curX + 1.5, $textY);
+                    $pdf->Cell($col['w'] - 3.0, 5.0, $val, 0, 0, $col['align']);
+                }
+                $curX += $col['w'];
             }
-            $curX += $col['w'];
         }
 
         // Signatures
         $sigY = 111.0;
         $sigCols = [
-            ['title' => 'Pengirim', 'x' => 15.0, 'w' => 50.0, 'name' => $staffVal],
+            ['title' => 'Pengirim', 'x' => 15.0, 'w' => 50.0, 'name' => $pengirimName],
             ['title' => 'Driver', 'x' => 80.0, 'w' => 50.0, 'name' => ''],
-            ['title' => 'Penerima', 'x' => 145.0, 'w' => 50.0, 'name' => $keVal !== '-' ? $keVal : ''],
+            ['title' => 'Penerima', 'x' => 145.0, 'w' => 50.0, 'name' => $penerimaName],
         ];
         foreach ($sigCols as $sig) {
             $pdf->SetFont('Helvetica', 'B', 8.5);
@@ -10151,9 +10804,10 @@ class SuperController extends Controller
             $pdf->Cell($sig['w'], 4.5, '( Nama Terang )', 0, 0, 'C');
         }
 
-        // Pengirim CSS stamp/logo & Driver signature mark
+        // Stamp CSS logo (Penerima untuk Receiving, Pengirim untuk Relokasi/Delivery)
         if (file_exists($logoPath)) {
-            $pdf->Image($logoPath, 33.5, $sigY + 5.8, 13.0, 13.0);
+            $logoX = $isReceiving ? 163.5 : 33.5;
+            $pdf->Image($logoPath, $logoX, $sigY + 5.8, 13.0, 13.0);
         }
         $driverPts = [
             [97.0, $sigY + 19.0],
@@ -10170,10 +10824,22 @@ class SuperController extends Controller
             [109.6, $sigY + 17.8],
             [112.5, $sigY + 15.8],
         ];
-        $pdf->SetDrawColor(15, 23, 42);
-        $pdf->SetLineWidth(0.45);
-        for ($p = 0; $p < count($driverPts) - 1; $p++) {
-            $pdf->Line($driverPts[$p][0], $driverPts[$p][1], $driverPts[$p + 1][0], $driverPts[$p + 1][1]);
+        $drawParaf = static function (float $offsetX) use ($pdf, $driverPts) {
+            $pdf->SetDrawColor(15, 23, 42);
+            $pdf->SetLineWidth(0.45);
+            for ($p = 0; $p < count($driverPts) - 1; $p++) {
+                $pdf->Line(
+                    $driverPts[$p][0] + $offsetX,
+                    $driverPts[$p][1],
+                    $driverPts[$p + 1][0] + $offsetX,
+                    $driverPts[$p + 1][1]
+                );
+            }
+        };
+        // Paraf Driver (selalu) & Paraf Pengirim (khusus Receiving)
+        $drawParaf(0.0);
+        if ($isReceiving) {
+            $drawParaf(-65.0);
         }
 
         $pdfBytes = $pdf->Output('S');
@@ -10188,7 +10854,7 @@ class SuperController extends Controller
     {
         $record = $this->findContainerLoloRecord((int) $id);
         if (!$record) {
-            return redirect()->route("{$this->loloRoutePrefix}.container_lolo")->with('error', 'Data LOLO tidak ditemukan.');
+            return redirect()->route($this->loloRouteName('index'))->with('error', 'Data LOLO tidak ditemukan.');
         }
 
         $createResponse = $this->container_lolo_create();
@@ -10210,6 +10876,19 @@ class SuperController extends Controller
             'jam_in_out' => 'required|string|max:20',
             'container_id' => 'nullable|integer',
             'container_number' => 'required|string|max:50',
+            'extra_container_id' => 'nullable|integer',
+            'extra_container_number' => 'nullable|string|max:50',
+            'extra_size' => 'nullable|string|max:30',
+            'extra_container_grade_id' => 'nullable|integer',
+            'extra_container_ownership_id' => 'nullable|integer',
+            'extra_container_category_id' => 'nullable|integer',
+            'extra_status' => 'nullable|in:Empty,Full',
+            'extra_tonase' => 'nullable|string|max:30',
+            'extra_seal' => 'nullable|string|max:100',
+            'container_numbers' => 'nullable|array|max:2',
+            'container_numbers.*' => 'nullable|string|max:50',
+            'container_ids' => 'nullable|array|max:2',
+            'container_ids.*' => 'nullable|integer',
             'size' => 'required|string|max:30',
             'container_grade_id' => 'required|integer',
             'container_ownership_id' => 'required|integer',
@@ -10230,6 +10909,9 @@ class SuperController extends Controller
             'tujuan_kota' => 'nullable|string|max:100',
             'keterangan' => 'nullable|string|max:1000',
             'user_id' => 'nullable|integer',
+        ], [
+            'container_numbers.max' => 'Maksimal 2 No. Kontainer per transaksi LOLO (kapasitas maksimal 1 truk/trailer).',
+            'container_ids.max' => 'Maksimal 2 No. Kontainer per transaksi LOLO (kapasitas maksimal 1 truk/trailer).',
         ]);
 
         if (
@@ -10263,16 +10945,13 @@ class SuperController extends Controller
             }
         }
 
-        if ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Empty' && !filled($validated['ro_number'] ?? null)) {
-            return back()->withErrors(['ro_number' => 'No. RO wajib diisi untuk status Empty.'])->withInput();
+        if ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && !filled($validated['ro_number'] ?? null)) {
+            return back()->withErrors(['ro_number' => 'No. RO wajib diisi untuk Delivery status Empty.'])->withInput();
         }
         if ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Full' && !filled($validated['do_number'] ?? null)) {
             return back()->withErrors(['do_number' => 'No. DO wajib diisi untuk status Full.'])->withInput();
         }
-        if ($validated['status'] === 'Full' && !filled($validated['seal'] ?? null)) {
-            return back()->withErrors(['seal' => 'Nomor Seal wajib diisi untuk status Full.'])->withInput();
-        }
-        if ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Empty' && filled($validated['ro_number'] ?? null) && !filled($validated['komoditi'] ?? null)) {
+        if ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($validated['ro_number'] ?? null) && !filled($validated['komoditi'] ?? null)) {
             return back()->withErrors(['komoditi' => 'Komoditi wajib diisi.'])->withInput();
         }
 
@@ -10288,6 +10967,9 @@ class SuperController extends Controller
         } else {
             $tonaseFormatted = trim((string) ($validated['tonase'] ?? '')) ?: null;
         }
+        if ($validated['status'] === 'Empty' && empty($tonaseFormatted)) {
+            $tonaseFormatted = $this->resolveEmptyTareWeight($validated['size'] ?? null);
+        }
 
         if (!$this->isDatabaseConnected() || !$this->schemaHasTable('container_lolo')) {
             return back()->withErrors(['database' => 'Koneksi database atau tabel container_lolo tidak tersedia.'])->withInput();
@@ -10295,7 +10977,7 @@ class SuperController extends Controller
 
         $existing = \Illuminate\Support\Facades\DB::table('container_lolo')->where('lolo_id', (int) $id)->first();
         if (!$existing) {
-            return redirect()->route("{$this->loloRoutePrefix}.container_lolo")->with('error', 'Data LOLO tidak ditemukan.');
+            return redirect()->route($this->loloRouteName('index'))->with('error', 'Data LOLO tidak ditemukan.');
         }
 
         $containerNum = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', trim((string) $validated['container_number'])));
@@ -10315,17 +10997,26 @@ class SuperController extends Controller
         }
         $timestampJamInOut = $tanggal . ' ' . $timePart;
 
-        $dbContainer = !empty($validated['container_id'])
-            ? Container::where('container_id', (int) $validated['container_id'])->first()
-            : Container::where('container_number', $containerNum)->first();
-        $containerId = $dbContainer ? $dbContainer->container_id : ($existing->container_id ?? null);
+        $resolvedResult = $this->resolveAndValidateLoloContainers($validated, true);
+        if (!empty($resolvedResult['error'])) {
+            return back()->withErrors($resolvedResult['error'])->withInput();
+        }
+        $dbContainer = $resolvedResult['containers'][0] ?? null;
+        $resolvedIds = $resolvedResult['ids'];
+        $resolvedNumbers = $resolvedResult['numbers'];
+        $extraNormalized = $this->validateAndNormalizeExtraContainer($validated, $resolvedIds);
+        if (!empty($extraNormalized['error'])) {
+            return back()->withErrors($extraNormalized['error'])->withInput();
+        }
+        $containerId = $dbContainer ? (int) $dbContainer->container_id : ($resolvedIds[0] ?? null);
+        $containerNum = $resolvedNumbers[0] ?? $containerNum;
 
         $cleanNopol = filled($validated['nomor_polisi'] ?? null) ? $this->formatNomorPolisi($validated['nomor_polisi']) : null;
         $vesselClean = filled($validated['vessel'] ?? null) ? trim((string) $validated['vessel']) : null;
-        $roNumber = $validated['status'] === 'Empty' ? trim((string) ($validated['ro_number'] ?? '')) : null;
-        $doNumber = $validated['status'] === 'Full' ? trim((string) ($validated['do_number'] ?? '')) : null;
+        $roNumber = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty') ? trim((string) ($validated['ro_number'] ?? '')) : null;
+        $doNumber = ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Full') ? trim((string) ($validated['do_number'] ?? '')) : null;
         $sealVal = ($validated['status'] === 'Full' && filled($validated['seal'] ?? null)) ? strtoupper(trim((string) $validated['seal'])) : null;
-        $komoditi = ($validated['status'] === 'Empty' && filled($roNumber)) ? trim((string) ($validated['komoditi'] ?? '')) : null;
+        $komoditi = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($roNumber)) ? trim((string) ($validated['komoditi'] ?? '')) : null;
         $commodityId = null;
         if (filled($komoditi) && $this->schemaHasTable('commodities')) {
             $cmdRow = \Illuminate\Support\Facades\DB::table('commodities')
@@ -10335,8 +11026,8 @@ class SuperController extends Controller
                 $commodityId = (int) $cmdRow->commodity_id;
             }
         }
-        $polVal = ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Empty' && filled($roNumber) && filled($validated['pol'] ?? null)) ? strtoupper(trim((string) $validated['pol'])) : null;
-        $podVal = ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Empty' && filled($roNumber) && filled($validated['pod'] ?? null)) ? strtoupper(trim((string) $validated['pod'])) : null;
+        $polVal = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($roNumber) && filled($validated['pol'] ?? null)) ? strtoupper(trim((string) $validated['pol'])) : null;
+        $podVal = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($roNumber) && filled($validated['pod'] ?? null)) ? strtoupper(trim((string) $validated['pod'])) : null;
         $shipperVal = $validated['movement_type'] === 'relokasi'
             ? (filled($validated['tujuan_kepada'] ?? null) ? trim((string) $validated['tujuan_kepada']) : null)
             : (filled($validated['shipper'] ?? null) ? trim((string) $validated['shipper']) : null);
@@ -10412,12 +11103,25 @@ class SuperController extends Controller
             }
         }
 
-        \Illuminate\Support\Facades\DB::table('container_lolo')
-            ->where('lolo_id', (int) $id)
-            ->update($updateData);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($id, $updateData, $resolvedIds, $validated, $tonaseFormatted, $sealVal, $extraNormalized) {
+            \Illuminate\Support\Facades\DB::table('container_lolo')
+                ->where('lolo_id', (int) $id)
+                ->update($updateData);
 
-        return redirect()->route("{$this->loloRoutePrefix}.container_lolo")
-            ->with('success', "Data LOLO untuk kontainer {$containerNum} berhasil diperbarui.");
+            if ($this->schemaHasTable('container_lolo_detail') && !empty($resolvedIds)) {
+                \Illuminate\Support\Facades\DB::table('container_lolo_detail')
+                    ->where('lolo_id', (int) $id)
+                    ->delete();
+                $rows = $this->buildLoloDetailInsertRows((int) $id, $resolvedIds, $validated, $tonaseFormatted, $sealVal, $extraNormalized);
+                \Illuminate\Support\Facades\DB::table('container_lolo_detail')->insert($rows);
+            }
+
+            $this->syncLoloContainersStatus($resolvedIds, $validated, $extraNormalized);
+        });
+
+        $containerSummary = implode(', ', $resolvedNumbers);
+        return redirect()->route($this->loloRouteName('index'))
+            ->with('success', "Data LOLO untuk kontainer {$containerSummary} berhasil diperbarui.");
     }
 
     public function container_lolo_destroy(Request $request, $id)
@@ -10429,22 +11133,109 @@ class SuperController extends Controller
             return back()->with('error', 'Koneksi database tidak tersedia.');
         }
 
-        $deleted = \Illuminate\Support\Facades\DB::table('container_lolo')
-            ->where('lolo_id', (int) $id)
-            ->delete();
+        $loloId = (int) $id;
+        $row = \Illuminate\Support\Facades\DB::table('container_lolo')
+            ->where('lolo_id', $loloId)
+            ->first();
 
-        if (!$deleted) {
+        if (!$row) {
             if ($request->expectsJson()) {
                 return response()->json(['status' => 'error', 'message' => 'Data LOLO tidak ditemukan.'], 404);
             }
             return back()->with('error', 'Data LOLO tidak ditemukan.');
         }
 
+        if ($this->loloRoutePrefix === 'super' && $this->schemaHasTable('super_trash_items')) {
+            $detailRows = [];
+            $containerNumbers = [];
+            if ($this->schemaHasTable('container_lolo_detail')) {
+                $detailRows = \Illuminate\Support\Facades\DB::table('container_lolo_detail')
+                    ->where('lolo_id', $loloId)
+                    ->get()
+                    ->map(static fn ($r) => (array) $r)
+                    ->all();
+
+                $cIds = array_values(array_unique(array_filter(array_column($detailRows, 'container_id'))));
+                if (!empty($cIds) && $this->schemaHasTable('container')) {
+                    $containerNumbers = \Illuminate\Support\Facades\DB::table('container')
+                        ->whereIn('container_id', $cIds)
+                        ->pluck('container_number')
+                        ->filter()
+                        ->values()
+                        ->all();
+                }
+            }
+
+            $damageRows = [];
+            if ($this->schemaHasTable('container_damage')) {
+                $damageRows = \Illuminate\Support\Facades\DB::table('container_damage')
+                    ->where('container_lolo_id', $loloId)
+                    ->get()
+                    ->map(static fn ($r) => (array) $r)
+                    ->all();
+            }
+
+            $label = !empty($containerNumbers)
+                ? implode(', ', $containerNumbers)
+                : ($row->lolo_code ?: "LOLO #{$loloId}");
+            $summaryParts = array_filter([
+                $row->movement_type ? strtoupper((string) $row->movement_type) : null,
+                $row->tanggal_shift ? (string) $row->tanggal_shift : null,
+                $row->shift ? "Shift {$row->shift}" : null,
+                $row->nomor_polisi ? "Nopol {$row->nomor_polisi}" : null,
+            ]);
+
+            \App\Services\TrashService::moveToTrash([
+                'module_key' => 'lolo',
+                'table_name' => 'container_lolo',
+                'primary_key' => 'lolo_id',
+                'record_id' => $loloId,
+                'record_label' => $label,
+                'summary' => implode(' | ', $summaryParts),
+                'payload' => (array) $row,
+                'related_records' => [
+                    ['table' => 'container_lolo_detail', 'rows' => $detailRows],
+                    ['table' => 'container_damage', 'rows' => $damageRows],
+                ],
+                'delete_callback' => function () use ($loloId) {
+                    if ($this->schemaHasTable('container_damage')) {
+                        \Illuminate\Support\Facades\DB::table('container_damage')
+                            ->where('container_lolo_id', $loloId)
+                            ->delete();
+                    }
+                    if ($this->schemaHasTable('container_lolo_detail')) {
+                        \Illuminate\Support\Facades\DB::table('container_lolo_detail')
+                            ->where('lolo_id', $loloId)
+                            ->delete();
+                    }
+                    \Illuminate\Support\Facades\DB::table('container_lolo')
+                        ->where('lolo_id', $loloId)
+                        ->delete();
+                },
+            ]);
+
+            $msg = 'Data LOLO berhasil dipindahkan ke Sampah (otomatis terhapus permanen dalam 30 hari).';
+            if ($request->expectsJson()) {
+                return response()->json(['status' => 'success', 'message' => $msg]);
+            }
+            return redirect()->route($this->loloRouteName('index'))->with('success', $msg);
+        }
+
+        if ($this->schemaHasTable('container_lolo_detail')) {
+            \Illuminate\Support\Facades\DB::table('container_lolo_detail')
+                ->where('lolo_id', $loloId)
+                ->delete();
+        }
+
+        \Illuminate\Support\Facades\DB::table('container_lolo')
+            ->where('lolo_id', $loloId)
+            ->delete();
+
         if ($request->expectsJson()) {
             return response()->json(['status' => 'success', 'message' => 'Data LOLO berhasil dihapus.']);
         }
 
-        return redirect()->route("{$this->loloRoutePrefix}.container_lolo")->with('success', 'Data LOLO berhasil dihapus.');
+        return redirect()->route($this->loloRouteName('index'))->with('success', 'Data LOLO berhasil dihapus.');
     }
 
     private function resolveKomoditiTable(): ?string
@@ -10529,11 +11320,125 @@ class SuperController extends Controller
         ]);
     }
 
+    private function getKomoditiFormOptions(): array
+    {
+        $customers = [];
+        $commodityTypes = [];
+        $grades = [];
+
+        if ($this->isDatabaseConnected()) {
+            if ($this->schemaHasTable('customer')) {
+                $custRows = \Illuminate\Support\Facades\DB::table('customer')
+                    ->select(['customer_id', 'name', 'short_name'])
+                    ->orderBy('name')
+                    ->get();
+                foreach ($custRows as $cr) {
+                    $customers[] = [
+                        'id' => (int) $cr->customer_id,
+                        'name' => trim((string) ($cr->name ?: $cr->short_name ?: 'Customer #' . $cr->customer_id)),
+                        'short_name' => (string) ($cr->short_name ?? ''),
+                    ];
+                }
+            }
+
+            if ($this->schemaHasTable('commodity_types')) {
+                $ctQ = \Illuminate\Support\Facades\DB::table('commodity_types');
+                if ($this->schemaHasColumn('commodity_types', 'sort_order')) {
+                    $ctQ->orderBy('sort_order');
+                }
+                $ctRows = $ctQ->orderBy('commodity_type_id')->get();
+                foreach ($ctRows as $ct) {
+                    $commodityTypes[] = [
+                        'id' => (int) $ct->commodity_type_id,
+                        'code' => (string) ($ct->code ?? ''),
+                        'name' => (string) ($ct->name ?? ''),
+                    ];
+                }
+            }
+
+            if ($this->schemaHasTable('container_grade')) {
+                $gRows = \Illuminate\Support\Facades\DB::table('container_grade')
+                    ->orderBy('container_grade_id')
+                    ->get();
+                foreach ($gRows as $g) {
+                    $grades[] = [
+                        'id' => (int) $g->container_grade_id,
+                        'name' => (string) ($g->container_grade_name ?? ($g->name ?? '')),
+                        'code' => (string) ($g->container_grade_code ?? ''),
+                    ];
+                }
+            }
+        }
+
+        return [
+            'customers' => $customers,
+            'commodityTypes' => $commodityTypes,
+            'grades' => $grades,
+        ];
+    }
+
+    public function komoditi_create()
+    {
+        return Inertia::render("{$this->loloPagePrefix}/KomoditiCreate", array_merge(
+            $this->getKomoditiFormOptions(),
+            [
+                'title' => 'Tambah Komoditi | Super Admin - Cipta Sinergi Sejahtera',
+            ]
+        ));
+    }
+
+    public function komoditi_edit($id)
+    {
+        $table = $this->resolveKomoditiTable();
+        if (!$table) {
+            return redirect()->route('super.master_data.komoditi')
+                ->with('error', 'Tabel commodities belum tersedia di database.');
+        }
+
+        $kCols = $this->resolveKomoditiColumns($table);
+        $row = \Illuminate\Support\Facades\DB::table($table)->where($kCols['pk'], $id)->first();
+        if (!$row) {
+            return redirect()->route('super.master_data.komoditi')
+                ->with('error', 'Data komoditi tidak ditemukan.');
+        }
+
+        $arr = (array) $row;
+        $activeRaw = $kCols['active'] ? ($arr[$kCols['active']] ?? true) : true;
+        $isActive = is_bool($activeRaw)
+            ? $activeRaw
+            : !in_array(strtolower(trim((string) $activeRaw)), ['0', 'false', 'inactive', 'nonaktif', 'tidak aktif'], true);
+
+        $rawDesc = $kCols['desc'] ? (string) ($arr[$kCols['desc']] ?? '') : '';
+        $cleanDesc = trim((string) preg_replace('/^nilai asal:\s*/i', '', $rawDesc));
+
+        $item = [
+            'id' => (int) ($arr[$kCols['pk']] ?? $id),
+            'customer_id' => array_key_exists('customer_id', $arr) && $arr['customer_id'] !== null ? (int) $arr['customer_id'] : '',
+            'commodity_type_id' => array_key_exists('commodity_type_id', $arr) && $arr['commodity_type_id'] !== null ? (int) $arr['commodity_type_id'] : '',
+            'container_grade_id' => array_key_exists('container_grade_id', $arr) && $arr['container_grade_id'] !== null ? (int) $arr['container_grade_id'] : '',
+            'kode' => $kCols['code'] ? (string) ($arr[$kCols['code']] ?? '') : '',
+            'nama' => (string) ($arr[$kCols['name']] ?? ''),
+            'keterangan' => $cleanDesc,
+            'is_active' => $isActive,
+        ];
+
+        return Inertia::render("{$this->loloPagePrefix}/KomoditiEdit", array_merge(
+            $this->getKomoditiFormOptions(),
+            [
+                'title' => 'Edit Komoditi | Super Admin - Cipta Sinergi Sejahtera',
+                'komoditi' => $item,
+            ]
+        ));
+    }
+
     public function komoditi_store(Request $request)
     {
         $request->validate([
-            'kode' => 'nullable|string|max:50',
+            'kode' => 'nullable|string|max:60',
             'nama' => 'required|string|max:150',
+            'customer_id' => 'nullable|integer',
+            'commodity_type_id' => 'nullable|integer',
+            'container_grade_id' => 'nullable|integer',
             'keterangan' => 'nullable|string',
             'is_active' => 'nullable|boolean',
         ]);
@@ -10544,12 +11449,69 @@ class SuperController extends Controller
         }
 
         $kCols = $this->resolveKomoditiColumns($table);
+        $nama = trim((string) $request->input('nama'));
+        $kodeInput = strtoupper(trim((string) $request->input('kode', '')));
+
         $payload = [
-            $kCols['name'] => trim((string) $request->input('nama')),
+            $kCols['name'] => $nama,
         ];
+
         if ($kCols['code']) {
-            $payload[$kCols['code']] = trim((string) $request->input('kode')) ?: null;
+            $codeCol = $kCols['code'];
+            if ($kodeInput !== '') {
+                $exists = \Illuminate\Support\Facades\DB::table($table)->where($codeCol, $kodeInput)->exists();
+                if ($exists) {
+                    return redirect()->back()->withErrors(['kode' => 'Kode komoditi sudah digunakan.'])->withInput();
+                }
+                $payload[$codeCol] = $kodeInput;
+            } else {
+                $slug = strtoupper(trim((string) preg_replace('/[^a-zA-Z0-9]+/', '-', $nama), '-'));
+                $baseCode = substr('CMD-' . ($slug !== '' ? $slug : 'ITEM'), 0, 52);
+                $candidate = $baseCode;
+                $suffix = 1;
+                while (\Illuminate\Support\Facades\DB::table($table)->where($codeCol, $candidate)->exists()) {
+                    $candidate = $baseCode . '-' . $suffix;
+                    $suffix++;
+                }
+                $payload[$codeCol] = $candidate;
+            }
         }
+
+        if ($this->schemaHasColumn($table, 'customer_id')) {
+            $custId = $request->input('customer_id');
+            $payload['customer_id'] = ($custId !== null && $custId !== '' && ctype_digit((string) $custId)) ? (int) $custId : null;
+        }
+
+        if ($this->schemaHasColumn($table, 'commodity_type_id')) {
+            $ctId = $request->input('commodity_type_id');
+            if ($ctId !== null && $ctId !== '' && ctype_digit((string) $ctId)) {
+                $payload['commodity_type_id'] = (int) $ctId;
+            } else {
+                $defaultCt = \Illuminate\Support\Facades\DB::table('commodity_types')
+                    ->where('code', 'GENERAL_CARGO')
+                    ->value('commodity_type_id')
+                    ?? \Illuminate\Support\Facades\DB::table('commodity_types')->orderBy('commodity_type_id')->value('commodity_type_id');
+                $payload['commodity_type_id'] = $defaultCt ? (int) $defaultCt : 1;
+            }
+        }
+
+        if ($this->schemaHasColumn($table, 'container_grade_id')) {
+            $gId = $request->input('container_grade_id');
+            if ($gId !== null && $gId !== '' && ctype_digit((string) $gId)) {
+                $payload['container_grade_id'] = (int) $gId;
+            } else {
+                $defaultGrade = \Illuminate\Support\Facades\DB::table('container_grade')
+                    ->where('container_grade_code', 'A')
+                    ->value('container_grade_id')
+                    ?? \Illuminate\Support\Facades\DB::table('container_grade')->orderBy('container_grade_id')->value('container_grade_id');
+                $payload['container_grade_id'] = $defaultGrade ? (int) $defaultGrade : 1;
+            }
+        }
+
+        if ($this->schemaHasColumn($table, 'grade_validation_mode')) {
+            $payload['grade_validation_mode'] = 'warning';
+        }
+
         if ($kCols['desc']) {
             $payload[$kCols['desc']] = trim((string) $request->input('keterangan')) ?: null;
         }
@@ -10565,14 +11527,17 @@ class SuperController extends Controller
 
         \Illuminate\Support\Facades\DB::table($table)->insert($payload);
 
-        return redirect()->back()->with('success', 'Data komoditi berhasil ditambahkan!');
+        return redirect()->route('super.master_data.komoditi')->with('success', 'Data komoditi berhasil ditambahkan!');
     }
 
     public function komoditi_update(Request $request, $id)
     {
         $request->validate([
-            'kode' => 'nullable|string|max:50',
+            'kode' => 'nullable|string|max:60',
             'nama' => 'required|string|max:150',
+            'customer_id' => 'nullable|integer',
+            'commodity_type_id' => 'nullable|integer',
+            'container_grade_id' => 'nullable|integer',
             'keterangan' => 'nullable|string',
             'is_active' => 'nullable|boolean',
         ]);
@@ -10583,11 +11548,46 @@ class SuperController extends Controller
         }
 
         $kCols = $this->resolveKomoditiColumns($table);
+        $pkCol = $kCols['pk'];
+        $existing = \Illuminate\Support\Facades\DB::table($table)->where($pkCol, $id)->first();
+        if (!$existing) {
+            return redirect()->route('super.master_data.komoditi')->with('error', 'Data komoditi tidak ditemukan.');
+        }
+
         $payload = [
             $kCols['name'] => trim((string) $request->input('nama')),
         ];
+
         if ($kCols['code']) {
-            $payload[$kCols['code']] = trim((string) $request->input('kode')) ?: null;
+            $codeCol = $kCols['code'];
+            $kodeInput = strtoupper(trim((string) $request->input('kode', '')));
+            if ($kodeInput !== '') {
+                $exists = \Illuminate\Support\Facades\DB::table($table)
+                    ->where($codeCol, $kodeInput)
+                    ->where($pkCol, '!=', $id)
+                    ->exists();
+                if ($exists) {
+                    return redirect()->back()->withErrors(['kode' => 'Kode komoditi sudah digunakan.'])->withInput();
+                }
+                $payload[$codeCol] = $kodeInput;
+            }
+        }
+
+        if ($this->schemaHasColumn($table, 'customer_id')) {
+            $custId = $request->input('customer_id');
+            $payload['customer_id'] = ($custId !== null && $custId !== '' && ctype_digit((string) $custId)) ? (int) $custId : null;
+        }
+        if ($this->schemaHasColumn($table, 'commodity_type_id')) {
+            $ctId = $request->input('commodity_type_id');
+            if ($ctId !== null && $ctId !== '' && ctype_digit((string) $ctId)) {
+                $payload['commodity_type_id'] = (int) $ctId;
+            }
+        }
+        if ($this->schemaHasColumn($table, 'container_grade_id')) {
+            $gId = $request->input('container_grade_id');
+            if ($gId !== null && $gId !== '' && ctype_digit((string) $gId)) {
+                $payload['container_grade_id'] = (int) $gId;
+            }
         }
         if ($kCols['desc']) {
             $payload[$kCols['desc']] = trim((string) $request->input('keterangan')) ?: null;
@@ -10600,10 +11600,10 @@ class SuperController extends Controller
         }
 
         \Illuminate\Support\Facades\DB::table($table)
-            ->where($kCols['pk'], $id)
+            ->where($pkCol, $id)
             ->update($payload);
 
-        return redirect()->back()->with('success', 'Data komoditi berhasil diperbarui!');
+        return redirect()->route('super.master_data.komoditi')->with('success', 'Data komoditi berhasil diperbarui!');
     }
 
     public function komoditi_destroy($id)
@@ -10614,11 +11614,480 @@ class SuperController extends Controller
         }
 
         $kCols = $this->resolveKomoditiColumns($table);
+        $pkCol = $kCols['pk'];
+        $row = \Illuminate\Support\Facades\DB::table($table)->where($pkCol, $id)->first();
+
+        if (!$row) {
+            return redirect()->back()->with('error', 'Data komoditi tidak ditemukan.');
+        }
+
+        if ($this->schemaHasTable('super_trash_items')) {
+            $nameCol = $kCols['name'];
+            $codeCol = $kCols['code'];
+            $descCol = $kCols['desc'];
+            $nameVal = $nameCol && isset($row->{$nameCol}) ? (string) $row->{$nameCol} : "Komoditi #{$id}";
+            $codeVal = $codeCol && isset($row->{$codeCol}) ? (string) $row->{$codeCol} : '';
+            $descVal = $descCol && isset($row->{$descCol}) ? (string) $row->{$descCol} : '';
+            $label = $codeVal !== '' ? "{$nameVal} ({$codeVal})" : $nameVal;
+
+            \App\Services\TrashService::moveToTrash([
+                'module_key' => 'komoditi',
+                'table_name' => $table,
+                'primary_key' => $pkCol,
+                'record_id' => $id,
+                'record_label' => $label,
+                'summary' => $descVal !== '' ? $descVal : ($codeVal !== '' ? "Kode: {$codeVal}" : 'Master Komoditi'),
+                'payload' => (array) $row,
+                'delete_callback' => function () use ($table, $pkCol, $id) {
+                    \Illuminate\Support\Facades\DB::table($table)->where($pkCol, $id)->delete();
+                },
+            ]);
+
+            return redirect()->back()->with('success', 'Data komoditi berhasil dipindahkan ke Sampah (otomatis terhapus permanen dalam 30 hari).');
+        }
+
         \Illuminate\Support\Facades\DB::table($table)
-            ->where($kCols['pk'], $id)
+            ->where($pkCol, $id)
             ->delete();
 
         return redirect()->back()->with('success', 'Data komoditi berhasil dihapus!');
+    }
+
+    protected function serializeContainerMlo(ContainerMlo $row): array
+    {
+        return [
+            'mlo_id' => (int) $row->mlo_id,
+            'mlo_slug' => (string) ($row->mlo_slug ?? ''),
+            'mlo_name' => (string) ($row->mlo_name ?? ''),
+            'mlo_second_name' => (string) ($row->mlo_second_name ?? ''),
+            'mlo_full_name' => (string) ($row->mlo_full_name ?? ''),
+            'containers_count' => (int) ($row->containers_count ?? 0),
+            'created_at_label' => $row->created_at
+                ? \Carbon\Carbon::parse($row->created_at)->timezone('Asia/Jakarta')->format('d/m/Y H:i')
+                : '-',
+            'updated_at_label' => $row->updated_at
+                ? \Carbon\Carbon::parse($row->updated_at)->timezone('Asia/Jakarta')->format('d/m/Y H:i')
+                : '-',
+        ];
+    }
+
+    protected function fetchContainerMloList(): array
+    {
+        if (!$this->isDatabaseConnected() || !Schema::hasTable('container_mlo')) {
+            return [];
+        }
+
+        return ContainerMlo::withCount('details as containers_count')
+            ->orderByDesc('mlo_id')
+            ->get()
+            ->map(fn (ContainerMlo $row) => $this->serializeContainerMlo($row))
+            ->values()
+            ->all();
+    }
+
+    public function container_mlo()
+    {
+        return Inertia::render('Super/ContainerMlo', [
+            'title' => 'Daftar MLO Kontainer | Super Admin - Cipta Sinergi Sejahtera',
+            'items' => $this->fetchContainerMloList(),
+        ]);
+    }
+
+    protected function resolveContainerFilterMeta(string $type, int $id): ?array
+    {
+        return match ($type) {
+            'mlo' => ($row = ContainerMlo::find($id)) ? [
+                'type' => 'mlo',
+                'id' => (int) $row->mlo_id,
+                'fk_column' => 'container_mlo_id',
+                'module_label' => 'MLO Kontainer',
+                'short_label' => 'MLO',
+                'label' => trim((string) ($row->mlo_name ?: "MLO #{$id}")),
+                'sublabel' => trim((string) ($row->mlo_full_name ?: ($row->mlo_second_name ?: ''))),
+                'back_url' => '/super/container/mlo',
+                'detail_url' => "/super/container/mlo/{$id}",
+                'icon' => 'fa-ship',
+            ] : null,
+            'size' => ($row = ContainerType::find($id)) ? [
+                'type' => 'size',
+                'id' => (int) $row->container_size_id,
+                'fk_column' => 'container_size_id',
+                'module_label' => 'Size Kontainer',
+                'short_label' => 'Size',
+                'label' => trim((string) ($row->code ?: $row->name ?: "Size #{$id}")),
+                'sublabel' => trim((string) ($row->name ?? '')),
+                'back_url' => '/super/container/sizes',
+                'detail_url' => "/super/container/sizes/{$id}",
+                'icon' => 'fa-ruler-combined',
+            ] : null,
+            'grade' => ($row = ContainerGrade::find($id)) ? [
+                'type' => 'grade',
+                'id' => (int) $row->container_grade_id,
+                'fk_column' => 'container_grade_id',
+                'module_label' => 'Grade Kontainer',
+                'short_label' => 'Grade',
+                'label' => trim((string) ($row->name ?: ($row->container_grade_code ?: "Grade #{$id}"))),
+                'sublabel' => trim((string) ($row->container_grade_code ?? '')),
+                'back_url' => '/super/container/grades',
+                'detail_url' => "/super/container/grades/{$id}",
+                'icon' => 'fa-award',
+            ] : null,
+            'category' => ($row = ContainerCategory::find($id)) ? [
+                'type' => 'category',
+                'id' => (int) $row->container_category_id,
+                'fk_column' => 'container_category_id',
+                'module_label' => 'Kategori Kontainer',
+                'short_label' => 'Kategori',
+                'label' => trim((string) ($row->container_category_name ?: ($row->container_category_code ?: "Kategori #{$id}"))),
+                'sublabel' => trim((string) ($row->container_category_code ?? '')),
+                'back_url' => '/super/container/categories',
+                'detail_url' => "/super/container/categories/{$id}",
+                'icon' => 'fa-tags',
+            ] : null,
+            default => null,
+        };
+    }
+
+    protected function renderFilteredContainersPage(string $type, int $id)
+    {
+        $meta = $this->resolveContainerFilterMeta($type, $id);
+        if (!$meta) {
+            $fallbackRoute = match ($type) {
+                'mlo' => 'super.container_mlo',
+                'size' => 'super.container_sizes',
+                'grade' => 'super.container_grades',
+                'category' => 'super.container_categories',
+                default => 'super.master_data.container',
+            };
+            return redirect()->route($fallbackRoute)->with('error', 'Data filter kontainer tidak ditemukan.');
+        }
+
+        $result = ContainerTableService::queryByDetailForeignKey(
+            $meta['fk_column'],
+            $meta['id'],
+            '',
+            '',
+            10,
+            1
+        );
+
+        return Inertia::render('Super/ContainerFilteredList', [
+            'title' => "Total Kontainer {$meta['label']} | {$meta['module_label']} - Cipta Sinergi Sejahtera",
+            'filterMeta' => $meta,
+            'records' => $result['records'],
+        ]);
+    }
+
+    public function container_mlo_containers($id)
+    {
+        return $this->renderFilteredContainersPage('mlo', (int) $id);
+    }
+
+    public function container_type_containers($id)
+    {
+        return $this->renderFilteredContainersPage('size', (int) $id);
+    }
+
+    public function container_grade_containers($id)
+    {
+        return $this->renderFilteredContainersPage('grade', (int) $id);
+    }
+
+    public function container_category_containers($id)
+    {
+        return $this->renderFilteredContainersPage('category', (int) $id);
+    }
+
+    public function container_filtered_data(Request $request)
+    {
+        $validated = $request->validate([
+            'type' => 'required|string|in:mlo,size,grade,category',
+            'id' => 'required|integer|min:1',
+            'search' => 'nullable|string|max:120',
+            'cy' => 'nullable|string|max:20',
+            'per_page' => 'nullable|integer|min:5|max:100',
+            'page' => 'nullable|integer|min:1',
+        ]);
+
+        $fkMap = [
+            'mlo' => 'container_mlo_id',
+            'size' => 'container_size_id',
+            'grade' => 'container_grade_id',
+            'category' => 'container_category_id',
+        ];
+
+        $result = ContainerTableService::queryByDetailForeignKey(
+            $fkMap[$validated['type']],
+            (int) $validated['id'],
+            (string) ($validated['search'] ?? ''),
+            (string) ($validated['cy'] ?? ''),
+            (int) ($validated['per_page'] ?? 10),
+            (int) ($validated['page'] ?? 1)
+        );
+
+        return response()->json($result);
+    }
+
+    public function container_mlo_create()
+    {
+        return Inertia::render('Super/ContainerMloCreate', [
+            'title' => 'Tambah Kontainer MLO | Super Admin - Cipta Sinergi Sejahtera',
+        ]);
+    }
+
+    public function container_mlo_store(Request $request)
+    {
+        if (!$this->isDatabaseConnected() || !Schema::hasTable('container_mlo')) {
+            return redirect()->back()->with('error', 'Tabel container_mlo belum tersedia di database.');
+        }
+
+        $validated = $request->validate([
+            'mlo_name' => 'required|string|max:255',
+            'mlo_second_name' => 'nullable|string|max:255',
+            'mlo_full_name' => 'nullable|string|max:255',
+        ], [
+            'mlo_name.required' => 'Nama MLO wajib diisi.',
+        ]);
+
+        $mloName = trim((string) $validated['mlo_name']);
+        $mloSecondName = isset($validated['mlo_second_name']) ? trim((string) $validated['mlo_second_name']) : '';
+        $mloFullName = isset($validated['mlo_full_name']) ? trim((string) $validated['mlo_full_name']) : '';
+
+        ContainerMlo::create([
+            'mlo_slug' => ContainerMlo::generateUniqueSlug($mloName),
+            'mlo_name' => $mloName,
+            'mlo_second_name' => $mloSecondName !== '' ? $mloSecondName : null,
+            'mlo_full_name' => $mloFullName !== '' ? $mloFullName : null,
+        ]);
+
+        return redirect()->route('super.container_mlo')->with('success', 'Data Kontainer MLO berhasil ditambahkan!');
+    }
+
+    public function container_mlo_show($id)
+    {
+        if (!$this->isDatabaseConnected() || !Schema::hasTable('container_mlo')) {
+            return redirect()->route('super.container_mlo')->with('error', 'Tabel container_mlo belum tersedia di database.');
+        }
+
+        $row = ContainerMlo::withCount('details as containers_count')->find($id);
+        if (!$row) {
+            return redirect()->route('super.container_mlo')->with('error', 'Data Kontainer MLO tidak ditemukan.');
+        }
+
+        $item = $this->serializeContainerMlo($row);
+
+        return Inertia::render('Super/ContainerMloShow', [
+            'title' => 'Detail Kontainer MLO: ' . $item['mlo_name'] . ' | Super Admin - Cipta Sinergi Sejahtera',
+            'item' => $item,
+        ]);
+    }
+
+    public function container_mlo_edit($id)
+    {
+        if (!$this->isDatabaseConnected() || !Schema::hasTable('container_mlo')) {
+            return redirect()->route('super.container_mlo')->with('error', 'Tabel container_mlo belum tersedia di database.');
+        }
+
+        $row = ContainerMlo::withCount('details as containers_count')->find($id);
+        if (!$row) {
+            return redirect()->route('super.container_mlo')->with('error', 'Data Kontainer MLO tidak ditemukan.');
+        }
+
+        $item = $this->serializeContainerMlo($row);
+
+        return Inertia::render('Super/ContainerMloEdit', [
+            'title' => 'Edit Kontainer MLO: ' . $item['mlo_name'] . ' | Super Admin - Cipta Sinergi Sejahtera',
+            'item' => $item,
+        ]);
+    }
+
+    public function container_mlo_update(Request $request, $id)
+    {
+        if (!$this->isDatabaseConnected() || !Schema::hasTable('container_mlo')) {
+            return redirect()->back()->with('error', 'Tabel container_mlo belum tersedia di database.');
+        }
+
+        $row = ContainerMlo::find($id);
+        if (!$row) {
+            return redirect()->back()->with('error', 'Data Kontainer MLO tidak ditemukan.');
+        }
+
+        $validated = $request->validate([
+            'mlo_name' => 'required|string|max:255',
+            'mlo_second_name' => 'nullable|string|max:255',
+            'mlo_full_name' => 'nullable|string|max:255',
+        ], [
+            'mlo_name.required' => 'Nama MLO wajib diisi.',
+        ]);
+
+        $mloName = trim((string) $validated['mlo_name']);
+        $mloSecondName = isset($validated['mlo_second_name']) ? trim((string) $validated['mlo_second_name']) : '';
+        $mloFullName = isset($validated['mlo_full_name']) ? trim((string) $validated['mlo_full_name']) : '';
+
+        $row->update([
+            'mlo_slug' => ContainerMlo::generateUniqueSlug($mloName, (int) $row->mlo_id),
+            'mlo_name' => $mloName,
+            'mlo_second_name' => $mloSecondName !== '' ? $mloSecondName : null,
+            'mlo_full_name' => $mloFullName !== '' ? $mloFullName : null,
+        ]);
+
+        return redirect()->route('super.container_mlo')->with('success', 'Data Kontainer MLO berhasil diperbarui!');
+    }
+
+    public function container_mlo_destroy($id)
+    {
+        if (!$this->isDatabaseConnected() || !Schema::hasTable('container_mlo')) {
+            return redirect()->back()->with('error', 'Tabel container_mlo belum tersedia di database.');
+        }
+
+        $row = ContainerMlo::find($id);
+        if (!$row) {
+            return redirect()->back()->with('error', 'Data Kontainer MLO tidak ditemukan.');
+        }
+
+        if ($this->schemaHasTable('super_trash_items')) {
+            \App\Services\TrashService::moveToTrash([
+                'module_key' => 'mlo',
+                'table_name' => 'container_mlo',
+                'primary_key' => 'mlo_id',
+                'record_id' => $row->mlo_id,
+                'record_label' => (string) $row->mlo_name,
+                'summary' => trim((string) ($row->mlo_full_name ?? '')) !== ''
+                    ? (string) $row->mlo_full_name
+                    : (trim((string) ($row->mlo_second_name ?? '')) !== ''
+                        ? (string) $row->mlo_second_name
+                        : (string) ($row->mlo_slug ?? 'Kontainer MLO')),
+                'payload' => $row->toArray(),
+                'delete_callback' => function () use ($row) {
+                    DB::table('container_mlo')->where('mlo_id', $row->mlo_id)->delete();
+                },
+            ]);
+
+            return redirect()->back()->with('success', 'Data Kontainer MLO berhasil dipindahkan ke Sampah (otomatis terhapus permanen dalam 30 hari).');
+        }
+
+        $row->delete();
+
+        return redirect()->back()->with('success', 'Data Kontainer MLO berhasil dihapus.');
+    }
+
+    public function container_mlo_import_page()
+    {
+        $mlos = $this->fetchContainerMloList();
+        $pendingToken = session('pending_mlo_import_token');
+        $hasPendingCheck = $pendingToken
+            ? ContainerMloImportService::loadStaged((string) $pendingToken) !== null
+            : false;
+
+        return Inertia::render('Super/ContainerMloImport', [
+            'title' => 'Import Update Kontainer MLO | Super Admin - Cipta Sinergi Sejahtera',
+            'mlos' => $mlos,
+            'hasPendingCheck' => $hasPendingCheck,
+            'pendingToken' => $hasPendingCheck ? (string) $pendingToken : '',
+            'submitUrl' => route('super.master_data.container.mlo_import.stage'),
+            'checkUrl' => route('super.master_data.container.mlo_import.check'),
+            'templateUrl' => route('super.master_data.container.mlo_import.template'),
+            'backUrl' => route('super.master_data.container'),
+            'mloMasterUrl' => route('super.container_mlo'),
+        ]);
+    }
+
+    public function container_mlo_import_stage(Request $request)
+    {
+        $request->validate([
+            'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
+        ], [
+            'file.required' => 'File Excel atau CSV wajib dipilih.',
+            'file.mimes' => 'Format file harus berupa Excel (.xlsx, .xls) atau CSV (.csv).',
+            'file.max' => 'Ukuran file maksimal adalah 10 MB.',
+        ]);
+
+        if (!$this->isDatabaseConnected()) {
+            return redirect()->back()->with('error', 'Database tidak terhubung.');
+        }
+
+        try {
+            $staged = ContainerMloImportService::parseAndStage($request->file('file'));
+            session(['pending_mlo_import_token' => $staged['token']]);
+
+            return redirect()
+                ->route('super.master_data.container.mlo_import.check', ['token' => $staged['token']])
+                ->with('success', 'File berhasil dibaca (' . $staged['summary']['total'] . ' baris). Silakan cek data sebelum proses update.');
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', 'Gagal memproses file import MLO: ' . $e->getMessage());
+        }
+    }
+
+    public function container_mlo_import_check(Request $request)
+    {
+        $token = (string) ($request->query('token') ?: session('pending_mlo_import_token', ''));
+        $staged = ContainerMloImportService::loadStaged($token);
+
+        if (!$staged) {
+            session()->forget('pending_mlo_import_token');
+            return redirect()
+                ->route('super.master_data.container.mlo_import')
+                ->with('error', 'Sesi check import MLO belum tersedia atau sudah kedaluwarsa. Silakan unggah ulang file Excel.');
+        }
+
+        return Inertia::render('Super/ContainerMloImportCheck', [
+            'title' => 'Cek Data Import Update Kontainer MLO | Super Admin - Cipta Sinergi Sejahtera',
+            'token' => $staged['token'],
+            'fileName' => $staged['file_name'],
+            'uploadedAt' => $staged['uploaded_at'],
+            'summary' => $staged['summary'],
+            'rows' => $staged['rows'],
+            'commitUrl' => route('super.master_data.container.mlo_import.commit'),
+            'backUrl' => route('super.master_data.container.mlo_import'),
+            'masterUrl' => route('super.master_data.container'),
+        ]);
+    }
+
+    public function container_mlo_import_commit(Request $request)
+    {
+        $request->validate([
+            'token' => 'required|string',
+            'selected_row_ids' => 'required|array|min:1',
+        ], [
+            'selected_row_ids.required' => 'Pilih minimal 1 baris valid untuk diproses.',
+            'selected_row_ids.min' => 'Pilih minimal 1 baris valid untuk diproses.',
+        ]);
+
+        if (!$this->isDatabaseConnected()) {
+            return redirect()->back()->with('error', 'Database tidak terhubung.');
+        }
+
+        try {
+            $result = ContainerMloImportService::commitStaged(
+                (string) $request->input('token'),
+                (array) $request->input('selected_row_ids', [])
+            );
+
+            session()->forget('pending_mlo_import_token');
+
+            $msg = "Berhasil memperbarui container_mlo_id untuk {$result['total_processed']} kontainer"
+                . " ({$result['updated']} diperbarui"
+                . ($result['created_detail'] > 0 ? ", {$result['created_detail']} detail baru dibuat" : '')
+                . ($result['skipped'] > 0 ? ", {$result['skipped']} dilewati" : '')
+                . ').';
+
+            return redirect()->route('super.master_data.container')->with('success', $msg);
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', 'Gagal memproses update Kontainer MLO: ' . $e->getMessage());
+        }
+    }
+
+    public function container_mlo_import_template()
+    {
+        $spreadsheet = ContainerMloImportService::buildTemplateSpreadsheet();
+        $writer = new Xlsx($spreadsheet);
+        $fileName = 'template_import_update_kontainer_mlo.xlsx';
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 
     // Form Input Delivery (Gate Out)
@@ -11068,7 +12537,7 @@ class SuperController extends Controller
                 'container_lolo_slug' => ContainerLolo::generateLoloSlug($containerNum, 'Delivery', $tanggalShift, $cycleCount),
             ];
 
-            $existingDel = ContainerDelivery::where('container_id', $containerId)->first();
+            $existingDel = ContainerDelivery::forContainer((int) $containerId)->first();
             if ($existingDel) {
                 $existingDel->update($delPayload);
                 $savedDel = $existingDel;
@@ -11487,8 +12956,8 @@ class SuperController extends Controller
                         'yard_code' => $b->yard->yard_code ?? ($b->block_code <= 'E' ? 'DEPO_A' : 'DEPO_B'),
                         'key' => $code,
                         'code' => $b->name,
-                        'name' => $b->name . ' (' . $b->slots . ' Slot Ã— ' . $b->rows . ' Row)',
-                        'desc' => $b->description ?? "Dimensi yard: {$b->slots} Kolom (Slot) Ã— {$b->rows} Baris (Row) dengan Stacking Tier 1 s/d Tier {$b->max_tier}.",
+                        'name' => $b->name . ' (' . $b->slots . ' Slot × ' . $b->rows . ' Row)',
+                        'desc' => $b->description ?? "Dimensi yard: {$b->slots} Kolom (Slot) × {$b->rows} Baris (Row) dengan Stacking Tier 1 s/d Tier {$b->max_tier}.",
                         'slots' => (int)$b->slots,
                         'rows' => (int)$b->rows,
                         'ground_capacity' => (int)($b->ground_capacity ?: ($b->slots * $b->rows)),
@@ -11566,40 +13035,532 @@ class SuperController extends Controller
     }
 
     // 4. Dedicated Page: Yard Occupancy & Monitoring Kapasitas Blok Depo
+    /**
+     * Determine how many 20ft yard slots a container occupies.
+     * Any container >= 40ft (e.g. 40_GP, 40_HC, 40_FR, 41_HIGH_CUBE, 45_HC, teus >= 2.0) uses 2 slots.
+     */
+    protected function resolveContainerSlotSpan(
+        ?string $sizeCode = null,
+        ?string $sizeCategory = null,
+        $teus = null,
+        ?string $sizeName = null
+    ): int {
+        if ($teus !== null && is_numeric($teus) && (float) $teus >= 2.0) {
+            return 2;
+        }
+
+        foreach ([$sizeCategory, $sizeCode, $sizeName] as $candidate) {
+            $str = strtoupper(trim((string) ($candidate ?? '')));
+            if ($str === '') {
+                continue;
+            }
+            if (preg_match('/(?:^|\D)(4[0-9]|5[0-9]|6[0-9])(?:\s*FT|\s*FEET|_|\b)/i', $str)) {
+                return 2;
+            }
+        }
+
+        return 1;
+    }
+
+    protected function getContainerSlotSpanById(int $containerId): int
+    {
+        if ($containerId <= 0 || !$this->isDatabaseConnected() || !$this->schemaHasTable('container_size')) {
+            return 1;
+        }
+
+        $row = null;
+        if ($this->schemaHasTable('container_detail') && $this->schemaHasColumn('container_detail', 'container_size_id')) {
+            $row = \Illuminate\Support\Facades\DB::table('container_detail as cd')
+                ->join('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id')
+                ->where('cd.container_id', $containerId)
+                ->select('cs.code', 'cs.size_category', 'cs.teus', 'cs.name')
+                ->first();
+        }
+
+        if (!$row && $this->schemaHasTable('container') && $this->schemaHasColumn('container', 'container_size_id')) {
+            $row = \Illuminate\Support\Facades\DB::table('container as c')
+                ->join('container_size as cs', 'cs.container_size_id', '=', 'c.container_size_id')
+                ->where('c.container_id', $containerId)
+                ->select('cs.code', 'cs.size_category', 'cs.teus', 'cs.name')
+                ->first();
+        }
+
+        if (!$row) {
+            return 1;
+        }
+
+        return $this->resolveContainerSlotSpan(
+            $row->code ?? null,
+            $row->size_category ?? null,
+            $row->teus ?? null,
+            $row->name ?? null
+        );
+    }
+
+    /**
+     * Build occupied (slot_row_tier) map for a block, expanding 40ft+ containers across 2 consecutive slots.
+     *
+     * @return array<string, array{detail_id: int, container_id: int, container_number: string, anchor_slot: int, slot_span: int}>
+     */
+    protected function buildBlockOccupiedTierMap(
+        int $blockId,
+        ?int $excludeDetailId = null,
+        ?int $excludeContainerId = null
+    ): array {
+        $map = [];
+        if (!$this->isDatabaseConnected() || !$this->schemaHasTable('container_block_detail')) {
+            return $map;
+        }
+
+        $q = \Illuminate\Support\Facades\DB::table('container_block_detail as cbd')
+            ->leftJoin('container as c', 'c.container_id', '=', 'cbd.container_id')
+            ->where('cbd.container_block_id', $blockId);
+
+        if ($excludeDetailId !== null) {
+            $q->where('cbd.container_block_detail_id', '!=', $excludeDetailId);
+        }
+        if ($excludeContainerId !== null) {
+            $q->where('cbd.container_id', '!=', $excludeContainerId);
+        }
+
+        $selects = [
+            'cbd.container_block_detail_id',
+            'cbd.container_id',
+            'cbd.slot',
+            'cbd.row',
+            'cbd.tier',
+            'c.container_number',
+        ];
+
+        $hasSizeJoin = false;
+        if ($this->schemaHasTable('container_detail') && $this->schemaHasTable('container_size') && $this->schemaHasColumn('container_detail', 'container_size_id')) {
+            $q->leftJoin('container_detail as cd', 'cd.container_id', '=', 'cbd.container_id')
+                ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
+            $selects[] = 'cs.code as size_code';
+            $selects[] = 'cs.size_category';
+            $selects[] = 'cs.teus';
+            $selects[] = 'cs.name as size_name';
+            $hasSizeJoin = true;
+        }
+
+        foreach ($q->select($selects)->get() as $row) {
+            $anchorSlot = (int) preg_replace('/\D/', '', (string) ($row->slot ?? '0'));
+            $rowNum = (int) preg_replace('/\D/', '', (string) ($row->row ?? '0'));
+            $tierNum = (int) preg_replace('/\D/', '', (string) ($row->tier ?? '0'));
+            if ($anchorSlot <= 0 || $rowNum <= 0 || $tierNum <= 0) {
+                continue;
+            }
+
+            $span = $hasSizeJoin
+                ? $this->resolveContainerSlotSpan($row->size_code ?? null, $row->size_category ?? null, $row->teus ?? null, $row->size_name ?? null)
+                : 1;
+
+            $meta = [
+                'detail_id' => (int) $row->container_block_detail_id,
+                'container_id' => (int) $row->container_id,
+                'container_number' => (string) ($row->container_number ?? 'Kontainer'),
+                'anchor_slot' => $anchorSlot,
+                'slot_span' => $span,
+            ];
+
+            for ($offset = 0; $offset < $span; $offset++) {
+                $map[($anchorSlot + $offset) . "_{$rowNum}_{$tierNum}"] = $meta;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Build lightweight per-block occupancy & (row_slot) map from container_block_detail.
+     * Containers >= 40ft occupy 2 consecutive 20ft slots (slot & slot+1).
+     *
+     * @return array<int, array{occupied_count: int, slots_map: array<string, array{count: int, span: int, containers: array<int, string>, ranges: array<int, string>}>}>
+     */
+    protected function buildYardSlotMapByBlock(): array
+    {
+        $result = [];
+        if (!$this->isDatabaseConnected() || !$this->schemaHasTable('container_block_detail') || !$this->schemaHasTable('container')) {
+            return $result;
+        }
+
+        $q = \Illuminate\Support\Facades\DB::table('container_block_detail as cbd')
+            ->join('container as c', 'c.container_id', '=', 'cbd.container_id')
+            ->leftJoin('container_block as cb', 'cb.container_block_id', '=', 'cbd.container_block_id')
+            ->whereRaw("LOWER(TRIM(COALESCE(c.cy, 'active'))) != 'inactive'");
+
+        $selects = [
+            'cbd.container_block_id',
+            'cbd.slot',
+            'cbd.row',
+            'cbd.tier',
+            'c.container_number',
+            'cb.slots as max_slots',
+        ];
+
+        $hasSizeJoin = false;
+        if ($this->schemaHasTable('container_detail') && $this->schemaHasTable('container_size') && $this->schemaHasColumn('container_detail', 'container_size_id')) {
+            $q->leftJoin('container_detail as cd', 'cd.container_id', '=', 'c.container_id')
+                ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
+            $selects[] = 'cs.code as size_code';
+            $selects[] = 'cs.size_category';
+            $selects[] = 'cs.teus';
+            $selects[] = 'cs.name as size_name';
+            $hasSizeJoin = true;
+        }
+
+        $rows = $q->select($selects)->orderBy('cbd.tier')->get();
+
+        foreach ($rows as $row) {
+            $bid = (int) $row->container_block_id;
+            $rNum = (int) preg_replace('/\D/', '', (string) ($row->row ?? '0'));
+            $sNum = (int) preg_replace('/\D/', '', (string) ($row->slot ?? '0'));
+            $maxSlots = max(1, (int) ($row->max_slots ?? 30));
+            $cNum = trim((string) ($row->container_number ?? ''));
+
+            $span = $hasSizeJoin
+                ? $this->resolveContainerSlotSpan($row->size_code ?? null, $row->size_category ?? null, $row->teus ?? null, $row->size_name ?? null)
+                : 1;
+
+            if (!isset($result[$bid])) {
+                $result[$bid] = ['occupied_count' => 0, 'slots_map' => []];
+            }
+            $result[$bid]['occupied_count'] += $span;
+
+            if ($rNum > 0 && $sNum > 0) {
+                $endSlot = min($maxSlots, $sNum + $span - 1);
+                $rangeLabel = $endSlot > $sNum ? "{$sNum}-{$endSlot}" : (string) $sNum;
+                for ($pos = $sNum; $pos <= $endSlot; $pos++) {
+                    $coordKey = "{$rNum}_{$pos}";
+                    if (!isset($result[$bid]['slots_map'][$coordKey])) {
+                        $result[$bid]['slots_map'][$coordKey] = [
+                            'count' => 0,
+                            'span' => 1,
+                            'containers' => [],
+                            'ranges' => [],
+                        ];
+                    }
+                    $result[$bid]['slots_map'][$coordKey]['count']++;
+                    if ($span > $result[$bid]['slots_map'][$coordKey]['span']) {
+                        $result[$bid]['slots_map'][$coordKey]['span'] = $span;
+                    }
+                    if ($cNum !== '' && !in_array($cNum, $result[$bid]['slots_map'][$coordKey]['containers'], true)) {
+                        $result[$bid]['slots_map'][$coordKey]['containers'][] = $cNum;
+                    }
+                    if ($span === 2 && !in_array($rangeLabel, $result[$bid]['slots_map'][$coordKey]['ranges'], true)) {
+                        $result[$bid]['slots_map'][$coordKey]['ranges'][] = $rangeLabel;
+                    }
+                }
+            }
+        }
+
+        return $result;
+    }
+
+    protected function fetchPlacedYardContainers(): array
+    {
+        if (!$this->isDatabaseConnected() || !$this->schemaHasTable('container_block_detail') || !$this->schemaHasTable('container')) {
+            return [];
+        }
+
+        $query = DB::table('container_block_detail as cbd')
+            ->join('container as c', 'c.container_id', '=', 'cbd.container_id')
+            ->join('container_block as cb', 'cb.container_block_id', '=', 'cbd.container_block_id')
+            ->whereRaw("LOWER(TRIM(COALESCE(c.cy, 'active'))) != 'inactive'");
+
+        $selects = [
+            'c.container_id',
+            'c.container_number',
+            'c.condition',
+            'c.cy',
+            'cb.block_code',
+            'cb.name as block_name',
+            'cb.container_yard_id',
+            'cbd.slot',
+            'cbd.row',
+            'cbd.tier',
+        ];
+        if ($this->schemaHasColumn('container', 'created_at')) {
+            $selects[] = 'c.created_at as container_created_at';
+        }
+        if ($this->schemaHasColumn('container_block_detail', 'created_at')) {
+            $selects[] = 'cbd.created_at as placed_at';
+        }
+
+        if ($this->schemaHasTable('container_yard')) {
+            $query->leftJoin('container_yard as cyard', 'cyard.container_yard_id', '=', 'cb.container_yard_id');
+            $selects[] = 'cyard.name as yard_name';
+        }
+
+        if ($this->schemaHasTable('customer')) {
+            $query->leftJoin('customer as cust', 'cust.customer_id', '=', 'c.customer_id');
+            $selects[] = 'cust.name as customer_name';
+            $selects[] = 'cust.short_name as customer_short_name';
+        }
+
+        if ($this->schemaHasTable('container_detail') && $this->schemaHasTable('container_size') && $this->schemaHasColumn('container_detail', 'container_size_id')) {
+            $query->leftJoin('container_detail as cd', 'cd.container_id', '=', 'c.container_id')
+                ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
+            $selects[] = 'cs.name as size_name';
+            $selects[] = 'cs.code as size_code';
+        }
+
+        $rows = $query->select($selects)
+            ->orderBy('cb.block_code')
+            ->orderBy('c.container_number')
+            ->get();
+
+        // Lookup latest vessel from container_lolo_detail only for placed container IDs
+        $vesselByCid = [];
+        $cids = $rows->pluck('container_id')->filter()->unique()->map(static fn ($v) => (int) $v)->values()->all();
+        if (!empty($cids) && $this->schemaHasTable('container_lolo_detail') && $this->schemaHasTable('container_lolo')) {
+            $vRows = DB::table('container_lolo_detail as d')
+                ->join('container_lolo as cl', 'cl.lolo_id', '=', 'd.lolo_id')
+                ->whereIn('d.container_id', $cids)
+                ->whereNotNull('cl.vessel')
+                ->where('cl.vessel', '!=', '')
+                ->where('cl.vessel', '!=', '-')
+                ->orderByDesc('cl.lolo_id')
+                ->select('d.container_id', 'cl.vessel')
+                ->get();
+            foreach ($vRows as $vr) {
+                $cid = (int) $vr->container_id;
+                if (!isset($vesselByCid[$cid])) {
+                    $vesselByCid[$cid] = trim((string) $vr->vessel);
+                }
+            }
+        }
+
+        return $rows->map(static function ($r) use ($vesselByCid) {
+            $cid = (int) $r->container_id;
+            $hashId = encrypt_id($cid);
+            $cond = strtolower(trim((string) ($r->condition ?? 'available')));
+            $statusLabel = match (true) {
+                in_array($cond, ['full', 'loaded', 'stuffing'], true) => 'Full / Loaded',
+                in_array($cond, ['empty', 'stripping'], true) => 'Empty',
+                in_array($cond, ['repair', 'under repair'], true) => 'Under Repair',
+                default => 'Available',
+            };
+            $blockCode = strtoupper(trim((string) ($r->block_code ?? '')));
+            $placedAt = $r->placed_at ?? $r->container_created_at ?? null;
+            $jamInOut = '-';
+            if ($placedAt) {
+                try {
+                    $jamInOut = \Carbon\Carbon::parse($placedAt)->timezone('Asia/Jakarta')->format('d M Y H:i');
+                } catch (\Throwable $e) {
+                    $jamInOut = (string) $placedAt;
+                }
+            }
+            $custName = trim((string) (($r->customer_short_name ?? '') ?: ($r->customer_name ?? '')));
+
+            return [
+                'id' => $cid,
+                'hash_id' => $hashId,
+                'container_number' => (string) ($r->container_number ?? '-'),
+                'size_name' => (string) (($r->size_name ?? '') ?: ($r->size_code ?? '-')),
+                'type_code' => (string) (($r->size_code ?? '') ?: '-'),
+                'customer' => $custName !== '' ? $custName : '-',
+                'vessel' => $vesselByCid[$cid] ?? '-',
+                'depo' => (string) (($r->yard_name ?? '') ?: ($blockCode <= 'E' ? 'Depo A' : 'Depo B')),
+                'cy' => (string) ($r->cy ?? 'active'),
+                'condition' => (string) ($r->condition ?? 'available'),
+                'status' => $statusLabel,
+                'blok' => $blockCode !== '' ? 'Blok ' . $blockCode : '-',
+                'block' => $blockCode,
+                'slot' => (string) ($r->slot ?? '-'),
+                'row' => (string) ($r->row ?? '-'),
+                'tier' => (string) ($r->tier ?? '-'),
+                'jam_in_out' => $jamInOut,
+                'edit_yard_url' => "/super/container/{$hashId}/edit-yard",
+                'edit_url' => "/super/container/{$hashId}/edit",
+                'detail_url' => "/super/container/{$hashId}/detail",
+            ];
+        })->all();
+    }
+
     public function container_yard()
     {
-        $masterContainers = $this->getMasterContainers() ?? [];
-        $receivingRecords = $this->getReceivingRecords() ?? [];
-        $deliveryRecords = $this->getDeliveryRecords() ?? [];
         $customersList = $this->getCustomersList() ?? [];
         $allBlocksMeta = $this->getYardBlocksMeta();
+        $slotMapByBlock = $this->buildYardSlotMapByBlock();
+        $activeYardContainers = $this->fetchPlacedYardContainers();
 
-        $yardRelations = ['blocks.plots', 'blocks.activePlot'];
-        if (\Illuminate\Support\Facades\Schema::hasTable('container_block_fifo_vessels')) {
-            $yardRelations[] = 'blocks.fifoVessels';
+        // Count placed containers per block key
+        $countByBlockKey = [];
+        $emptyCountByBlockKey = [];
+        foreach ($activeYardContainers as $c) {
+            $k = strtoupper(trim((string) ($c['block'] ?? '')));
+            if ($k === '') {
+                continue;
+            }
+            $countByBlockKey[$k] = ($countByBlockKey[$k] ?? 0) + 1;
+            if (in_array($c['status'], ['Empty', 'Available'], true)) {
+                $emptyCountByBlockKey[$k] = ($emptyCountByBlockKey[$k] ?? 0) + 1;
+            }
         }
-        $yards = ContainerYard::with($yardRelations)->where('is_active', true)->get();
-        $vesselsList = Vessel::orderBy('vessel_name')->get();
-        $loloVessels = $this->getRegisteredVessels();
-        $fifoQueue = YardFifoService::getYardFifoQueue();
 
-        $fifoVessels = \Illuminate\Support\Facades\Schema::hasTable('container_block_fifo_vessels')
+        // Format plot serializer helper
+        $serializePlot = static function ($p): ?array {
+            if (!$p) {
+                return null;
+            }
+            $dischargeRaw = $p->discharge_date;
+            $dischargeDate = $dischargeRaw ? \Carbon\Carbon::parse($dischargeRaw)->format('Y-m-d') : '';
+            $dischargeFormatted = $dischargeRaw ? \Carbon\Carbon::parse($dischargeRaw)->translatedFormat('d M Y') : '-';
+            $dischargeDiff = $dischargeRaw ? \Carbon\Carbon::parse($dischargeRaw)->diffForHumans() : '';
+            $blockCode = $p->block ? strtoupper(trim((string) $p->block->block_code)) : '';
+            $yardName = $p->block?->yard?->name ?? ($blockCode !== '' && $blockCode <= 'E' ? 'Depo A' : 'Depo B');
+
+            return [
+                'id' => (int) ($p->container_block_plot_id ?? $p->id),
+                'container_block_plot_id' => (int) ($p->container_block_plot_id ?? $p->id),
+                'container_block_id' => (int) $p->container_block_id,
+                'block_code' => $blockCode,
+                'yard_name' => $yardName,
+                'vessel_name' => (string) ($p->vessel_name ?? ''),
+                'vessel_verified' => (bool) ($p->vessel ?? null),
+                'voyage_number' => (string) ($p->voyage_number ?? ''),
+                'shipment_number' => (string) ($p->shipment_number ?? ''),
+                'discharge_date' => $dischargeDate,
+                'discharge_date_formatted' => $dischargeFormatted,
+                'discharge_date_diff' => $dischargeDiff,
+                'assigned_slots' => (string) ($p->assigned_slots ?? ''),
+                'target_teus' => (int) ($p->target_teus ?? 0),
+                'current_teus' => (int) ($p->current_teus ?? 0),
+                'plot_status' => (string) ($p->plot_status ?? 'Active'),
+                'notes' => (string) ($p->notes ?? ''),
+            ];
+        };
+
+        $serializedBlocks = [];
+        foreach ($allBlocksMeta as $code => $meta) {
+            $bid = (int) ($meta['id'] ?? 0);
+            $occ = (int) ($slotMapByBlock[$bid]['occupied_count'] ?? ($countByBlockKey[$code] ?? 0));
+            $plotsArr = collect($meta['plots'] ?? [])->map($serializePlot)->filter()->values()->all();
+            $hasCompletedPlot = collect($plotsArr)->contains(fn ($p) => ($p['plot_status'] ?? '') === 'Completed');
+
+            $serializedBlocks[$code] = [
+                'id' => $bid,
+                'yard_id' => (int) ($meta['yard_id'] ?? 0),
+                'yard_name' => (string) ($meta['yard_name'] ?? 'Depo A'),
+                'yard_code' => (string) ($meta['yard_code'] ?? ($code <= 'E' ? 'DEPO_A' : 'DEPO_B')),
+                'key' => $code,
+                'code' => (string) ($meta['code'] ?? 'Blok ' . $code),
+                'name' => (string) ($meta['name'] ?? 'Blok ' . $code),
+                'desc' => (string) ($meta['desc'] ?? ''),
+                'slots' => (int) ($meta['slots'] ?? 4),
+                'rows' => (int) ($meta['rows'] ?? 6),
+                'ground_capacity' => (int) ($meta['ground_capacity'] ?? 24),
+                'max_capacity' => (int) ($meta['max_capacity'] ?? 96),
+                'max_tier' => (int) ($meta['max_tier'] ?? 4),
+                'category_type' => (string) ($meta['category_type'] ?? 'EMPTY'),
+                'color' => (string) ($meta['color'] ?? 'amber'),
+                'route_link' => (string) ($meta['route_link'] ?? "/block/{$code}"),
+                'super_route_link' => (string) ($meta['super_route_link'] ?? "/super/container/yard/block/{$code}"),
+                'is_fifo_active' => (bool) ($meta['is_fifo_active'] ?? true),
+                'fifo_rule_mode' => (string) ($meta['fifo_rule_mode'] ?? 'DISCHARGE_DATE'),
+                'fifo_priority_level' => (int) ($meta['fifo_priority_level'] ?? 1),
+                'fifo_strictness' => (string) ($meta['fifo_strictness'] ?? 'STRICT'),
+                'fifo_buffer_tolerance' => (int) ($meta['fifo_buffer_tolerance'] ?? 0),
+                'fifo_notes' => (string) ($meta['fifo_notes'] ?? ''),
+                'occupied' => $occ,
+                'current_count' => $occ,
+                'slot_map' => $slotMapByBlock[$bid]['slots_map'] ?? [],
+                'active_plot' => $serializePlot($meta['active_plot'] ?? null),
+                'has_old_plot_alert' => $hasCompletedPlot && $occ > 0,
+                'plots_count' => count($plotsArr),
+            ];
+        }
+
+        // Build lightweight FIFO queue summary from EMPTY blocks with active FIFO
+        $fifoCandidates = collect($serializedBlocks)
+            ->filter(fn ($b) => strtoupper($b['category_type'] ?? '') === 'EMPTY' && !empty($b['is_fifo_active']) && ($countByBlockKey[$b['key']] ?? 0) > 0)
+            ->sortBy([
+                ['fifo_priority_level', 'asc'],
+                fn ($a, $b) => strcmp($a['active_plot']['discharge_date'] ?? '9999-12-31', $b['active_plot']['discharge_date'] ?? '9999-12-31'),
+            ])
+            ->values();
+
+        $fifoQueue = [
+            'priority_block_code' => null,
+            'priority_remaining_count' => 0,
+            'priority_group' => null,
+        ];
+        if ($fifoCandidates->isNotEmpty()) {
+            $first = $fifoCandidates->first();
+            $rem = (int) ($emptyCountByBlockKey[$first['key']] ?? ($countByBlockKey[$first['key']] ?? 0));
+            $fifoQueue = [
+                'priority_block_code' => $first['key'],
+                'priority_remaining_count' => $rem,
+                'priority_group' => [
+                    'block_code' => $first['key'],
+                    'block_name' => $first['code'],
+                    'vessel_name' => $first['active_plot']['vessel_name'] ?? 'FIFO Aktif',
+                    'discharge_date_formatted' => $first['active_plot']['discharge_date_formatted'] ?? '-',
+                    'total_empty' => $rem,
+                ],
+            ];
+        }
+
+        $yards = ContainerYard::where('is_active', true)->orderBy('yard_code')->get()
+            ->map(static fn ($y) => [
+                'container_yard_id' => (int) $y->container_yard_id,
+                'id' => (int) $y->container_yard_id,
+                'yard_code' => (string) ($y->yard_code ?? ''),
+                'name' => (string) ($y->name ?? ''),
+                'block_range' => (string) ($y->block_range ?? ''),
+                'container_type' => (string) ($y->container_type ?? 'EMPTY'),
+                'total_area_m2' => (string) ($y->total_area_m2 ?? ''),
+                'dimension_info' => (string) ($y->dimension_info ?? ''),
+                'description' => (string) ($y->description ?? ''),
+            ])->values()->all();
+
+        $vesselsList = Vessel::orderBy('vessel_name')->get()
+            ->map(static fn ($v) => [
+                'vessel_id' => (int) $v->vessel_id,
+                'vessel_name' => (string) ($v->vessel_name ?? ''),
+            ])->values()->all();
+
+        $loloVessels = collect($this->getRegisteredVessels() ?? [])
+            ->map(static fn ($v) => is_array($v) ? (string) ($v['name'] ?? '') : (string) $v)
+            ->filter(static fn ($n) => trim($n) !== '' && trim($n) !== '-')
+            ->unique()->sort()->values()->all();
+
+        $fifoVessels = $this->schemaHasTable('container_block_fifo_vessels')
             ? ContainerBlockFifoVessel::with(['block.yard', 'vessel'])
                 ->orderBy('container_block_id', 'asc')
                 ->orderBy('fifo_order', 'asc')
                 ->orderBy('container_block_fifo_vessel_id', 'desc')
                 ->get()
-            : collect([]);
+                ->map(static fn ($fv) => [
+                    'id' => (int) $fv->container_block_fifo_vessel_id,
+                    'container_block_fifo_vessel_id' => (int) $fv->container_block_fifo_vessel_id,
+                    'container_block_id' => (int) $fv->container_block_id,
+                    'block_code' => (string) ($fv->block->block_code ?? '-'),
+                    'block_name' => (string) ($fv->block->name ?? 'Blok -'),
+                    'yard_name' => (string) ($fv->block?->yard?->name ?? 'Depo'),
+                    'vessel_name' => (string) ($fv->vessel_name ?? ''),
+                    'voyage_number' => (string) ($fv->voyage_number ?? ''),
+                    'discharge_date' => $fv->discharge_date ? \Carbon\Carbon::parse($fv->discharge_date)->format('Y-m-d') : '',
+                    'discharge_date_formatted' => $fv->discharge_date ? \Carbon\Carbon::parse($fv->discharge_date)->translatedFormat('d M Y') : '-',
+                    'fifo_order' => (int) ($fv->fifo_order ?? 1),
+                    'strictness' => (string) ($fv->strictness ?? 'STRICT'),
+                    'is_active' => (bool) ($fv->is_active ?? true),
+                    'notes' => (string) ($fv->notes ?? ''),
+                ])->values()->all()
+            : [];
 
-        // Ambil semua record plot kapal beserta data bloknya untuk manajemen CRUD & audit record
         $allPlots = ContainerBlockPlot::with(['block.yard', 'vessel'])
             ->orderBy('discharge_date', 'desc')
             ->orderBy('container_block_plot_id', 'desc')
-            ->get();
+            ->get()
+            ->map($serializePlot)
+            ->filter()
+            ->values()
+            ->all();
 
-        // Ambil riwayat audit log aktivitas FIFO & Plotting
         $fifoLogs = [];
-        if (\Illuminate\Support\Facades\Schema::hasTable('container_logs')) {
+        if ($this->schemaHasTable('container_logs')) {
             $fifoLogs = \App\Models\ContainerLog::whereIn('status', [
                 'FIFO_DISPATCH_BLOCKED',
                 'FIFO_OVERRIDE_AUTHORIZED',
@@ -11608,32 +13569,102 @@ class SuperController extends Controller
                 'PLOT_UPDATED',
                 'PLOT_STATUS_CHANGED',
                 'PLOT_DELETED',
-            ])->latest('container_log_id')->take(40)->get();
+            ])->latest('container_log_id')->take(40)->get()
+                ->map(static fn ($log) => [
+                    'id' => (int) ($log->container_log_id ?? $log->id),
+                    'status' => (string) ($log->status ?? ''),
+                    'container_number' => (string) ($log->container_number ?? '-'),
+                    'catatan' => (string) ($log->catatan ?? ''),
+                    'depot' => (string) ($log->depot ?? 'Yard CSS'),
+                    'voyage' => (string) ($log->voyage ?? ''),
+                    'created_at_formatted' => $log->created_at ? $log->created_at->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') : '-',
+                    'created_at_diff' => $log->created_at ? $log->created_at->timezone('Asia/Jakarta')->diffForHumans() : '',
+                ])->values()->all();
         }
 
-        $activeYardContainers = collect($masterContainers)->filter(function ($c) {
-            return is_array($c)
-                && ($c['cy'] ?? 'active') !== 'inactive'
-                && !in_array($c['status'] ?? '', ['Out', 'Depot Out']);
-        })->values()->all();
+        $requestedTab = strtolower(trim((string) request()->query('tab', 'matrix')));
+        $initialTab = in_array($requestedTab, ['matrix', 'plots', 'fifo', 'logs'], true) ? $requestedTab : 'matrix';
 
-        $data = [
+        return Inertia::render('Super/ContainerYard', [
             'title' => 'Yard Occupancy, FIFO & Plotting Kapal | Super Admin - Cipta Sinergi Sejahtera',
-            'activeCard' => 'yard',
-            'customersList' => $customersList,
+            'initialTab' => $initialTab,
+            'customersList' => array_values(array_filter(array_unique(array_map('strval', $customersList)))),
             'masterContainers' => $activeYardContainers,
-            'allBlocks' => $allBlocksMeta,
-            'blockData' => array_values($allBlocksMeta),
+            'allBlocks' => $serializedBlocks,
+            'blockData' => array_values($serializedBlocks),
             'yards' => $yards,
             'vesselsList' => $vesselsList,
             'loloVessels' => $loloVessels,
             'fifoVessels' => $fifoVessels,
             'allPlots' => $allPlots,
             'fifoLogs' => $fifoLogs,
-            'kpi' => $this->getContainerKpi($masterContainers, $receivingRecords, $deliveryRecords),
-        ];
+            'fifoQueue' => $fifoQueue,
+        ]);
+    }
 
-        return inertia_view('super.container_yard', $data);
+    public function container_yard_export()
+    {
+        $allBlocksMeta = $this->getYardBlocksMeta();
+        $slotMapByBlock = $this->buildYardSlotMapByBlock();
+        $placedContainers = $this->fetchPlacedYardContainers();
+
+        $filename = 'yard-matrix-' . now('Asia/Jakarta')->format('Y-m-d') . '.csv';
+
+        return response()->streamDownload(function () use ($allBlocksMeta, $slotMapByBlock, $placedContainers) {
+            $out = fopen('php://output', 'w');
+            // UTF-8 BOM for proper Excel rendering
+            fwrite($out, "\xEF\xBB\xBF");
+
+            fputcsv($out, ['RINGKASAN UTILISASI BLOK YARD']);
+            fputcsv($out, ['Depo', 'Blok', 'Kategori', 'Slot', 'Row', 'Max Tier', 'Ground Cap', 'Total Cap', 'Terisi', 'Sisa', 'Okupansi (%)', 'Plot Kapal Aktif']);
+            foreach ($allBlocksMeta as $code => $meta) {
+                $bid = (int) ($meta['id'] ?? 0);
+                $occ = (int) ($slotMapByBlock[$bid]['occupied_count'] ?? 0);
+                $cap = max(1, (int) ($meta['max_capacity'] ?? 0));
+                $pct = min(100, round(($occ / $cap) * 100, 1));
+                $activeVessel = $meta['active_plot']?->vessel_name ?? '-';
+                fputcsv($out, [
+                    $meta['yard_name'] ?? '-',
+                    $meta['code'] ?? ('Blok ' . $code),
+                    $meta['category_type'] ?? 'EMPTY',
+                    (int) ($meta['slots'] ?? 0),
+                    (int) ($meta['rows'] ?? 0),
+                    (int) ($meta['max_tier'] ?? 4),
+                    (int) ($meta['ground_capacity'] ?? 0),
+                    (int) ($meta['max_capacity'] ?? 0),
+                    $occ,
+                    max(0, (int) ($meta['max_capacity'] ?? 0) - $occ),
+                    $pct . '%',
+                    $activeVessel,
+                ]);
+            }
+
+            fputcsv($out, []);
+            fputcsv($out, ['DAFTAR PENEMPATAN KONTAINER AKTIF DI YARD']);
+            fputcsv($out, ['No', 'No Kontainer', 'Ukuran', 'Kode Tipe', 'Depo', 'Blok', 'Slot', 'Row', 'Tier', 'Customer', 'Vessel', 'Status', 'Waktu Masuk (WIB)']);
+            foreach ($placedContainers as $idx => $c) {
+                fputcsv($out, [
+                    $idx + 1,
+                    $c['container_number'],
+                    $c['size_name'],
+                    $c['type_code'],
+                    $c['depo'],
+                    $c['blok'],
+                    $c['slot'],
+                    $c['row'],
+                    $c['tier'],
+                    $c['customer'],
+                    $c['vessel'],
+                    $c['status'],
+                    $c['jam_in_out'],
+                ]);
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Cache-Control' => 'no-store, no-cache',
+        ]);
     }
 
     // Dedicated Sub-Page: Detail Yard & Daftar Kontainer per Blok
@@ -11654,32 +13685,10 @@ class SuperController extends Controller
         $rows = (int)($currentBlock['rows'] ?? 6);
         $maxTier = (int)($currentBlock['max_tier'] ?? 4); // Default 4-Tier sesuai layout
 
-        $masterContainers = $this->getMasterContainers() ?? [];
-        $receivingRecords = $this->getReceivingRecords() ?? [];
-        $deliveryRecords = $this->getDeliveryRecords() ?? [];
         $customersList = $this->getCustomersList() ?? [];
-        $vesselsList = Vessel::orderBy('vessel_name')->get();
-        $loloVessels = $this->getRegisteredVessels();
 
-        // Map real vessel per container ID & number from container_lolo (via getMasterContainers)
-        $masterVesselById = [];
-        $masterVesselByNum = [];
-        foreach ($masterContainers as $mc) {
-            if (!is_array($mc)) continue;
-            $mv = trim((string)($mc['vessel'] ?? ''));
-            if ($mv === '' || $mv === '-') continue;
-            $mcId = (int)($mc['id'] ?? ($mc['container_id'] ?? 0));
-            $mcNum = strtoupper(trim((string)($mc['container_number'] ?? '')));
-            if ($mcId && !isset($masterVesselById[$mcId])) $masterVesselById[$mcId] = $mv;
-            if ($mcNum && !isset($masterVesselByNum[$mcNum])) $masterVesselByNum[$mcNum] = $mv;
-        }
-
-        // Load block model with yard, plots & fifoVessels
-        $blockRelations = ['yard', 'plots', 'activePlot'];
-        if (\Illuminate\Support\Facades\Schema::hasTable('container_block_fifo_vessels')) {
-            $blockRelations[] = 'fifoVessels';
-        }
-        $blockModel = ContainerBlock::with($blockRelations)->where('block_code', $blockKey)->first();
+        // Load block model with yard only (plotting & FIFO managed on main yard page)
+        $blockModel = ContainerBlock::with('yard')->where('block_code', $blockKey)->first();
 
         // Load specific container_block_detail records for this block
         $blockDetails = ($this->isDatabaseConnected() && $blockModel)
@@ -11694,17 +13703,68 @@ class SuperController extends Controller
             ->get()
             : collect([]);
 
-        // Filter active containers (not out / inactive)
-        $activeContainers = collect($masterContainers)->filter(function($c) {
-            return is_array($c)
-                && ($c['cy'] ?? 'active') !== 'inactive'
-                && !in_array($c['status'] ?? '', ['Out', 'Depot Out']);
-        });
+        // Map real vessel per container ID from container_lolo_detail (lightweight SQL, no OOM)
+        $masterVesselById = [];
+        $detailCids = $blockDetails->pluck('container_id')->filter()->unique()->map(static fn ($v) => (int) $v)->all();
+        if (!empty($detailCids) && $this->schemaHasTable('container_lolo_detail') && $this->schemaHasTable('container_lolo')) {
+            $vRows = \Illuminate\Support\Facades\DB::table('container_lolo_detail as d')
+                ->join('container_lolo as cl', 'cl.lolo_id', '=', 'd.lolo_id')
+                ->whereIn('d.container_id', $detailCids)
+                ->whereNotNull('cl.vessel')
+                ->where('cl.vessel', '!=', '')
+                ->where('cl.vessel', '!=', '-')
+                ->orderByDesc('cl.lolo_id')
+                ->select('d.container_id', 'cl.vessel')
+                ->get();
+            foreach ($vRows as $vr) {
+                if (!isset($masterVesselById[(int) $vr->container_id])) {
+                    $masterVesselById[(int) $vr->container_id] = trim((string) $vr->vessel);
+                }
+            }
+        }
 
-        // Filter legacy containers placed directly via container_detail.block matching normalized DB block code
-        $legacyBlockContainers = $activeContainers->filter(function($c) use ($blockKey) {
-            return YardFifoService::normalizeBlock($c['blok'] ?? ($c['block'] ?? '')) === $blockKey;
-        })->values();
+        // Lightweight active containers list for placement dropdown (no 62k Eloquent hydration)
+        $occupiedContainerIds = $this->isDatabaseConnected()
+            ? ContainerBlockDetail::pluck('container_id')->map(static fn ($v) => (int) $v)->all()
+            : [];
+        $activeContainers = collect();
+        if ($this->isDatabaseConnected() && $this->schemaHasTable('container')) {
+            $acQ = \Illuminate\Support\Facades\DB::table('container as c')
+                ->whereRaw("LOWER(TRIM(COALESCE(c.cy, 'active'))) != 'inactive'");
+            $acSelects = ['c.container_id', 'c.container_number', 'c.condition', 'c.cy', 'c.customer_id'];
+            if ($this->schemaHasTable('customer')) {
+                $acQ->leftJoin('customer as cust', 'cust.customer_id', '=', 'c.customer_id');
+                $acSelects[] = 'cust.name as customer_name';
+                $acSelects[] = 'cust.short_name as customer_short_name';
+            }
+            if ($this->schemaHasTable('container_detail') && $this->schemaHasTable('container_size') && $this->schemaHasColumn('container_detail', 'container_size_id')) {
+                $acQ->leftJoin('container_detail as cd', 'cd.container_id', '=', 'c.container_id')
+                    ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
+                $acSelects[] = 'cs.code as size_code';
+                $acSelects[] = 'cs.name as size_name';
+                $acSelects[] = 'cs.size_category';
+                $acSelects[] = 'cs.teus';
+            }
+            $activeContainers = $acQ->select($acSelects)
+                ->orderBy('c.container_number')
+                ->limit(500)
+                ->get()
+                ->map(function ($r) {
+                    $cond = strtolower(trim((string) ($r->condition ?? 'available')));
+                    $span = $this->resolveContainerSlotSpan($r->size_code ?? null, $r->size_category ?? null, $r->teus ?? null, $r->size_name ?? null);
+                    return [
+                        'id' => (int) $r->container_id,
+                        'container_id' => (int) $r->container_id,
+                        'container_number' => (string) ($r->container_number ?? '-'),
+                        'customer' => (string) (($r->customer_short_name ?? '') ?: ($r->customer_name ?? '-')),
+                        'size' => (string) (($r->size_code ?? '') ?: ($r->size_name ?? '-')),
+                        'slot_span' => $span,
+                        'cy' => (string) ($r->cy ?? 'active'),
+                        'status' => ucfirst($cond),
+                    ];
+                });
+        }
+        $otherBlockContainers = collect();
 
         // Map container_block_detail into structured items
         $detailContainerIds = [];
@@ -11714,9 +13774,16 @@ class SuperController extends Controller
             if (!$c) continue;
             $detailContainerIds[] = $c->container_id;
             $cDetail = $c->detail;
+            $sizeRel = $cDetail?->sizeRelation ?? $c->sizeRelation;
+            $slotSpan = $this->resolveContainerSlotSpan(
+                $sizeRel?->code ?? null,
+                $sizeRel?->size_category ?? null,
+                $sizeRel?->teus ?? null,
+                $sizeRel?->name ?? null
+            );
+            $anchorSlot = (int) $bd->slot;
             $cHashId = encrypt_id($c->container_id);
-            $cNumKey = strtoupper(trim((string)$c->container_number));
-            $realVessel = $masterVesselById[$c->container_id] ?? ($masterVesselByNum[$cNumKey] ?? '-');
+            $realVessel = $masterVesselById[(int) $c->container_id] ?? '-';
 
             $blockDetailItems->push([
                 'id' => $c->container_id,
@@ -11725,8 +13792,10 @@ class SuperController extends Controller
                 'hash_id' => $cHashId,
                 'detail_url' => '/super/container/' . $cHashId . '/detail',
                 'container_number' => $c->container_number,
-                'size' => $cDetail?->sizeRelation?->name ?? ($c->sizeRelation?->name ?? '-'),
-                'type_code' => $cDetail?->sizeRelation?->code ?? ($c->sizeRelation?->code ?? '-'),
+                'size' => $sizeRel?->name ?? '-',
+                'type_code' => $sizeRel?->code ?? '-',
+                'slot_span' => $slotSpan,
+                'slot_end' => min($slots, $anchorSlot + $slotSpan - 1),
                 'status' => $c->condition ? ucfirst($c->condition) : '-',
                 'customer' => $c->customer?->name ?? '-',
                 'customer_short_name' => $c->customer?->short_name ?? '',
@@ -11734,17 +13803,12 @@ class SuperController extends Controller
                 'grade' => $cDetail?->gradeRelation?->container_grade_name ?? ($cDetail?->grade ?? '-'),
                 'blok' => $blockCode,
                 'block' => $blockCode,
-                'slot' => (int)$bd->slot,
-                'row' => (int)$bd->row,
-                'tier' => (int)$bd->tier,
+                'slot' => $anchorSlot,
+                'row' => (int) $bd->row,
+                'tier' => (int) $bd->tier,
                 'is_from_block_detail' => true,
             ]);
         }
-
-        // Gabungkan item container_block_detail dengan legacy containers yang belum ada di container_block_detail
-        $otherBlockContainers = $legacyBlockContainers->reject(function($c) use ($detailContainerIds) {
-            return in_array((int)($c['id'] ?? ($c['container_id'] ?? 0)), $detailContainerIds);
-        });
 
         $blockContainers = $blockDetailItems->concat($otherBlockContainers)->values();
 
@@ -11756,8 +13820,8 @@ class SuperController extends Controller
         $rows = max($rows, $maxDataRow);
         $maxTier = max($maxTier, $maxDataTier);
 
-        // Calculate block stats
-        $totalInBlock = $blockContainers->count();
+        // Calculate block stats (occupancy counts 20ft slot units: 40ft+ = 2 slots)
+        $totalInBlock = $blockContainers->sum(fn ($c) => (int) ($c['slot_span'] ?? 1));
         $maxCapacity = $currentBlock['max_capacity'];
         $occupancyPct = min(100, max(0, round(($totalInBlock / max(1, $maxCapacity)) * 100)));
         if ($occupancyPct < 10 && $totalInBlock > 0) $occupancyPct = max(15, round(($totalInBlock / $maxCapacity) * 100));
@@ -11774,7 +13838,7 @@ class SuperController extends Controller
         $rowsList = $blockContainers->pluck('row')->unique()->filter()->sort()->values()->all();
         $tiersList = $blockContainers->pluck('tier')->unique()->filter()->sort()->values()->all();
 
-        // Generate N-Tier Matrix Grid (Default 4-Tier)
+        // Generate N-Tier Matrix Grid (Default 4-Tier, with 2-slot span for 40ft+ containers)
         $tiersData = [];
         for ($t = 1; $t <= $maxTier; $t++) {
             $tierGrid = [];
@@ -11782,17 +13846,29 @@ class SuperController extends Controller
             for ($r = 1; $r <= $rows; $r++) {
                 $tierGrid[$r] = [];
                 for ($s = 1; $s <= $slots; $s++) {
+                    if (!empty($tierGrid[$r][$s]['is_span_continuation'])) {
+                        continue;
+                    }
+
                     // 1. Cek dari container_block_detail terlebih dahulu
                     $bdMatch = $blockDetails->first(function($item) use ($r, $s, $t) {
                         return (int)$item->row === $r && (int)$item->slot === $s && (int)$item->tier === $t;
                     });
 
                     $cMatch = null;
+                    $cellSpan = 1;
                     if ($bdMatch && $bdMatch->container) {
                         $c = $bdMatch->container;
                         $cDetail = $c->detail;
+                        $sizeRel = $cDetail?->sizeRelation ?? $c->sizeRelation;
+                        $cellSpan = $this->resolveContainerSlotSpan(
+                            $sizeRel?->code ?? null,
+                            $sizeRel?->size_category ?? null,
+                            $sizeRel?->teus ?? null,
+                            $sizeRel?->name ?? null
+                        );
+                        $slotEnd = min($slots, $s + $cellSpan - 1);
                         $cHashId = encrypt_id($c->container_id);
-                        $cNumKey = strtoupper(trim((string)$c->container_number));
                         $cMatch = [
                             'id' => $c->container_id,
                             'container_id' => $c->container_id,
@@ -11800,38 +13876,51 @@ class SuperController extends Controller
                             'hash_id' => $cHashId,
                             'detail_url' => '/super/container/' . $cHashId . '/detail',
                             'container_number' => $c->container_number,
-                            'size' => $cDetail?->sizeRelation?->name ?? ($c->sizeRelation?->name ?? '-'),
-                            'type_code' => $cDetail?->sizeRelation?->code ?? ($c->sizeRelation?->code ?? '-'),
+                            'size' => $sizeRel?->name ?? '-',
+                            'type_code' => $sizeRel?->code ?? '-',
+                            'slot_span' => $cellSpan,
+                            'slot_end' => $slotEnd,
                             'status' => $c->condition ? ucfirst($c->condition) : '-',
                             'customer' => $c->customer?->name ?? '-',
                             'customer_short_name' => $c->customer?->short_name ?? '',
-                            'vessel' => $masterVesselById[$c->container_id] ?? ($masterVesselByNum[$cNumKey] ?? '-'),
+                            'vessel' => $masterVesselById[(int) $c->container_id] ?? '-',
                             'grade' => $cDetail?->gradeRelation?->container_grade_name ?? ($cDetail?->grade ?? '-'),
                             'row' => $r,
                             'slot' => $s,
                             'tier' => $t,
                             'is_from_block_detail' => true,
                         ];
-                    } else {
-                        // 2. Fallback ke legacy blockContainers
-                        $cMatch = $otherBlockContainers->first(function($item) use ($r, $s, $t) {
-                            $itemRow = (int)preg_replace('/[^0-9]/', '', (string)($item['row'] ?? ''));
-                            $itemSlot = (int)preg_replace('/[^0-9]/', '', (string)($item['slot'] ?? ''));
-                            $itemTier = (int)preg_replace('/[^0-9]/', '', (string)($item['tier'] ?? ''));
-                            return $itemRow === $r && $itemSlot === $s && $itemTier === $t;
-                        });
                     }
 
                     $isOccupied = ($cMatch !== null);
-                    if ($isOccupied) $occupiedInTier++;
+                    $effectiveSpan = $isOccupied ? min($cellSpan, max(1, $slots - $s + 1)) : 1;
+                    if ($isOccupied) {
+                        $occupiedInTier += $effectiveSpan;
+                    }
 
                     $tierGrid[$r][$s] = [
                         'row' => $r,
                         'slot' => $s,
                         'tier' => $t,
                         'is_occupied' => $isOccupied,
+                        'slot_span' => $effectiveSpan,
+                        'slot_end' => $s + $effectiveSpan - 1,
+                        'is_span_continuation' => false,
                         'container' => $cMatch,
                     ];
+
+                    if ($isOccupied && $effectiveSpan === 2 && ($s + 1) <= $slots) {
+                        $tierGrid[$r][$s + 1] = [
+                            'row' => $r,
+                            'slot' => $s + 1,
+                            'tier' => $t,
+                            'is_occupied' => true,
+                            'slot_span' => 2,
+                            'anchor_slot' => $s,
+                            'is_span_continuation' => true,
+                            'container' => $cMatch,
+                        ];
+                    }
                 }
             }
             $tiersData[$t] = [
@@ -11839,31 +13928,16 @@ class SuperController extends Controller
                 'name' => 'Tier ' . $t,
                 'grid' => $tierGrid,
                 'occupied_count' => $occupiedInTier,
-                'available_count' => ($slots * $rows) - $occupiedInTier,
+                'available_count' => max(0, ($slots * $rows) - $occupiedInTier),
                 'occupancy_pct' => min(100, round(($occupiedInTier / max(1, ($slots * $rows))) * 100, 1)),
             ];
         }
 
-        // Ambil semua kontainer aktif untuk pilihan dropdown modal penempatan
-        $occupiedContainerIds = $this->isDatabaseConnected()
-            ? ContainerBlockDetail::pluck('container_id')->all()
-            : [];
-
         $assignableContainers = $activeContainers->map(function($c) use ($occupiedContainerIds) {
             $cId = (int)($c['id'] ?? ($c['container_id'] ?? 0));
-            $c['is_placed'] = in_array($cId, $occupiedContainerIds);
+            $c['is_placed'] = in_array($cId, $occupiedContainerIds, true);
             return $c;
         })->sortBy('container_number')->values();
-
-        // Ambil semua record plot shipment untuk blok ini (Active, Completed, Planning)
-        $blockPlots = $blockModel 
-            ? ContainerBlockPlot::with('vessel')->where('container_block_id', $blockModel->container_block_id)->orderBy('discharge_date', 'desc')->orderBy('container_block_plot_id', 'desc')->get()
-            : collect([]);
-
-        // Ambil setelan kapal yang di-FIFO-kan pada blok ini
-        $blockFifoVessels = ($blockModel && \Illuminate\Support\Facades\Schema::hasTable('container_block_fifo_vessels'))
-            ? ContainerBlockFifoVessel::with('vessel')->where('container_block_id', $blockModel->container_block_id)->orderBy('fifo_order', 'asc')->get()
-            : collect([]);
 
         $data = [
             'title' => 'Detail ' . $currentBlock['name'] . ' | Yard Monitoring Super Admin',
@@ -11875,10 +13949,6 @@ class SuperController extends Controller
             'blockContainers' => $blockContainers,
             'activeContainers' => $activeContainers,
             'customersList' => $customersList,
-            'vesselsList' => $vesselsList,
-            'loloVessels' => $loloVessels,
-            'blockPlots' => $blockPlots,
-            'blockFifoVessels' => $blockFifoVessels,
             'slots' => $slots,
             'rows' => $rows,
             'maxTier' => $maxTier,
@@ -11903,8 +13973,6 @@ class SuperController extends Controller
             'containerCategories' => ContainerCategory::all(),
             'containerGrades' => ContainerGrade::all(),
             'containerOwnerships' => ContainerOwnership::all(),
-            'fifoQueue' => YardFifoService::getYardFifoQueue(),
-            'kpi' => $this->getContainerKpi($masterContainers, $receivingRecords, $deliveryRecords),
         ];
 
         return inertia_view('super.container_yard_block', $data);
@@ -12090,25 +14158,36 @@ class SuperController extends Controller
                 ->with('error', "Silakan pilih kontainer atau masukkan nomor kontainer yang valid.");
         }
 
-        // Cek bentrok: apakah slot, row, tier di blok ini sudah ditempati kontainer lain
-        $existingOccupant = ContainerBlockDetail::with('container')
-            ->where('container_block_id', $block->container_block_id)
-            ->where('slot', (string)$slot)
-            ->where('row', (string)$row)
-            ->where('tier', (string)$tier)
-            ->first();
-
-        if ($existingOccupant && (int)$existingOccupant->container_id !== (int)$container->container_id) {
-            $occNum = $existingOccupant->container?->container_number ?? 'Lain';
+        // Hitung kebutuhan slot 20ft (kontainer >= 40ft memakai 2 slot berurutan)
+        $slotSpan = $this->getContainerSlotSpanById((int) $container->container_id);
+        $slotEnd = $slot + $slotSpan - 1;
+        if ($slotSpan === 2 && $slotEnd > (int) $block->slots) {
             return redirect()->back()
                 ->withInput()
-                ->with('error', "Posisi Slot {$slot}, Row {$row}, Tier {$tier} di {$block->name} sudah ditempati oleh kontainer {$occNum}. Silakan pilih slot lain.");
+                ->with('error', "Kontainer berukuran 40ft ke atas memakai 2 slot berurutan (Slot {$slot} & Slot {$slotEnd}), melebihi batas {$block->name} (Maks: {$block->slots} Slot).");
         }
 
-        // Hapus penempatan kontainer ini sebelumnya di blok manapun agar tidak duplikat
-        ContainerBlockDetail::where('container_id', $container->container_id)->delete();
+        // Cek bentrok pada seluruh slot yang dipakai (memperhitungkan kontainer 40ft+ yang ada)
+        $occupiedMap = $this->buildBlockOccupiedTierMap((int) $block->container_block_id, null, (int) $container->container_id);
+        for ($sCheck = $slot; $sCheck <= $slotEnd; $sCheck++) {
+            $ck = "{$sCheck}_{$row}_{$tier}";
+            if (isset($occupiedMap[$ck])) {
+                $occ = $occupiedMap[$ck];
+                $occRange = $occ['slot_span'] === 2
+                    ? "Slot {$occ['anchor_slot']}–" . ($occ['anchor_slot'] + 1)
+                    : "Slot {$occ['anchor_slot']}";
+                return redirect()->back()
+                    ->withInput()
+                    ->with('error', "Posisi Slot {$sCheck}, Row {$row}, Tier {$tier} di {$block->name} sudah ditempati oleh kontainer {$occ['container_number']} ({$occRange}). Silakan pilih slot lain.");
+            }
+        }
 
-        // Insert ke tabel container_block_detail
+        $slotLabel = $slotSpan === 2 ? "Slot {$slot}–{$slotEnd} (2 slot 20ft)" : "Slot {$slot}";
+
+        // Hapus penempatan kontainer ini sebelumnya di blok manapun agar tidak duplikat
+        $detail = ContainerBlockDetail::where('container_id', $container->container_id)->delete();
+
+        // Insert ke tabel container_block_detail (menyimpan anchor slot)
         $detail = ContainerBlockDetail::create([
             'container_block_id' => $block->container_block_id,
             'container_id' => $container->container_id,
@@ -12130,7 +14209,7 @@ class SuperController extends Controller
             ContainerLogService::record([
                 'container_number' => $container->container_number,
                 'status' => 'YARD_STACKED',
-                'catatan' => "Kontainer {$container->container_number} berhasil ditempatkan di {$block->name} (Slot {$slot}, Row {$row}, Tier {$tier}) pada container_block_detail.",
+                'catatan' => "Kontainer {$container->container_number} berhasil ditempatkan di {$block->name} ({$slotLabel}, Row {$row}, Tier {$tier}) pada container_block_detail.",
                 'depot' => $block->yard?->yard_name ?? 'Yard Depo CSS',
                 'blok' => $block->name,
                 'slot' => (string)$slot,
@@ -12139,7 +14218,7 @@ class SuperController extends Controller
             ]);
         } catch (\Throwable $e) {}
 
-        return redirect()->back()->with('success', "Kontainer {$container->container_number} berhasil ditempatkan di {$block->name} (Slot {$slot}, Row {$row}, Tier {$tier})!");
+        return redirect()->back()->with('success', "Kontainer {$container->container_number} berhasil ditempatkan di {$block->name} ({$slotLabel}, Row {$row}, Tier {$tier})!");
     }
 
     // 2. UPDATE Posisi Slot Kontainer (container_block_detail)
@@ -12165,22 +14244,30 @@ class SuperController extends Controller
                 ->with('error', "Koordinat melebihi batas dimensi {$block->name} (Maks: {$block->slots} Slot, {$block->rows} Row, {$block->max_tier} Tier).");
         }
 
-        // Cek bentrok dengan kontainer lain
-        $conflict = ContainerBlockDetail::with('container')
-            ->where('container_block_id', $detail->container_block_id)
-            ->where('slot', (string)$newSlot)
-            ->where('row', (string)$newRow)
-            ->where('tier', (string)$newTier)
-            ->where('container_block_detail_id', '!=', $detail->container_block_detail_id)
-            ->first();
-
-        if ($conflict) {
-            $occNum = $conflict->container?->container_number ?? 'Lain';
+        $slotSpan = $this->getContainerSlotSpanById((int) $detail->container_id);
+        $newSlotEnd = $newSlot + $slotSpan - 1;
+        if ($block && $slotSpan === 2 && $newSlotEnd > (int) $block->slots) {
             return redirect()->back()
                 ->withInput()
-                ->with('error', "Slot {$newSlot}, Row {$newRow}, Tier {$newTier} sudah ditempati oleh kontainer {$occNum}. Silakan pilih slot lain.");
+                ->with('error', "Kontainer berukuran 40ft ke atas memakai 2 slot berurutan (Slot {$newSlot} & Slot {$newSlotEnd}), melebihi batas {$block->name} (Maks: {$block->slots} Slot).");
         }
 
+        // Cek bentrok pada seluruh slot yang dibutuhkan
+        $occupiedMap = $this->buildBlockOccupiedTierMap((int) $detail->container_block_id, (int) $detail->container_block_detail_id);
+        for ($sCheck = $newSlot; $sCheck <= $newSlotEnd; $sCheck++) {
+            $ck = "{$sCheck}_{$newRow}_{$newTier}";
+            if (isset($occupiedMap[$ck])) {
+                $occ = $occupiedMap[$ck];
+                $occRange = $occ['slot_span'] === 2
+                    ? "Slot {$occ['anchor_slot']}–" . ($occ['anchor_slot'] + 1)
+                    : "Slot {$occ['anchor_slot']}";
+                return redirect()->back()
+                    ->withInput()
+                    ->with('error', "Slot {$sCheck}, Row {$newRow}, Tier {$newTier} sudah ditempati oleh kontainer {$occ['container_number']} ({$occRange}). Silakan pilih slot lain.");
+            }
+        }
+
+        $newSlotLabel = $slotSpan === 2 ? "Slot {$newSlot}–{$newSlotEnd} (2 slot 20ft)" : "Slot {$newSlot}";
         $oldCoord = "Slot {$detail->slot}, Row {$detail->row}, Tier {$detail->tier}";
         $detail->update([
             'slot' => (string)$newSlot,
@@ -12193,7 +14280,7 @@ class SuperController extends Controller
                 ContainerLogService::record([
                     'container_number' => $detail->container?->container_number ?? 'CONTAINER',
                     'status' => 'YARD_RELOCATED',
-                    'catatan' => "Posisi kontainer di {$block?->name} diubah dari {$oldCoord} menjadi Slot {$newSlot}, Row {$newRow}, Tier {$newTier}.",
+                    'catatan' => "Posisi kontainer di {$block?->name} diubah dari {$oldCoord} menjadi {$newSlotLabel}, Row {$newRow}, Tier {$newTier}.",
                     'depot' => 'Yard Depo CSS',
                     'blok' => $block?->name,
                     'slot' => (string)$newSlot,
@@ -12203,7 +14290,7 @@ class SuperController extends Controller
             } catch (\Throwable $e) {}
         }
 
-        return redirect()->back()->with('success', "Posisi kontainer {$detail->container?->container_number} berhasil dipindahkan ke Slot {$newSlot}, Row {$newRow}, Tier {$newTier}!");
+        return redirect()->back()->with('success', "Posisi kontainer {$detail->container?->container_number} berhasil dipindahkan ke {$newSlotLabel}, Row {$newRow}, Tier {$newTier}!");
     }
 
     // 3. DELETE / KELUARKAN Kontainer dari Slot Blok (container_block_detail)
@@ -12253,10 +14340,7 @@ class SuperController extends Controller
         $startRow = (int)($validated['start_row'] ?? 1);
         $startTier = (int)($validated['start_tier'] ?? 1);
 
-        $occupied = ContainerBlockDetail::where('container_block_id', $block->container_block_id)
-            ->get()
-            ->mapWithKeys(fn($bd) => ["{$bd->slot}_{$bd->row}_{$bd->tier}" => (int)$bd->container_id])
-            ->all();
+        $occupied = $this->buildBlockOccupiedTierMap((int) $block->container_block_id);
 
         // Bangun daftar koordinat berurutan mulai dari posisi awal
         $coords = [];
@@ -12287,12 +14371,28 @@ class SuperController extends Controller
 
         foreach ($validated['container_ids'] as $cid) {
             $cid = (int)$cid;
+            $span = $this->getContainerSlotSpanById($cid);
             $chosen = null;
             foreach ($coords as $idx => [$s, $r, $t]) {
-                $key = "{$s}_{$r}_{$t}";
-                if (!isset($occupied[$key])) {
+                if (($s + $span - 1) > (int) $block->slots) {
+                    continue;
+                }
+                $fits = true;
+                for ($offset = 0; $offset < $span; $offset++) {
+                    if (isset($occupied[($s + $offset) . "_{$r}_{$t}"])) {
+                        $fits = false;
+                        break;
+                    }
+                }
+                if ($fits) {
                     $chosen = [$s, $r, $t];
-                    $occupied[$key] = $cid;
+                    for ($offset = 0; $offset < $span; $offset++) {
+                        $occupied[($s + $offset) . "_{$r}_{$t}"] = [
+                            'container_id' => $cid,
+                            'anchor_slot' => $s,
+                            'slot_span' => $span,
+                        ];
+                    }
                     unset($coords[$idx]);
                     break;
                 }
@@ -12398,6 +14498,7 @@ class SuperController extends Controller
         if ($action === 'batch_edit') {
             $itemsInput = $request->input('items', []);
             $updatedCount = 0;
+            $skippedCount = 0;
 
             foreach ($details as $d) {
                 $rowInput = $itemsInput[$d->container_block_detail_id] ?? [];
@@ -12405,6 +14506,26 @@ class SuperController extends Controller
                 $newSlot = !empty($rowInput['slot']) ? max(1, (int)$rowInput['slot']) : (int)$d->slot;
                 $newRow = !empty($rowInput['row']) ? max(1, (int)$rowInput['row']) : (int)$d->row;
                 $newTier = !empty($rowInput['tier']) ? max(1, (int)$rowInput['tier']) : (int)$d->tier;
+
+                $targetBlk = ContainerBlock::find($newBlockId);
+                $span = $this->getContainerSlotSpanById((int) $d->container_id);
+                if ($targetBlk && (($newSlot + $span - 1) > (int) $targetBlk->slots || $newRow > (int) $targetBlk->rows || $newTier > (int) $targetBlk->max_tier)) {
+                    $skippedCount++;
+                    continue;
+                }
+
+                $occMap = $this->buildBlockOccupiedTierMap($newBlockId, (int) $d->container_block_detail_id);
+                $hasConflict = false;
+                for ($offset = 0; $offset < $span; $offset++) {
+                    if (isset($occMap[($newSlot + $offset) . "_{$newRow}_{$newTier}"])) {
+                        $hasConflict = true;
+                        break;
+                    }
+                }
+                if ($hasConflict) {
+                    $skippedCount++;
+                    continue;
+                }
 
                 $d->update([
                     'container_block_id' => $newBlockId,
@@ -12424,13 +14545,18 @@ class SuperController extends Controller
                 ContainerLogService::record([
                     'container_number' => 'BATCH-EDIT-' . $block->block_code,
                     'status' => 'YARD_RELOCATED',
-                    'catatan' => "Batch edit {$updatedCount} kontainer pada {$block->name}.",
+                    'catatan' => "Batch edit {$updatedCount} kontainer pada {$block->name}." . ($skippedCount ? " ({$skippedCount} dilewati karena bentrok/melebihi batas slot)" : ''),
                     'depot' => $block->yard?->yard_name ?? 'Yard Depo CSS',
                     'blok' => $block->name,
                 ]);
             } catch (\Throwable $e) {}
 
-            return redirect()->back()->with('success', "{$updatedCount} kontainer berhasil diperbarui secara batch!");
+            $msg = "{$updatedCount} kontainer berhasil diperbarui secara batch!";
+            if ($skippedCount > 0) {
+                $msg .= " {$skippedCount} dilewati karena melebihi batas/bentrok slot (40ft+ = 2 slot).";
+            }
+
+            return redirect()->back()->with($updatedCount > 0 ? 'success' : 'error', $msg);
         }
 
         if ($action === 'move_block') {
@@ -12440,28 +14566,41 @@ class SuperController extends Controller
                 return redirect()->back()->with('error', 'Pilih blok tujuan pemindahan terlebih dahulu.');
             }
 
-            $occupied = ContainerBlockDetail::where('container_block_id', $targetBlock->container_block_id)
-                ->get()
-                ->mapWithKeys(fn($bd) => ["{$bd->slot}_{$bd->row}_{$bd->tier}" => true])
-                ->all();
+            $occupied = $this->buildBlockOccupiedTierMap((int) $targetBlock->container_block_id);
 
             $movedCount = 0;
             $skippedCount = 0;
 
             foreach ($details as $d) {
+                $span = $this->getContainerSlotSpanById((int) $d->container_id);
                 $placed = false;
                 for ($t = 1; $t <= $targetBlock->max_tier && !$placed; $t++) {
                     for ($r = 1; $r <= $targetBlock->rows && !$placed; $r++) {
                         for ($s = 1; $s <= $targetBlock->slots && !$placed; $s++) {
-                            $key = "{$s}_{$r}_{$t}";
-                            if (!isset($occupied[$key])) {
+                            if (($s + $span - 1) > (int) $targetBlock->slots) {
+                                continue;
+                            }
+                            $fits = true;
+                            for ($offset = 0; $offset < $span; $offset++) {
+                                if (isset($occupied[($s + $offset) . "_{$r}_{$t}"])) {
+                                    $fits = false;
+                                    break;
+                                }
+                            }
+                            if ($fits) {
                                 $d->update([
                                     'container_block_id' => $targetBlock->container_block_id,
                                     'slot' => (string)$s,
                                     'row' => (string)$r,
                                     'tier' => (string)$t,
                                 ]);
-                                $occupied[$key] = true;
+                                for ($offset = 0; $offset < $span; $offset++) {
+                                    $occupied[($s + $offset) . "_{$r}_{$t}"] = [
+                                        'container_id' => (int) $d->container_id,
+                                        'anchor_slot' => $s,
+                                        'slot_span' => $span,
+                                    ];
+                                }
                                 $placed = true;
                                 $movedCount++;
                             }
@@ -12930,12 +15069,41 @@ class SuperController extends Controller
     public function container_edit_yard($id)
     {
         $id = decrypt_id($id);
-        $containers = $this->getMasterContainers();
-        $container = collect($containers)->firstWhere('id', (int)$id);
+        $dbContainer = Container::with(['customer', 'detail.sizeRelation', 'detail.category', 'detail.gradeRelation', 'sizeRelation'])->find((int) $id);
 
-        if (!$container) {
-            return redirect()->route('super.container')->with('error', 'Data kontainer tidak ditemukan!');
+        if (!$dbContainer) {
+            return redirect()->route('super.master_data.container')->with('error', 'Data kontainer tidak ditemukan!');
         }
+
+        $blockDetail = ContainerBlockDetail::with('block')->where('container_id', $dbContainer->container_id)->first();
+        $cond = strtolower(trim((string) ($dbContainer->condition ?? 'available')));
+        $statusLabel = match (true) {
+            in_array($cond, ['full', 'loaded', 'stuffing'], true) => 'Full / Loaded',
+            in_array($cond, ['empty', 'stripping'], true) => 'Empty',
+            in_array($cond, ['repair', 'under repair'], true) => 'Under Repair',
+            default => 'Available',
+        };
+        $blokName = $blockDetail?->block?->name ?? 'Blok A';
+        $sizeLabel = $dbContainer->detail?->sizeRelation?->name
+            ?? $dbContainer->sizeRelation?->name
+            ?? $dbContainer->detail?->sizeRelation?->code
+            ?? '-';
+
+        $container = [
+            'id' => (int) $dbContainer->container_id,
+            'customer_id' => $dbContainer->customer_id,
+            'container_number' => (string) ($dbContainer->container_number ?? '-'),
+            'customer' => (string) ($dbContainer->customer?->short_name ?: ($dbContainer->customer?->name ?? '-')),
+            'size' => (string) $sizeLabel,
+            'seal' => (string) ($dbContainer->detail?->seal ?? '-'),
+            'status' => $statusLabel,
+            'blok' => $blokName,
+            'block' => $blokName,
+            'slot' => (string) ($blockDetail?->slot ?? '1'),
+            'row' => (string) ($blockDetail?->row ?? '01'),
+            'tier' => (string) ($blockDetail?->tier ?? '1'),
+            'keterangan' => (string) ($dbContainer->detail?->note ?? ''),
+        ];
 
         $data = [
             'title' => 'Update Posisi Yard Kontainer ' . $container['container_number'] . ' | Super Admin - Cipta Sinergi Sejahtera',
@@ -12972,7 +15140,7 @@ class SuperController extends Controller
                         ['container_id' => $dbContainer->container_id],
                         [
                             'container_block_id' => $targetBlock->container_block_id,
-                            'slot' => (string)max(1, (int)($request->slot ?? 1)),
+                            'slot' => (string)max(1, (int)($request->slot ?? ($oldBlockDetail?->slot ?? 1))),
                             'row' => (string)max(1, (int)preg_replace('/[^0-9]/', '', (string)$request->row)),
                             'tier' => (string)max(1, (int)preg_replace('/[^0-9]/', '', (string)$request->tier)),
                         ]
@@ -12997,393 +15165,23 @@ class SuperController extends Controller
             }
         }
 
-        $containers = $this->getMasterContainers();
-        $existing = collect($containers)->firstWhere('id', (int)$id);
-
-        $updated = session('updated_master_containers', []);
-        $updated[$id] = array_merge($existing ?? [], $updated[$id] ?? [], [
-            'blok' => $request->blok,
-            'row' => $request->row,
-            'tier' => $request->tier,
-            'keterangan' => $request->keterangan ?? ($existing['keterangan'] ?? 'Alokasi yard diperbarui.'),
-        ]);
-        session(['updated_master_containers' => $updated]);
-
         if ($request->filled('return_url')) {
             return redirect($request->input('return_url'))->with('success', 'Posisi Yard kontainer berhasil diperbarui ke ' . $request->blok . ', Row ' . $request->row . ', Tier ' . $request->tier . '!');
         }
 
-        return redirect()->route('super.container')->with('success', 'Posisi Yard kontainer berhasil diperbarui ke ' . $request->blok . ', Row ' . $request->row . ', Tier ' . $request->tier . '!');
+        return redirect()->route('super.master_data.container')->with('success', 'Posisi Yard kontainer berhasil diperbarui ke ' . $request->blok . ', Row ' . $request->row . ', Tier ' . $request->tier . '!');
     }
 
     public function container_detail(Request $request, $id)
     {
-        $id = decrypt_id($id);
-        $type = $request->query('type', 'master');
-        
-        $item = null;
-        $dbContainer = null;
-
-        // 1. Prioritaskan pencarian langsung di database tabel container
-        try {
-            $dbContainer = Container::with(['customer', 'detail.gradeRelation', 'detail.category', 'detail.ownership', 'detail.sizeRelation', 'containerOwnership'])
-                ->where('container_id', $id)
-                ->orWhere('container_number', $id)
-                ->orWhere('container_slug', $id)
-                ->first();
-        } catch (\Exception $e) {
-            $dbContainer = null;
+        $payload = ContainerDetailService::buildPayload($id, true);
+        if (!$payload) {
+            return redirect()->route('super.master_data.container')->with('error', 'Data kontainer tidak ditemukan!');
         }
 
-        if ($dbContainer) {
-            $cNumber = $dbContainer->container_number;
-            $prefix = strtoupper(substr(trim($cNumber), 0, 4));
-            $serialNumber = substr(trim($cNumber), 4);
-            $customerName = $dbContainer->customer->name ?? '-';
-            $detail = $dbContainer->detail;
-
-            $rawCond = strtolower($dbContainer->condition ?? 'available');
-            $rawCy = strtolower(trim($dbContainer->cy ?? ''));
-
-            $cyStatus = ($rawCy === 'inactive' || $rawCond === 'out' || $rawCond === 'tidak aktif' || $rawCond === 'inactive' || $rawCond === 'depot out') ? 'inactive' : 'active';
-
-            if ($cyStatus === 'inactive' || $rawCond === 'out' || $rawCond === 'depot out') {
-                $statusFormatted = 'Depot Out';
-            } else {
-                $statusFormatted = match($rawCond) {
-                    'stuffing' => 'Full / Loaded',
-                    'stripping' => 'Empty',
-                    'repair', 'under repair' => 'Under Repair',
-                    default => 'Available'
-                };
-            }
-
-            // ISO Type Code & Ukuran dari container_detail.container_size_id / container_size
-            $sizeModel = $detail?->sizeRelation ?? $dbContainer->sizeRelation;
-            $containerSizeId = $detail?->container_size_id ? (int)$detail->container_size_id : ($sizeModel?->container_size_id ?? 1);
-            if (!$sizeModel && $containerSizeId) {
-                $sizeModel = ContainerSize::find($containerSizeId);
-            }
-            $typeCode = $sizeModel?->code ?? '20_GP';
-            $sizeName = $sizeModel?->name ?? '20ft General Purpose';
-
-            // Kepemilikan & Ownership
-            $ownership = ($dbContainer->ownership !== null && $dbContainer->ownership !== '') ? $dbContainer->ownership : 'ICON';
-            $kepemilikan = ($dbContainer->kepemilikan !== null && $dbContainer->kepemilikan !== '') ? $dbContainer->kepemilikan : ($ownership === 'ICON' ? 'ICON' : 'Free Use');
-
-            // Grade / Nilai dari tabel container_detail yang ter-FK dengan container_grade
-            $gradeRelation = $detail?->gradeRelation 
-                ?? ($detail?->container_grade_id ? \App\Models\ContainerGrade::find($detail->container_grade_id) : null)
-                ?? $dbContainer->grade;
-
-            $gradeName = $gradeRelation?->container_grade_name ?? ($gradeRelation?->name ?? 'Grade A Biasa');
-            $gradeCode = $gradeRelation?->container_grade_code ?? ($gradeRelation?->code ?? 'GRADE_A_BIASA');
-            $gradeBadgeColor = $gradeRelation?->badge_color ?? 'blue';
-            $gradeCriteria = $gradeRelation?->criteria ?? '';
-            $gradeDescription = $gradeRelation?->description ?? '';
-            $nilai = $gradeName;
-
-            // Kategori & Kepemilikan dari container_detail yang ter-FK dengan container_categories
-            $categoryRelation = $detail?->category 
-                ?? ($detail?->container_category_id ? \App\Models\ContainerCategory::find($detail->container_category_id) : null)
-                ?? $dbContainer->category;
-            $categoryName = $categoryRelation?->name ?? 'ICON';
-            $categoryCode = $categoryRelation?->code ?? $categoryName;
-            $categoryColor = $categoryRelation?->color ?? 'blue';
-            $categoryDescription = $categoryRelation?->description ?? '';
-            $kepemilikan = $categoryName;
-
-            // Depot Name sesuai data container_detail.yard (tanpa default sistem jika kosong)
-            $depot = ($detail && trim((string) ($detail->yard ?? '')) !== '') ? trim((string) $detail->yard) : '';
-
-            // Tahun Manufaktur
-            $tahunManufaktur = '08/2024';
-
-            $item = [
-                'id' => $dbContainer->container_id,
-                'container_number' => $cNumber,
-                'prefix' => $prefix,
-                'serial_number' => $serialNumber,
-                'type_code' => $typeCode,
-                'nilai' => $nilai,
-                'container_grade_name' => $gradeName,
-                'grade_name' => $gradeName,
-                'container_grade_code' => $gradeCode,
-                'grade_code' => $gradeCode,
-                'badge_color' => $gradeBadgeColor,
-                'grade_badge_color' => $gradeBadgeColor,
-                'criteria' => $gradeCriteria,
-                'grade_criteria' => $gradeCriteria,
-                'description' => $gradeDescription,
-                'grade_description' => $gradeDescription,
-                'grade' => $gradeName,
-                'depot' => $depot,
-                'kepemilikan' => $kepemilikan,
-                'ownership' => $ownership,
-                'category_name' => $categoryName,
-                'category_code' => $categoryCode,
-                'category_color' => $categoryColor,
-                'category_description' => $categoryDescription,
-                'status' => $statusFormatted,
-                'container_ownership_id' => $detail?->container_ownership_id ?? $dbContainer->containerOwnership?->container_ownership_id,
-                'ownership_name' => $detail?->ownership?->ownership_name ?? ($dbContainer->containerOwnership?->ownership_name ?? null),
-                'ownership_name_2' => $detail?->ownership?->ownership_name_2 ?? ($dbContainer->containerOwnership?->ownership_name_2 ?? null),
-                'container_ownership' => $detail?->ownership?->ownership_name ?? ($dbContainer->containerOwnership?->ownership_name ?? ($dbContainer->containerOwnership?->ownership_name_2 ?? null)),
-                'tahun_manufaktur' => $tahunManufaktur,
-                'customer' => $customerName,
-                'size' => $sizeModel?->code ?? '20_GP',
-                'size_name' => $sizeName,
-                'container_size_id' => $containerSizeId,
-                'cy' => $cyStatus,
-                ...($bdPos = ContainerBlockDetail::with('block')->where('container_id', $dbContainer->container_id)->first()) ? [
-                    'blok' => $bdPos->block?->block_code ?? '',
-                    'row' => (string)($bdPos->row ?? ''),
-                    'slot' => (string)($bdPos->slot ?? ''),
-                    'tier' => (string)($bdPos->tier ?? ''),
-                ] : [
-                    'blok' => '',
-                    'row' => '',
-                    'slot' => '',
-                    'tier' => '',
-                ],
-                'tonase' => (str_contains($typeCode, '40') || str_contains($sizeName, '40')) ? '26.8 Ton' : '21.5 Ton',
-                'seal' => 'SL-' . substr(strtoupper(md5($cNumber)), 0, 6),
-                'keterangan' => ($detail && trim((string) ($detail->note ?? '')) !== '') ? trim((string) $detail->note) : '',
-                'note' => ($detail && trim((string) ($detail->note ?? '')) !== '') ? trim((string) $detail->note) : '',
-                'vessel' => $customerName !== '-' ? ($customerName . ' Fleet') : '-',
-                'ro_number' => 'RO/' . date('Y/m') . '/' . str_pad((string)$dbContainer->container_id, 5, '0', STR_PAD_LEFT),
-                'nomor_polisi' => 'B ' . (1000 + ($dbContainer->container_id % 9000)) . ' CSS',
-                'container_category_id' => $detail->container_category_id ?? ($dbContainer->container_category_id ?? null),
-                'container_grade_id' => $detail->container_grade_id ?? ($dbContainer->container_grade_id ?? null),
-            ];
-        }
-
-        // 2. Fallback jika tidak ada di database tabel container
-        if (!$item) {
-            if ($type === 'receiving') {
-                $item = collect($this->getReceivingRecords())->first(fn($c) => $c['id'] == $id || ($c['container_number'] ?? '') === $id);
-            } elseif ($type === 'delivery') {
-                $item = collect($this->getDeliveryRecords())->first(fn($c) => $c['id'] == $id || ($c['container_number'] ?? '') === $id);
-            } else {
-                $item = collect($this->getMasterContainers())->first(fn($c) => $c['id'] == $id || ($c['container_number'] ?? '') === $id);
-            }
-
-            if (!$item) {
-                $all = array_merge($this->getMasterContainers(), $this->getReceivingRecords(), $this->getDeliveryRecords());
-                $item = collect($all)->first(fn($c) => $c['id'] == $id || ($c['container_number'] ?? '') === $id);
-            }
-        }
-
-        if (!$item) {
-            return redirect()->route('super.container')->with('error', 'Data kontainer tidak ditemukan!');
-        }
-
-        // Lengkapi data default jika fallback collection
-        $cNumber = $item['container_number'] ?? 'ICCU2310599';
-        $prefix = ContainerLogService::extractPrefix($cNumber);
-        $item['prefix'] = $prefix;
-        $item['type_code'] = $item['type_code'] ?? '20_GP';
-        $item['nilai'] = $item['nilai'] ?? 'A';
-        $item['grade_name'] = $item['grade_name'] ?? 'Grade A Biasa';
-        $item['grade_code'] = $item['grade_code'] ?? 'GRADE_A_BIASA';
-        $item['grade_badge_color'] = $item['grade_badge_color'] ?? 'blue';
-        $item['grade'] = $item['grade'] ?? 'Grade A Biasa';
-        $item['depot'] = $item['depot'] ?? 'Cipta Sinergi Sejahtera (CSS)';
-        $item['kepemilikan'] = $item['kepemilikan'] ?? ($item['ownership'] ?? 'ICON');
-        $item['category_name'] = $item['category_name'] ?? 'ICON';
-        $item['tahun_manufaktur'] = $item['tahun_manufaktur'] ?? '08/2024';
-
-        $cId = $item['id'] ?? null;
-
-        // Hitung Tanggal Receiving & Masa / Total Hari di Depo
-        if (!isset($item['dwell_days']) || !isset($item['receiving_date'])) {
-            $recDate = $item['receiving_date'] ?? null;
-            $delDate = $item['delivery_date'] ?? null;
-            $cNumKey = strtoupper(trim((string)$cNumber));
-
-            try {
-                if (\Illuminate\Support\Facades\Schema::hasTable('container_lolo')) {
-                    $hasTglShift = \Illuminate\Support\Facades\Schema::hasColumn('container_lolo', 'tanggal_shift');
-                    $hasNumCol = \Illuminate\Support\Facades\Schema::hasColumn('container_lolo', 'container_number');
-                    $tglCol = $hasTglShift ? 'tanggal_shift' : 'tanggal';
-                    $selectFields = [
-                        'container_lolo.container_id',
-                        'container_lolo.movement_type',
-                        'container_lolo.created_at',
-                        $hasNumCol ? 'container_lolo.container_number' : 'container.container_number as container_number',
-                    ];
-                    if ($hasTglShift) $selectFields[] = 'container_lolo.tanggal_shift';
-                    if (\Illuminate\Support\Facades\Schema::hasColumn('container_lolo', 'tanggal')) $selectFields[] = 'container_lolo.tanggal';
-
-                    $loloQuery = \Illuminate\Support\Facades\DB::table('container_lolo');
-                    if (!$hasNumCol) {
-                        $loloQuery->leftJoin('container', 'container.container_id', '=', 'container_lolo.container_id');
-                    }
-                    $loloRows = $loloQuery
-                        ->where(function ($q) use ($cId, $cNumKey, $hasNumCol) {
-                            $numColExpr = $hasNumCol ? 'container_lolo.container_number' : 'container.container_number';
-                            if ($cId) {
-                                $q->where('container_lolo.container_id', $cId)
-                                  ->orWhereRaw("UPPER(TRIM({$numColExpr})) = ?", [$cNumKey]);
-                            } else {
-                                $q->whereRaw("UPPER(TRIM({$numColExpr})) = ?", [$cNumKey]);
-                            }
-                        })
-                        ->orderBy("container_lolo.{$tglCol}", 'desc')
-                        ->orderBy('container_lolo.lolo_id', 'desc')
-                        ->get($selectFields);
-
-                    foreach ($loloRows as $lr) {
-                        $tgl = $lr->tanggal_shift ?? ($lr->tanggal ?? $lr->created_at);
-                        $mType = strtolower(trim((string)($lr->movement_type ?? 'receiving')));
-                        if ($mType === 'delivery' || $mType === 'out') {
-                            if (!$delDate) $delDate = $tgl;
-                        } else {
-                            if (!$recDate) $recDate = $tgl;
-                        }
-                        if ($recDate && $delDate) break;
-                    }
-                }
-            } catch (\Throwable $e) {}
-
-            if (!$recDate) {
-                try {
-                    $recLog = ContainerLog::where(function ($q) use ($cId, $cNumKey) {
-                            if ($cId) {
-                                $q->where('container_id', $cId)
-                                  ->orWhereRaw('UPPER(TRIM(container_number)) = ?', [$cNumKey]);
-                            } else {
-                                $q->whereRaw('UPPER(TRIM(container_number)) = ?', [$cNumKey]);
-                            }
-                        })
-                        ->where(function ($q) {
-                            $q->where('status', 'like', '%Receiving%')
-                              ->orWhere('status', 'like', '%Gate In%')
-                              ->orWhere('status', 'like', '%Tersedia%')
-                              ->orWhere('status', 'like', '%Masuk%')
-                              ->orWhere('status', 'like', '%Arrival%')
-                              ->orWhere('status', 'like', '%Discharge%')
-                              ->orWhere('catatan', 'like', '%Receiving%')
-                              ->orWhere('catatan', 'like', '%PORT IN%');
-                        })
-                        ->orderBy('tanggal', 'desc')
-                        ->first(['tanggal']);
-
-                    if ($recLog) {
-                        $recDate = $recLog->tanggal;
-                    }
-                } catch (\Throwable $e) {}
-            }
-
-            if (!$recDate && $dbContainer) {
-                $recDate = $dbContainer->created_at;
-            }
-
-            $recCarbon = $recDate ? \Carbon\Carbon::parse($recDate)->startOfDay() : null;
-            $delCarbon = $delDate ? \Carbon\Carbon::parse($delDate)->startOfDay() : null;
-            $itemCy = strtolower(trim((string)($item['cy'] ?? 'active')));
-
-            if ($recCarbon) {
-                if ($itemCy === 'active' || !$delCarbon || $delCarbon->lt($recCarbon)) {
-                    $daysDiff = max(0, (int)$recCarbon->diffInDays(now()->startOfDay()));
-                } else {
-                    $daysDiff = max(0, (int)$recCarbon->diffInDays($delCarbon));
-                }
-            } else {
-                $daysDiff = 0;
-            }
-
-            $item['receiving_date'] = $recCarbon ? $recCarbon->format('Y-m-d') : null;
-            $item['delivery_date'] = $delCarbon ? $delCarbon->format('Y-m-d') : null;
-            $item['dwell_days_num'] = $daysDiff;
-            $item['dwell_days'] = $daysDiff . ' hari';
-        }
-
-        // Pastikan container dan prefix memiliki riwayat aktivitas log dan tracking lengkap di database
-        ContainerLogService::ensureLogsForContainer($cNumber, $cId);
-
-        // 3. Ambil data Tracking dari database tabel container_trackings
-        $trackings = ContainerTracking::where('container_number', $cNumber)
-            ->when($cId, fn($q) => $q->orWhere('container_id', $cId))
-            ->orderBy('step_order', 'desc')
-            ->orderBy('tracked_at', 'desc')
-            ->get();
-
-        $currentTracking = $trackings->firstWhere('is_current', true) ?? $trackings->first();
-
-        // Format tanggal Indonesia
-        $hariIndo = ['Sunday' => 'Minggu', 'Monday' => 'Senin', 'Tuesday' => 'Selasa', 'Wednesday' => 'Rabu', 'Thursday' => 'Kamis', 'Friday' => 'Jumat', 'Saturday' => 'Sabtu'];
-        $bulanIndo = ['01' => 'Januari', '02' => 'Februari', '03' => 'Maret', '04' => 'April', '05' => 'Mei', '06' => 'Juni', '07' => 'Juli', '08' => 'Agustus', '09' => 'September', '10' => 'Oktober', '11' => 'November', '12' => 'Desember'];
-
-        $formattedTrackingDate = '-';
-        if ($currentTracking && $currentTracking->tracked_at) {
-            $dt = \Carbon\Carbon::parse($currentTracking->tracked_at);
-            $dayName = $hariIndo[$dt->format('l')] ?? $dt->format('l');
-            $monthName = $bulanIndo[$dt->format('m')] ?? $dt->format('F');
-            $formattedTrackingDate = "{$dayName}, {$dt->format('d')} {$monthName} {$dt->format('Y H:i')}";
-        }
-
-        // 4. Ambil data Log dari database tabel container_logs (khusus kontainer yang sedang didetailkan)
-        $containerLogs = ContainerLog::where(function ($q) use ($cNumber, $cId) {
-                $q->where('container_number', $cNumber);
-                if ($cId) {
-                    $q->orWhere('container_id', $cId);
-                }
-            })
-            ->orderBy('tanggal', 'desc')
-            ->get();
-
-        $prefixLogs = $containerLogs;
-
-        $encryptedItemId = encrypt_id($item['id']);
-        $item['encrypted_id'] = $encryptedItemId;
-        $item['edit_url'] = route('super.container_edit', $encryptedItemId);
-        $item['log_store_url'] = route('super.container_log_store', $encryptedItemId);
-        $item['tracking_store_url'] = route('super.container_tracking_store', $encryptedItemId);
-
-        $serializedTrackings = $trackings->map(function ($tr) {
-            return [
-                'id' => $tr->container_tracking_id ?? $tr->id ?? null,
-                'status' => (string) ($tr->status ?? '-'),
-                'description' => (string) ($tr->description ?? ''),
-                'depot' => (string) ($tr->depot ?? ''),
-                'user' => (string) ($tr->user ?? ''),
-                'voyage' => (string) ($tr->voyage ?? ''),
-                'is_current' => (bool) ($tr->is_current ?? false),
-                'tracked_at_display' => $tr->tracked_at ? \Carbon\Carbon::parse($tr->tracked_at)->format('d/m/Y H:i') : '-',
-            ];
-        })->values()->all();
-
-        $serializedLogs = $containerLogs->map(function ($lg) {
-            return [
-                'id' => $lg->container_log_id ?? $lg->id ?? null,
-                'tanggal' => $lg->tanggal ? \Carbon\Carbon::parse($lg->tanggal)->format('d/m/Y H:i') : ($lg->created_at ? $lg->created_at->format('d/m/Y H:i') : '-'),
-                'status' => (string) ($lg->status ?? '-'),
-                'user' => (string) ($lg->user ?? '-'),
-                'catatan' => (string) ($lg->catatan ?? ($lg->note ?? '-')),
-                'depot' => (string) ($lg->depot ?? '-'),
-                'vendor' => (string) ($lg->vendor ?? '-'),
-                'voyage' => (string) ($lg->voyage ?? '-'),
-                'no_release' => (string) ($lg->no_release ?? '-'),
-            ];
-        })->values()->all();
-
-        $data = [
-            'title' => 'Detil & Tracking Kontainer ' . $item['container_number'] . ' | Super Admin - Cipta Sinergi Sejahtera',
-            'item' => $item,
-            'type' => $type,
-            'trackings' => $serializedTrackings,
-            'currentTracking' => $currentTracking ? [
-                'status' => (string) ($currentTracking->status ?? $item['status']),
-                'description' => (string) ($currentTracking->description ?? 'Kontainer sudah diambil dari depo.'),
-            ] : null,
-            'formattedTrackingDate' => $formattedTrackingDate,
-            'containerLogs' => $serializedLogs,
-            'prefix' => $prefix,
-            'totalContainerLogs' => count($serializedLogs),
-        ];
-
-        return Inertia::render('Super/ContainerDetail', $data);
+        return Inertia::render('Super/ContainerDetail', array_merge($payload, [
+            'title' => 'Kontainer - ' . $payload['item']['container_number'] . ' | Super Admin - Cipta Sinergi Sejahtera',
+        ]));
     }
 
     public function container_log_store(Request $request, $id)
@@ -13495,33 +15293,117 @@ class SuperController extends Controller
     public function container_destroy($id)
     {
         $id = decrypt_id($id);
+        $containerId = (int) $id;
         $containerNumber = null;
 
-        // Cek jika ada di database model Container
+        // Cek jika ada di database tabel container
         try {
-            $dbContainer = Container::find($id);
-            if ($dbContainer) {
-                $containerNumber = $dbContainer->container_number;
-                $cId = $dbContainer->container_id;
-                $dbContainer->delete();
-                ContainerLogService::logContainerDeleted($containerNumber, $cId, 'Kontainer dihapus dari Master Data Depo.');
+            $row = $this->isDatabaseConnected() && $this->schemaHasTable('container')
+                ? \Illuminate\Support\Facades\DB::table('container')->where('container_id', $containerId)->first()
+                : null;
+
+            if ($row) {
+                $containerNumber = (string) ($row->container_number ?? ('ID #' . $containerId));
+
+                if ($this->schemaHasTable('super_trash_items')) {
+                    $detailRows = $this->schemaHasTable('container_detail')
+                        ? \Illuminate\Support\Facades\DB::table('container_detail')->where('container_id', $containerId)->get()->map(static fn ($r) => (array) $r)->all()
+                        : [];
+                    $blockDetailRows = $this->schemaHasTable('container_block_detail')
+                        ? \Illuminate\Support\Facades\DB::table('container_block_detail')->where('container_id', $containerId)->get()->map(static fn ($r) => (array) $r)->all()
+                        : [];
+                    $logRows = $this->schemaHasTable('container_logs')
+                        ? \Illuminate\Support\Facades\DB::table('container_logs')->where('container_id', $containerId)->get()->map(static fn ($r) => (array) $r)->all()
+                        : [];
+                    $trackingRows = $this->schemaHasTable('container_trackings')
+                        ? \Illuminate\Support\Facades\DB::table('container_trackings')->where('container_id', $containerId)->get()->map(static fn ($r) => (array) $r)->all()
+                        : [];
+                    $loloDetailRows = $this->schemaHasTable('container_lolo_detail')
+                        ? \Illuminate\Support\Facades\DB::table('container_lolo_detail')->where('container_id', $containerId)->get()->map(static fn ($r) => (array) $r)->all()
+                        : [];
+                    $washingRows = $this->schemaHasTable('container_washing')
+                        ? \Illuminate\Support\Facades\DB::table('container_washing')->where('container_id', $containerId)->get()->map(static fn ($r) => (array) $r)->all()
+                        : [];
+                    $washingIds = array_values(array_unique(array_filter(array_column($washingRows, 'container_washing_id'))));
+                    $washingFileRows = (!empty($washingIds) && $this->schemaHasTable('container_washing_file'))
+                        ? \Illuminate\Support\Facades\DB::table('container_washing_file')->whereIn('container_washing_id', $washingIds)->get()->map(static fn ($r) => (array) $r)->all()
+                        : [];
+                    $files = array_values(array_filter(array_column($washingFileRows, 'file_path')));
+
+                    \App\Services\TrashService::moveToTrash([
+                        'module_key' => 'container',
+                        'table_name' => 'container',
+                        'primary_key' => 'container_id',
+                        'record_id' => $containerId,
+                        'record_label' => $containerNumber,
+                        'summary' => 'Condition: ' . ($row->condition ?? '-') . ' | CY: ' . ($row->cy ?? '-'),
+                        'payload' => (array) $row,
+                        'related_records' => [
+                            ['table' => 'container_detail', 'rows' => $detailRows],
+                            ['table' => 'container_block_detail', 'rows' => $blockDetailRows],
+                            ['table' => 'container_logs', 'rows' => $logRows],
+                            ['table' => 'container_trackings', 'rows' => $trackingRows],
+                            ['table' => 'container_lolo_detail', 'rows' => $loloDetailRows],
+                            ['table' => 'container_washing', 'rows' => $washingRows],
+                            ['table' => 'container_washing_file', 'rows' => $washingFileRows],
+                        ],
+                        'files' => $files,
+                        'delete_callback' => function () use ($containerId, $washingIds) {
+                            if (!empty($washingIds) && $this->schemaHasTable('container_washing_file')) {
+                                \Illuminate\Support\Facades\DB::table('container_washing_file')->whereIn('container_washing_id', $washingIds)->delete();
+                            }
+                            if ($this->schemaHasTable('container_washing')) {
+                                \Illuminate\Support\Facades\DB::table('container_washing')->where('container_id', $containerId)->delete();
+                            }
+                            if ($this->schemaHasTable('container_lolo_detail')) {
+                                \Illuminate\Support\Facades\DB::table('container_lolo_detail')->where('container_id', $containerId)->delete();
+                            }
+                            if ($this->schemaHasTable('container_trackings')) {
+                                \Illuminate\Support\Facades\DB::table('container_trackings')->where('container_id', $containerId)->delete();
+                            }
+                            if ($this->schemaHasTable('container_logs')) {
+                                \Illuminate\Support\Facades\DB::table('container_logs')->where('container_id', $containerId)->delete();
+                            }
+                            if ($this->schemaHasTable('container_block_detail')) {
+                                \Illuminate\Support\Facades\DB::table('container_block_detail')->where('container_id', $containerId)->delete();
+                            }
+                            if ($this->schemaHasTable('container_detail')) {
+                                \Illuminate\Support\Facades\DB::table('container_detail')->where('container_id', $containerId)->delete();
+                            }
+                            \Illuminate\Support\Facades\DB::table('container')->where('container_id', $containerId)->delete();
+                        },
+                    ]);
+
+                    // Log without deleted container_id FK so foreign key constraint never fails
+                    try {
+                        ContainerLogService::logContainerDeleted($containerNumber, null, 'Kontainer dipindahkan ke Sampah (temporary delete).');
+                    } catch (\Throwable $logErr) {
+                        // ignore logging failure
+                    }
+                } else {
+                    $dbContainer = Container::find($containerId);
+                    if ($dbContainer) {
+                        $dbContainer->delete();
+                        ContainerLogService::logContainerDeleted($containerNumber, null, 'Kontainer dihapus dari Master Data Depo.');
+                    }
+                }
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             // Lanjut ke fallback session
         }
 
         // Cek dan simpan id yang dihapus ke session
         if (!$containerNumber) {
             $containers = $this->getMasterContainers();
-            $item = collect($containers)->firstWhere('id', (int)$id);
+            $item = collect($containers)->firstWhere('id', $containerId);
             $containerNumber = $item ? $item['container_number'] : ('ID #' . $id);
         }
 
         $deleted = session('deleted_master_container_ids', []);
-        $deleted[] = (int)$id;
+        $deleted[] = $containerId;
         session(['deleted_master_container_ids' => array_unique($deleted)]);
 
-        return redirect()->route('super.container')->with('success', 'Data kontainer ' . $containerNumber . ' berhasil dihapus dari Master Data!');
+        return redirect()->route('super.master_data.container')->with('success', 'Data kontainer ' . $containerNumber . ' berhasil dipindahkan ke Sampah (otomatis terhapus permanen dalam 30 hari).');
     }
     // =========================================================================
     // CUSTOMER MANAGEMENT (CRUD & MASTER DATA KONTAINER & KAPAL)
@@ -14296,22 +16178,186 @@ class SuperController extends Controller
         $custName = $item ? $item['name'] : ('Customer ID #' . $id);
 
         try {
-            if ($this->isDatabaseConnected()) {
-                $dbCustomer = Customer::find($id) ?? Customer::where('customer_code', $id)->first();
-                if ($dbCustomer) {
-                    $custName = $dbCustomer->name ?? ($dbCustomer->user->name ?? $custName);
-                    $dbCustomer->delete();
+            if ($this->isDatabaseConnected() && $this->schemaHasTable('customer')) {
+                $row = \Illuminate\Support\Facades\DB::table('customer')
+                    ->where('customer_id', is_numeric($id) ? (int) $id : -1)
+                    ->orWhere('customer_code', (string) $id)
+                    ->first();
+
+                if ($row) {
+                    $customerId = (int) $row->customer_id;
+                    $custName = (string) ($row->name ?? $custName);
+
+                    if ($this->schemaHasTable('super_trash_items')) {
+                        $containerCount = $this->schemaHasTable('container')
+                            ? \Illuminate\Support\Facades\DB::table('container')->where('customer_id', $customerId)->count()
+                            : 0;
+
+                        if ($containerCount > 500) {
+                            return redirect()->route('super.customer')->with(
+                                'error',
+                                "Customer \"{$custName}\" tidak dapat dihapus karena masih memiliki {$containerCount} kontainer aktif. Pindahkan atau hapus kontainer terkait terlebih dahulu."
+                            );
+                        }
+
+                        $relatedTables = [];
+                        $files = [];
+                        $nullifiedRefs = [];
+
+                        $fetchRows = function (string $tbl, string $col = 'customer_id') use ($customerId): array {
+                            if (!$this->schemaHasTable($tbl)) {
+                                return [];
+                            }
+                            return \Illuminate\Support\Facades\DB::table($tbl)
+                                ->where($col, $customerId)
+                                ->get()
+                                ->map(static fn ($r) => (array) $r)
+                                ->all();
+                        };
+
+                        $simpleDeps = [
+                            'vessel',
+                            'container_grade',
+                            'container_ownership',
+                            'invoices',
+                            'warehouse_items',
+                            'warehouse_leases',
+                            'warehouse_movements',
+                        ];
+                        foreach ($simpleDeps as $depTbl) {
+                            $rows = $fetchRows($depTbl);
+                            if (!empty($rows)) {
+                                $relatedTables[] = ['table' => $depTbl, 'rows' => $rows];
+                            }
+                        }
+
+                        $containerRows = $fetchRows('container');
+                        $containerIds = array_values(array_unique(array_filter(array_column($containerRows, 'container_id'))));
+                        $washingIds = [];
+                        if (!empty($containerRows)) {
+                            $relatedTables[] = ['table' => 'container', 'rows' => $containerRows];
+                            foreach (['container_detail', 'container_block_detail', 'container_logs', 'container_trackings', 'container_lolo_detail', 'container_washing'] as $cChild) {
+                                if (!$this->schemaHasTable($cChild)) {
+                                    continue;
+                                }
+                                $cRows = \Illuminate\Support\Facades\DB::table($cChild)
+                                    ->whereIn('container_id', $containerIds)
+                                    ->get()
+                                    ->map(static fn ($r) => (array) $r)
+                                    ->all();
+                                if (!empty($cRows)) {
+                                    $relatedTables[] = ['table' => $cChild, 'rows' => $cRows];
+                                    if ($cChild === 'container_washing') {
+                                        $washingIds = array_values(array_unique(array_filter(array_column($cRows, 'container_washing_id'))));
+                                    }
+                                }
+                            }
+                            if (!empty($washingIds) && $this->schemaHasTable('container_washing_file')) {
+                                $wfRows = \Illuminate\Support\Facades\DB::table('container_washing_file')
+                                    ->whereIn('container_washing_id', $washingIds)
+                                    ->get()
+                                    ->map(static fn ($r) => (array) $r)
+                                    ->all();
+                                if (!empty($wfRows)) {
+                                    $relatedTables[] = ['table' => 'container_washing_file', 'rows' => $wfRows];
+                                    $files = array_values(array_filter(array_column($wfRows, 'file_path')));
+                                }
+                            }
+                        }
+
+                        // Nullify nullable FKs so ON DELETE CASCADE does not wipe LOLO history
+                        if ($this->schemaHasTable('container_lolo')) {
+                            $loloIds = \Illuminate\Support\Facades\DB::table('container_lolo')
+                                ->where('customer_id', $customerId)
+                                ->pluck('lolo_id')
+                                ->all();
+                            if (!empty($loloIds)) {
+                                $nullifiedRefs[] = [
+                                    'table' => 'container_lolo',
+                                    'pk' => 'lolo_id',
+                                    'fk_col' => 'customer_id',
+                                    'fk_val' => $customerId,
+                                    'ids' => $loloIds,
+                                ];
+                            }
+                        }
+                        if ($this->schemaHasTable('warehouse_locations')) {
+                            $locPk = \Illuminate\Support\Facades\Schema::hasColumn('warehouse_locations', 'warehouse_location_id')
+                                ? 'warehouse_location_id'
+                                : 'id';
+                            if (\Illuminate\Support\Facades\Schema::hasColumn('warehouse_locations', $locPk)) {
+                                $locIds = \Illuminate\Support\Facades\DB::table('warehouse_locations')
+                                    ->where('customer_id', $customerId)
+                                    ->pluck($locPk)
+                                    ->all();
+                                if (!empty($locIds)) {
+                                    $nullifiedRefs[] = [
+                                        'table' => 'warehouse_locations',
+                                        'pk' => $locPk,
+                                        'fk_col' => 'customer_id',
+                                        'fk_val' => $customerId,
+                                        'ids' => $locIds,
+                                    ];
+                                }
+                            }
+                        }
+
+                        \App\Services\TrashService::moveToTrash([
+                            'module_key' => 'customer',
+                            'table_name' => 'customer',
+                            'primary_key' => 'customer_id',
+                            'record_id' => $customerId,
+                            'record_label' => $custName . (!empty($row->customer_code) ? " ({$row->customer_code})" : ''),
+                            'summary' => implode(' | ', array_filter([
+                                !empty($row->pic_name) ? "PIC: {$row->pic_name}" : null,
+                                !empty($row->city) ? (string) $row->city : null,
+                                !empty($containerIds) ? count($containerIds) . ' kontainer terkait' : null,
+                            ])),
+                            'payload' => (array) $row,
+                            'related_records' => $relatedTables,
+                            'nullified_refs' => $nullifiedRefs,
+                            'files' => $files,
+                            'delete_callback' => function () use ($customerId, $containerIds, $washingIds, $simpleDeps) {
+                                if (!empty($washingIds) && $this->schemaHasTable('container_washing_file')) {
+                                    \Illuminate\Support\Facades\DB::table('container_washing_file')->whereIn('container_washing_id', $washingIds)->delete();
+                                }
+                                if (!empty($containerIds)) {
+                                    foreach (['container_washing', 'container_lolo_detail', 'container_trackings', 'container_logs', 'container_block_detail', 'container_detail'] as $cChild) {
+                                        if ($this->schemaHasTable($cChild)) {
+                                            \Illuminate\Support\Facades\DB::table($cChild)->whereIn('container_id', $containerIds)->delete();
+                                        }
+                                    }
+                                    if ($this->schemaHasTable('container')) {
+                                        \Illuminate\Support\Facades\DB::table('container')->where('customer_id', $customerId)->delete();
+                                    }
+                                }
+                                foreach (array_reverse($simpleDeps) as $depTbl) {
+                                    if ($this->schemaHasTable($depTbl)) {
+                                        \Illuminate\Support\Facades\DB::table($depTbl)->where('customer_id', $customerId)->delete();
+                                    }
+                                }
+                                \Illuminate\Support\Facades\DB::table('customer')->where('customer_id', $customerId)->delete();
+                            },
+                        ]);
+                    } else {
+                        $dbCustomer = Customer::find($customerId);
+                        if ($dbCustomer) {
+                            $dbCustomer->delete();
+                        }
+                    }
+
+                    $id = $customerId;
                 }
             }
         } catch (\Throwable $e) {
-            // Fallback gracefully
+            return redirect()->route('super.customer')->with('error', 'Gagal menghapus customer: ' . $e->getMessage());
         }
 
         $deleted = session('deleted_customer_ids', []);
-        $deleted[] = (int)$id;
+        $deleted[] = (int) $id;
         session(['deleted_customer_ids' => array_unique($deleted)]);
 
-        return redirect()->route('super.customer')->with('success', 'Customer "' . $custName . '" berhasil dihapus dari sistem!');
+        return redirect()->route('super.customer')->with('success', 'Customer "' . $custName . '" berhasil dipindahkan ke Sampah (otomatis terhapus permanen dalam 30 hari).');
     }
 
     // =========================================================================
@@ -15391,57 +17437,100 @@ class SuperController extends Controller
 
     public function customer_container_edit(Request $request, $id, $container_id)
     {
+        $rawId = is_scalar($id) ? trim((string) $id) : '';
+        $rawContainerId = is_scalar($container_id) ? trim((string) $container_id) : '';
         $id = decrypt_id($id);
         $container_id = decrypt_id($container_id);
-        $customers = $this->getCustomersData();
-        $customer = collect($customers)->firstWhere('id', (int)$id) ?? collect($customers)->firstWhere('customer_code', $id);
-
-        if (!$customer) {
-            return redirect()->route('super.customer')->with('error', 'Customer tidak ditemukan!');
-        }
-
-        $custName = trim($customer['name'] ?? '');
-        $custId = $customer['id'] ?? 0;
 
         $item = null;
         $dbContainer = null;
 
         try {
             if ($this->isDatabaseConnected()) {
-                $dbContainer = Container::with(['customer', 'detail', 'containerOwnership'])
-                    ->where('container_id', $container_id)
-                    ->orWhere('container_number', $container_id)
-                    ->first();
+                $relations = [
+                    'customer',
+                    'detail.sizeRelation',
+                    'detail.gradeRelation',
+                    'detail.category',
+                    'detail.ownership',
+                    'containerOwnership',
+                ];
+                if (is_numeric($container_id)) {
+                    $dbContainer = Container::with($relations)
+                        ->where('container_id', (int) $container_id)
+                        ->first();
+                }
+                if (!$dbContainer && $rawContainerId !== '') {
+                    $dbContainer = Container::with($relations)
+                        ->where('container_number', $rawContainerId)
+                        ->orWhere('container_slug', $rawContainerId)
+                        ->first();
+                }
+                if (!$dbContainer && is_scalar($container_id) && trim((string) $container_id) !== '' && (string) $container_id !== $rawContainerId) {
+                    $decodedNum = trim((string) $container_id);
+                    $dbContainer = Container::with($relations)
+                        ->where('container_number', $decodedNum)
+                        ->orWhere('container_slug', $decodedNum)
+                        ->first();
+                }
             }
         } catch (\Throwable $e) {
             $dbContainer = null;
         }
+
+        $customers = $this->getCustomersData();
+        $lookupCustomerId = is_numeric($id) && (int) $id > 0
+            ? (int) $id
+            : ($dbContainer?->customer_id ? (int) $dbContainer->customer_id : 0);
+
+        $customer = null;
+        if ($lookupCustomerId > 0) {
+            $customer = collect($customers)->firstWhere('id', $lookupCustomerId);
+        }
+        if (!$customer && $rawId !== '' && !is_numeric($rawId)) {
+            $customer = collect($customers)->firstWhere('customer_code', $id);
+        }
+        if (!$customer && $dbContainer) {
+            $customer = [
+                'id' => (int) ($dbContainer->customer_id ?? 0),
+                'customer_id' => (int) ($dbContainer->customer_id ?? 0),
+                'name' => $dbContainer->customer?->name ?? '-',
+                'short_name' => $dbContainer->customer?->short_name ?? ($dbContainer->customer?->name ?? '-'),
+            ];
+        }
+
+        if (!$customer) {
+            return redirect()->route('super.master_data.container')->with('error', 'Data kontainer tidak ditemukan!');
+        }
+
+        $custName = trim((string) ($customer['name'] ?? ''));
+        $custId = (int) ($customer['id'] ?? 0);
 
         if ($dbContainer) {
             $cNumber = $dbContainer->container_number;
             $prefix = strtoupper(substr(trim($cNumber), 0, 4));
             $detail = $dbContainer->detail;
 
-            $rawCond = strtolower($dbContainer->condition ?? 'available');
-            $rawStatus = strtolower($dbContainer->status ?? 'available');
-            $rawCy = strtolower(trim($dbContainer->cy ?? ''));
-            $cyStatus = ($rawCy === 'inactive' || $rawStatus === 'out' || $rawStatus === 'tidak aktif' || $rawStatus === 'inactive' || $rawStatus === 'depot out') ? 'inactive' : 'active';
+            $rawCond = strtolower(trim((string) ($dbContainer->condition ?? 'available')));
+            $rawStatus = strtolower(trim((string) ($dbContainer->status ?? 'available')));
+            $rawCy = strtolower(trim((string) ($dbContainer->cy ?? '')));
+            $cyStatus = ($rawCy === 'inactive' || in_array($rawCond, ['out', 'depot out', 'tidak aktif', 'inactive'], true) || in_array($rawStatus, ['out', 'tidak aktif', 'inactive', 'depot out'], true)) ? 'inactive' : 'active';
 
             if ($rawStatus === '-') {
                 $statusFormatted = '-';
             } elseif ($cyStatus === 'inactive' || $rawStatus === 'out' || $rawStatus === 'depot out') {
                 $statusFormatted = 'Depot Out';
             } else {
-                $statusFormatted = match($rawCond) {
+                $statusFormatted = match ($rawCond) {
                     'stuffing' => 'Full / Loaded',
                     'stripping' => 'Empty',
                     'repair', 'under repair' => 'Under Repair',
-                    default => ($rawStatus === 'full' ? 'Full / Loaded' : ($rawStatus === 'empty' ? 'Empty' : (in_array(ucwords($rawStatus), ['Available', 'Full / Loaded', 'Empty', 'Under Repair', 'Depot Out']) ? ucwords($rawStatus) : 'Available')))
+                    default => ($rawStatus === 'full' ? 'Full / Loaded' : ($rawStatus === 'empty' ? 'Empty' : (in_array(ucwords($rawStatus), ['Available', 'Full / Loaded', 'Empty', 'Under Repair', 'Depot Out']) ? ucwords($rawStatus) : 'Available'))),
                 };
             }
 
             $sizeModel = $detail?->sizeRelation ?? $dbContainer->sizeRelation;
-            $resolvedSizeId = $detail?->container_size_id ? (int)$detail->container_size_id : ($sizeModel?->container_size_id ?? 1);
+            $resolvedSizeId = $detail?->container_size_id ? (int) $detail->container_size_id : ($sizeModel?->container_size_id ?? 1);
             if (!$sizeModel && $resolvedSizeId) {
                 $sizeModel = ContainerSize::find($resolvedSizeId);
             }
@@ -15450,18 +17539,19 @@ class SuperController extends Controller
 
             $custOwnerDisplay = $dbContainer->customer?->short_name ?: ($dbContainer->customer?->name ?: $dbContainer->ownership);
             $ownership = !empty($custOwnerDisplay) ? $custOwnerDisplay : 'ICON';
-            $kepemilikan = ($dbContainer->kepemilikan !== null && $dbContainer->kepemilikan !== '') ? $dbContainer->kepemilikan : 'ICON';
+            $categoryRelation = $detail?->category ?? null;
+            $kepemilikan = trim((string) ($categoryRelation?->name ?? ($dbContainer->kepemilikan ?? 'ICON')));
 
-            $gradeRelation = $detail?->gradeRelation 
-                ?? ($detail?->container_grade_id ? \App\Models\ContainerGrade::find($detail->container_grade_id) : null)
+            $gradeRelation = $detail?->gradeRelation
+                ?? ($detail?->container_grade_id ? ContainerGrade::find($detail->container_grade_id) : null)
                 ?? $dbContainer->grade;
             $grade = $gradeRelation?->container_grade_name ?? ($gradeRelation?->name ?? ($detail->grade ?? 'Grade A Biasa'));
             $yard = ($detail && trim((string) ($detail->yard ?? '')) !== '') ? trim((string) $detail->yard) : '';
             $bdPos = ContainerBlockDetail::with('block')->where('container_id', $dbContainer->container_id)->first();
             $block = $bdPos?->block?->block_code ?? '';
-            $row = $bdPos ? (string)$bdPos->row : '';
-            $slot = $bdPos ? (string)$bdPos->slot : '';
-            $tier = $bdPos ? (string)$bdPos->tier : '';
+            $row = $bdPos ? (string) $bdPos->row : '';
+            $slot = $bdPos ? (string) $bdPos->slot : '';
+            $tier = $bdPos ? (string) $bdPos->tier : '';
             $note = ($detail && trim((string) ($detail->note ?? '')) !== '' && $detail->note !== 'Kontainer terdaftar di database Depo.') ? trim((string) $detail->note) : '';
 
             $item = [
@@ -15475,11 +17565,12 @@ class SuperController extends Controller
                 'size_name' => $sizeName,
                 'ownership' => $ownership,
                 'kepemilikan' => $kepemilikan,
-                'container_ownership_id' => $dbContainer->detail?->container_ownership_id ?? $dbContainer->containerOwnership?->container_ownership_id,
-                'ownership_name' => $dbContainer->detail?->ownership?->ownership_name ?? ($dbContainer->containerOwnership?->ownership_name ?? null),
-                'ownership_name_2' => $dbContainer->detail?->ownership?->ownership_name_2 ?? ($dbContainer->containerOwnership?->ownership_name_2 ?? null),
-                'container_category_id' => $dbContainer->detail->container_category_id ?? null,
-                'container_grade_id' => $dbContainer->detail->container_grade_id ?? null,
+                'category_name' => $kepemilikan,
+                'container_ownership_id' => $detail?->container_ownership_id ?? $dbContainer->containerOwnership?->container_ownership_id,
+                'ownership_name' => $detail?->ownership?->ownership_name ?? ($dbContainer->containerOwnership?->ownership_name ?? null),
+                'ownership_name_2' => $detail?->ownership?->ownership_name_2 ?? ($dbContainer->containerOwnership?->ownership_name_2 ?? null),
+                'container_category_id' => $detail?->container_category_id ?? null,
+                'container_grade_id' => $detail?->container_grade_id ?? null,
                 'container_grade_name' => $grade,
                 'grade_name' => $grade,
                 'grade' => $grade,
@@ -15501,66 +17592,46 @@ class SuperController extends Controller
                 'customer' => $dbContainer->customer->name ?? $custName,
                 'customer_id' => $dbContainer->customer_id ?? $custId,
             ];
-        } else {
-            $masterContainers = $this->getMasterContainers();
-            $found = collect($masterContainers)->first(function ($c) use ($container_id) {
-                return (string)($c['id'] ?? '') === (string)$container_id ||
-                       strcasecmp(trim($c['container_number'] ?? ''), trim($container_id)) === 0;
-            });
-
-            if ($found) {
-                $item = [
-                    'id' => $found['id'] ?? $container_id,
-                    'container_id' => $found['id'] ?? $container_id,
-                    'container_number' => $found['container_number'] ?? $container_id,
-                    'prefix' => strtoupper(substr(trim($found['container_number'] ?? ''), 0, 4)),
-                    'type_code' => $found['type_code'] ?? '20_GP',
-                    'size' => $found['size'] ?? '20ft',
-                    'ownership' => $found['ownership'] ?? 'RENT',
-                    'kepemilikan' => $found['kepemilikan'] ?? 'Free Use',
-                    'container_category_id' => $found['container_category_id'] ?? null,
-                    'container_grade_id' => $found['container_grade_id'] ?? null,
-                    'grade' => $found['grade'] ?? 'Cargo Worthy',
-                    'yard' => $found['depot'] ?? '',
-                    'depot' => $found['depot'] ?? '',
-                    'block' => $found['blok'] ?? '',
-                    'blok' => $found['blok'] ?? '',
-                    'row' => $found['row'] ?? '',
-                    'slot' => $found['slot'] ?? '',
-                    'tier' => $found['tier'] ?? '',
-                    'note' => ($found['deskripsi'] ?? '') !== '-' ? ($found['deskripsi'] ?? '') : '',
-                    'deskripsi' => ($found['deskripsi'] ?? '') !== '-' ? ($found['deskripsi'] ?? '') : '',
-                    'status' => $found['status'] ?? 'Available',
-                    'condition' => 'available',
-                    'cy' => $found['cy'] ?? 'active',
-                    'seal' => $found['seal'] ?? ('SL-' . substr(strtoupper(md5($container_id)), 0, 6)),
-                    'tonase' => $found['tonase'] ?? '21.5 Ton',
-                    'vessel' => $found['vessel'] ?? ($custName . ' Fleet'),
-                    'customer' => $found['customer'] ?? $custName,
-                    'customer_id' => $custId,
-                ];
-            }
         }
 
         if (!$item) {
-            return redirect()->route('super.customer_containers', $id)->with('error', 'Kontainer tidak ditemukan!');
+            return redirect()->route('super.master_data.container')->with('error', 'Kontainer tidak ditemukan!');
         }
 
-        $customerVessels = $this->getCustomerVessels($custId, $custName);
-        $masterContainers = $this->getMasterContainers();
-        $allCustContainers = collect($masterContainers)->filter(fn($c) => (!empty($c['customer_id']) && (int)$c['customer_id'] === (int)$custId) || strcasecmp(trim($c['customer'] ?? ''), $custName) === 0);
+        $customerVessels = $custId > 0 ? $this->getCustomerVessels($custId, $custName) : [];
+
+        $totalCustContainers = 0;
+        $activeCustContainers = 0;
+        if ($this->isDatabaseConnected() && $custId > 0) {
+            $totalCustContainers = Container::where('customer_id', $custId)->count();
+            $activeCustContainers = Container::where('customer_id', $custId)->where('cy', 'active')->count();
+        }
 
         $stats = [
-            'total_containers' => $allCustContainers->count(),
-            'active_containers' => $allCustContainers->filter(fn($c) => !in_array(strtolower($c['status'] ?? ''), ['out', 'tidak aktif', 'depot out']))->count(),
+            'total_containers' => $totalCustContainers,
+            'active_containers' => $activeCustContainers,
             'total_vessels' => count($customerVessels),
         ];
 
-        $containerCustId = $item['customer_id'] ?? $custId;
-        $ownerships = ContainerOwnership::where('customer_id', $containerCustId)->get();
+        $containerCustId = (int) ($item['customer_id'] ?? $custId);
+        $ownerships = $containerCustId > 0
+            ? ContainerOwnership::where('customer_id', $containerCustId)->get()
+            : collect();
         if ($ownerships->isEmpty()) {
             $ownerships = ContainerOwnership::all();
         }
+
+        $categories = ContainerCategory::where('is_active', true)
+            ->orderBy('sort_order', 'asc')
+            ->get()
+            ->map(function ($cat) {
+                $arr = $cat->toArray();
+                $arr['container_category_name'] = $arr['container_category_name'] ?? ($cat->name ?? '');
+                $arr['container_category_code'] = $arr['container_category_code'] ?? ($cat->code ?? '');
+                return $arr;
+            })
+            ->values()
+            ->all();
 
         $encryptedContainerId = encrypt_id($item['id']);
 
@@ -15569,15 +17640,15 @@ class SuperController extends Controller
             'customer' => $customer,
             'container' => $item,
             'sizes' => ContainerSize::where('is_active', true)->orderBy('sort_order', 'asc')->get()->toArray(),
-            'categories' => ContainerCategory::where('is_active', true)->orderBy('sort_order', 'asc')->get()->toArray(),
+            'categories' => $categories,
             'grades' => ContainerGrade::where('is_active', true)->orderBy('sort_order', 'asc')->get()->toArray(),
             'ownerships' => $ownerships->toArray(),
-            'customersList' => $this->getCustomersData(),
+            'customersList' => $customers,
             'vessels' => $customerVessels,
             'stats' => $stats,
-            'updateUrl' => route('super.container_update', $encryptedContainerId),
-            'detailUrl' => route('super.container_detail', $encryptedContainerId),
-            'backUrl' => route('super.container'),
+            'updateUrl' => route('super.master_data.container.update', $encryptedContainerId),
+            'detailUrl' => route('super.master_data.container.detail', $encryptedContainerId),
+            'backUrl' => route('super.master_data.container'),
             'activeSubMenu' => 'containers',
         ];
 
@@ -15706,13 +17777,16 @@ class SuperController extends Controller
                     }
                 }
 
-                $dbC->update([
+                $containerUpdates = [
                     'container_slug' => Container::generateSlug($containerNum),
                     'container_number' => $containerNum,
                     'condition' => $conditionEnum,
                     'cy' => $cyStatus,
-                    'customer_id' => $targetCustomerId,
-                ]);
+                ];
+                if ($targetCustomerId > 0) {
+                    $containerUpdates['customer_id'] = $targetCustomerId;
+                }
+                $dbC->update($containerUpdates);
 
                 $detailUpdates = [
                     'container_size_id' => $resolvedSizeId,
@@ -15793,30 +17867,68 @@ class SuperController extends Controller
 
     public function container_edit(Request $request, $id)
     {
-        $id = decrypt_id($id);
+        $raw = is_scalar($id) ? trim((string) $id) : '';
+        $decoded = decrypt_id($id);
         $dbContainer = null;
         try {
             if ($this->isDatabaseConnected()) {
-                $dbContainer = Container::with('customer')->where('container_id', $id)->orWhere('container_number', $id)->first();
+                if (is_numeric($decoded)) {
+                    $dbContainer = Container::with('customer')->where('container_id', (int) $decoded)->first();
+                }
+                if (!$dbContainer && $raw !== '') {
+                    $dbContainer = Container::with('customer')
+                        ->where('container_number', $raw)
+                        ->orWhere('container_slug', $raw)
+                        ->first();
+                }
+                if (!$dbContainer && is_scalar($decoded) && trim((string) $decoded) !== '' && (string) $decoded !== $raw) {
+                    $decodedStr = trim((string) $decoded);
+                    $dbContainer = Container::with('customer')
+                        ->where('container_number', $decodedStr)
+                        ->orWhere('container_slug', $decodedStr)
+                        ->first();
+                }
             }
         } catch (\Throwable $e) {}
 
-        $custId = $dbContainer->customer_id ?? 12;
-        return $this->customer_container_edit($request, $custId, $id);
+        if (!$dbContainer) {
+            return redirect()->route('super.master_data.container')->with('error', 'Data kontainer tidak ditemukan!');
+        }
+
+        return $this->customer_container_edit($request, (int) ($dbContainer->customer_id ?? 0), $dbContainer->container_id);
     }
 
     public function container_update(Request $request, $id)
     {
-        $id = decrypt_id($id);
+        $raw = is_scalar($id) ? trim((string) $id) : '';
+        $decoded = decrypt_id($id);
         $dbContainer = null;
         try {
             if ($this->isDatabaseConnected()) {
-                $dbContainer = Container::with('customer')->where('container_id', $id)->orWhere('container_number', $id)->first();
+                if (is_numeric($decoded)) {
+                    $dbContainer = Container::with('customer')->where('container_id', (int) $decoded)->first();
+                }
+                if (!$dbContainer && $raw !== '') {
+                    $dbContainer = Container::with('customer')
+                        ->where('container_number', $raw)
+                        ->orWhere('container_slug', $raw)
+                        ->first();
+                }
+                if (!$dbContainer && is_scalar($decoded) && trim((string) $decoded) !== '' && (string) $decoded !== $raw) {
+                    $decodedStr = trim((string) $decoded);
+                    $dbContainer = Container::with('customer')
+                        ->where('container_number', $decodedStr)
+                        ->orWhere('container_slug', $decodedStr)
+                        ->first();
+                }
             }
         } catch (\Throwable $e) {}
 
-        $custId = $dbContainer->customer_id ?? 12;
-        return $this->customer_container_update($request, $custId, $id);
+        if (!$dbContainer) {
+            return redirect()->route('super.master_data.container')->with('error', 'Data kontainer tidak ditemukan!');
+        }
+
+        return $this->customer_container_update($request, (int) ($dbContainer->customer_id ?? 0), $dbContainer->container_id);
     }
 
     public function container_batch_update(Request $request)
@@ -17003,28 +19115,149 @@ class SuperController extends Controller
 
     public function user_destroy($id)
     {
-        if ($this->isDatabaseConnected()) {
+        $userId = (int) $id;
+        if (\Illuminate\Support\Facades\Auth::id() && (int) \Illuminate\Support\Facades\Auth::id() === $userId) {
+            return redirect()->route('super.user')->with('error', 'Anda tidak dapat menghapus akun yang sedang digunakan.');
+        }
+
+        if ($this->isDatabaseConnected() && $this->schemaHasTable('users')) {
             try {
-                $user = User::find($id);
-                if ($user) {
-                    $user->delete();
+                $row = \Illuminate\Support\Facades\DB::table('users')->where('user_id', $userId)->first();
+                if ($row) {
+                    if ($this->schemaHasTable('super_trash_items')) {
+                        $related = [];
+                        $files = [];
+                        $nullifiedRefs = [];
+
+                        $profileRows = $this->schemaHasTable('user_profile')
+                            ? \Illuminate\Support\Facades\DB::table('user_profile')->where('user_id', $userId)->get()->map(static fn ($r) => (array) $r)->all()
+                            : [];
+                        if (!empty($profileRows)) {
+                            $related[] = ['table' => 'user_profile', 'rows' => $profileRows];
+                            foreach ($profileRows as $pr) {
+                                if (!empty($pr['avatar']) && is_string($pr['avatar']) && !preg_match('#^https?://#i', $pr['avatar'])) {
+                                    $files[] = $pr['avatar'];
+                                }
+                            }
+                        }
+
+                        if ($this->schemaHasTable('user_washing')) {
+                            $uwRows = \Illuminate\Support\Facades\DB::table('user_washing')->where('user_id', $userId)->get()->map(static fn ($r) => (array) $r)->all();
+                            if (!empty($uwRows)) {
+                                $related[] = ['table' => 'user_washing', 'rows' => $uwRows];
+                            }
+                        }
+
+                        if ($this->schemaHasTable('user_logs')) {
+                            $ulRows = \Illuminate\Support\Facades\DB::table('user_logs')->where('user_id', $userId)->get()->map(static fn ($r) => (array) $r)->all();
+                            if (!empty($ulRows)) {
+                                $related[] = ['table' => 'user_logs', 'rows' => $ulRows];
+                            }
+                        }
+
+                        $modelType = \App\Models\User::class;
+                        if ($this->schemaHasTable('model_has_roles')) {
+                            $roleRows = \Illuminate\Support\Facades\DB::table('model_has_roles')
+                                ->where('model_id', $userId)
+                                ->where('model_type', $modelType)
+                                ->get()
+                                ->map(static fn ($r) => (array) $r)
+                                ->all();
+                            if (!empty($roleRows)) {
+                                $related[] = ['table' => 'model_has_roles', 'rows' => $roleRows];
+                            }
+                        }
+
+                        if ($this->schemaHasTable('model_has_permissions')) {
+                            $permRows = \Illuminate\Support\Facades\DB::table('model_has_permissions')
+                                ->where('model_id', $userId)
+                                ->where('model_type', $modelType)
+                                ->get()
+                                ->map(static fn ($r) => (array) $r)
+                                ->all();
+                            if (!empty($permRows)) {
+                                $related[] = ['table' => 'model_has_permissions', 'rows' => $permRows];
+                            }
+                        }
+
+                        // Nullify customer.user_id so ON DELETE CASCADE does NOT wipe the customer company
+                        if ($this->schemaHasTable('customer')) {
+                            $custIds = \Illuminate\Support\Facades\DB::table('customer')
+                                ->where('user_id', $userId)
+                                ->pluck('customer_id')
+                                ->all();
+                            if (!empty($custIds)) {
+                                $nullifiedRefs[] = [
+                                    'table' => 'customer',
+                                    'pk' => 'customer_id',
+                                    'fk_col' => 'user_id',
+                                    'fk_val' => $userId,
+                                    'ids' => $custIds,
+                                ];
+                            }
+                        }
+
+                        \App\Services\TrashService::moveToTrash([
+                            'module_key' => 'user',
+                            'table_name' => 'users',
+                            'primary_key' => 'user_id',
+                            'record_id' => $userId,
+                            'record_label' => trim(($row->name ?? 'User') . ' (' . ($row->email ?? '-') . ')'),
+                            'summary' => 'Status: ' . ($row->status ?? 'active'),
+                            'payload' => (array) $row,
+                            'related_records' => $related,
+                            'nullified_refs' => $nullifiedRefs,
+                            'files' => $files,
+                            'delete_callback' => function () use ($userId, $modelType) {
+                                if ($this->schemaHasTable('model_has_permissions')) {
+                                    \Illuminate\Support\Facades\DB::table('model_has_permissions')
+                                        ->where('model_id', $userId)
+                                        ->where('model_type', $modelType)
+                                        ->delete();
+                                }
+                                if ($this->schemaHasTable('model_has_roles')) {
+                                    \Illuminate\Support\Facades\DB::table('model_has_roles')
+                                        ->where('model_id', $userId)
+                                        ->where('model_type', $modelType)
+                                        ->delete();
+                                }
+                                if ($this->schemaHasTable('user_logs')) {
+                                    \Illuminate\Support\Facades\DB::table('user_logs')->where('user_id', $userId)->delete();
+                                }
+                                if ($this->schemaHasTable('user_washing')) {
+                                    \Illuminate\Support\Facades\DB::table('user_washing')->where('user_id', $userId)->delete();
+                                }
+                                if ($this->schemaHasTable('user_profile')) {
+                                    \Illuminate\Support\Facades\DB::table('user_profile')->where('user_id', $userId)->delete();
+                                }
+                                \Illuminate\Support\Facades\DB::table('users')->where('user_id', $userId)->delete();
+                            },
+                        ]);
+                    } else {
+                        $user = User::find($userId);
+                        if ($user) {
+                            $user->delete();
+                        }
+                    }
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+                return redirect()->route('super.user')->with('error', 'Gagal menghapus pengguna: ' . $e->getMessage());
+            }
         }
 
         $customUsers = session('custom_users', []);
         if (is_array($customUsers)) {
-            $customUsers = array_values(array_filter($customUsers, function($u) use ($id) {
-                return isset($u['id']) && (int)$u['id'] !== (int)$id;
+            $customUsers = array_values(array_filter($customUsers, function ($u) use ($userId) {
+                return isset($u['id']) && (int) $u['id'] !== $userId;
             }));
             session(['custom_users' => $customUsers]);
         }
 
         $deleted = session('deleted_user_ids', []);
-        $deleted[] = (int)$id;
+        $deleted[] = $userId;
         session(['deleted_user_ids' => array_unique($deleted)]);
 
-        return redirect()->route('super.user')->with('success', 'Pengguna berhasil dihapus!');
+        return redirect()->route('super.user')->with('success', 'Pengguna berhasil dipindahkan ke Sampah (otomatis terhapus permanen dalam 30 hari).');
     }
 
     // =========================================================================
@@ -17166,7 +19399,7 @@ class SuperController extends Controller
     // MODUL CONTAINER WASHING (TABEL container_washing)
     // =========================================================================
 
-    private function buildWashingExportPayload(Request $request): array
+    protected function buildWashingExportPayload(Request $request): array
     {
         $search = trim((string) $request->input('search', ''));
         $washingFilter = strtolower(trim((string) $request->input('type_washing', 'all')));
@@ -18425,7 +20658,7 @@ class SuperController extends Controller
         return $uploadedCount;
     }
 
-    private function formatWashingRecordForReact(ContainerWashing $washing): array
+    protected function formatWashingRecordForReact(ContainerWashing $washing): array
     {
         $c = $washing->container;
         $cNum = $c?->container_number ?? ('Container #' . $washing->container_id);
@@ -18712,12 +20945,40 @@ class SuperController extends Controller
                 ->with('error', 'File dokumentasi tidak ditemukan.');
         }
 
+        $origName = $file->original_name ?: 'File';
+
+        if ($this->schemaHasTable('super_trash_items')) {
+            $rawRow = \Illuminate\Support\Facades\DB::table('container_washing_file')
+                ->where('container_washing_file_id', (int) $fileId)
+                ->first();
+
+            if ($rawRow) {
+                \App\Services\TrashService::moveToTrash([
+                    'module_key' => 'washing',
+                    'table_name' => 'container_washing_file',
+                    'primary_key' => 'container_washing_file_id',
+                    'record_id' => (int) $fileId,
+                    'record_label' => "File: {$origName}",
+                    'summary' => 'Stage: ' . ($rawRow->stage ?? '-') . ' | Washing #' . ($rawRow->container_washing_id ?? '-'),
+                    'payload' => (array) $rawRow,
+                    'files' => $rawRow->file_path ? [(string) $rawRow->file_path] : [],
+                    'delete_callback' => function () use ($fileId) {
+                        \Illuminate\Support\Facades\DB::table('container_washing_file')
+                            ->where('container_washing_file_id', (int) $fileId)
+                            ->delete();
+                    },
+                ]);
+
+                return redirect()->back()
+                    ->with('success', "File \"{$origName}\" berhasil dipindahkan ke Sampah (otomatis terhapus permanen dalam 30 hari).");
+            }
+        }
+
         $fullPath = public_path($file->file_path);
         if ($file->file_path && is_file($fullPath)) {
             @unlink($fullPath);
         }
 
-        $origName = $file->original_name ?: 'File';
         $file->delete();
 
         return redirect()->back()
@@ -18793,6 +21054,57 @@ class SuperController extends Controller
                 ->with('error', 'Data Container Washing tidak ditemukan.');
         }
 
+        $cNum = $washing->container?->container_number ?? ('#' . $washing->container_id);
+
+        if ($this->schemaHasTable('super_trash_items')) {
+            $washingId = (int) $id;
+            $rawRow = \Illuminate\Support\Facades\DB::table('container_washing')
+                ->where('container_washing_id', $washingId)
+                ->first();
+            $fileRows = $this->schemaHasTable('container_washing_file')
+                ? \Illuminate\Support\Facades\DB::table('container_washing_file')
+                    ->where('container_washing_id', $washingId)
+                    ->get()
+                    ->map(static fn ($r) => (array) $r)
+                    ->all()
+                : [];
+            $files = array_values(array_filter(array_column($fileRows, 'file_path')));
+
+            if ($rawRow) {
+                \App\Services\TrashService::moveToTrash([
+                    'module_key' => 'washing',
+                    'table_name' => 'container_washing',
+                    'primary_key' => 'container_washing_id',
+                    'record_id' => $washingId,
+                    'record_label' => "Washing {$cNum}",
+                    'summary' => implode(' | ', array_filter([
+                        $rawRow->type_washing ?? null,
+                        $rawRow->type_cleaning ?? null,
+                        $rawRow->washing_date ?? null,
+                        !empty($fileRows) ? count($fileRows) . ' file' : null,
+                    ])),
+                    'payload' => (array) $rawRow,
+                    'related_records' => [
+                        ['table' => 'container_washing_file', 'rows' => $fileRows],
+                    ],
+                    'files' => $files,
+                    'delete_callback' => function () use ($washingId) {
+                        if ($this->schemaHasTable('container_washing_file')) {
+                            \Illuminate\Support\Facades\DB::table('container_washing_file')
+                                ->where('container_washing_id', $washingId)
+                                ->delete();
+                        }
+                        \Illuminate\Support\Facades\DB::table('container_washing')
+                            ->where('container_washing_id', $washingId)
+                            ->delete();
+                    },
+                ]);
+
+                return redirect()->route('super.container_washing')
+                    ->with('success', "Data Container Washing ({$cNum}) berhasil dipindahkan ke Sampah (otomatis terhapus permanen dalam 30 hari).");
+            }
+        }
+
         foreach ($washing->files as $f) {
             $fp = $f->file_path ? public_path($f->file_path) : null;
             if ($fp && is_file($fp)) {
@@ -18801,7 +21113,6 @@ class SuperController extends Controller
             $f->delete();
         }
 
-        $cNum = $washing->container?->container_number ?? ('#' . $washing->container_id);
         $washing->delete();
 
         return redirect()->route('super.container_washing')
@@ -19709,332 +22020,3181 @@ class SuperController extends Controller
         return redirect()->route('super.profile_password')->with('success', 'Password Anda berhasil diperbarui!');
     }
 
+    protected function reportContext(): array
+    {
+        return [
+            'role' => 'super',
+            'titleSuffix' => 'Super Admin - Cipta Sinergi Sejahtera',
+            'routePrefix' => 'super.',
+            'shiftRoute' => 'super.transaction.lolo.report',
+            'shiftExportRoute' => 'super.transaction.lolo.report.export',
+            'sessionPrefix' => 'super_report_',
+            'urls' => [
+                'reports' => '/super/reports',
+                'shift' => '/super/transaction/lolo/report',
+                'shiftExport' => '/super/transaction/lolo/report/export',
+                'vessel' => '/super/reports/vessel',
+                'vesselData' => '/super/reports/vessel/data',
+                'vesselDetail' => '/super/reports/vessel/detail',
+                'vesselDetailData' => '/super/reports/vessel/detail/data',
+                'vesselDetailExport' => '/super/reports/vessel/detail/export',
+                'vesselExport' => '/super/reports/vessel/export',
+                'mlo' => '/super/reports/mlo',
+                'mloData' => '/super/reports/mlo/data',
+                'mloDetail' => '/super/reports/mlo/detail',
+                'mloDetailData' => '/super/reports/mlo/detail/data',
+                'mloDetailExport' => '/super/reports/mlo/detail/export',
+                'mloExport' => '/super/reports/mlo/export',
+                'earlyStack' => '/super/reports/early-stack-full',
+                'earlyStackData' => '/super/reports/early-stack-full/data',
+                'earlyStackDetail' => '/super/reports/early-stack-full/detail',
+                'earlyStackDetailData' => '/super/reports/early-stack-full/detail/data',
+                'earlyStackDetailExport' => '/super/reports/early-stack-full/detail/export',
+                'earlyStackExport' => '/super/reports/early-stack-full/export',
+                'loloIndex' => '/super/transaction/lolo',
+                'loloDetailBase' => '/super/transaction/lolo',
+                'containerDetailBase' => '/super/master-data/container',
+                'yard' => '/super/container/yard',
+                'customer' => '/super/customer',
+                'financeDashboard' => '/super/finance/dashboard',
+                'financeInvoices' => '/super/finance/invoices',
+            ],
+        ];
+    }
+
     public function reports(Request $request)
     {
-        $allCustomers = $this->getCustomersData();
-        $masterContainers = $this->getMasterContainers();
-        $receivingRecords = $this->getReceivingRecords();
-        $deliveryRecords = $this->getDeliveryRecords();
-        $allVessels = $this->getCustomerVessels();
+        $ctx = $this->reportContext();
+        $selectedPeriod = strtolower(trim((string) $request->query('period', 'all')));
+        if (!in_array($selectedPeriod, ['all', 'today', '7days', 'this_month', 'this_year'], true)) {
+            $selectedPeriod = 'all';
+        }
+        $rawCustomer = trim((string) $request->query('customer', 'all'));
+        $selectedCustomerId = ($rawCustomer !== '' && $rawCustomer !== 'all' && ctype_digit($rawCustomer))
+            ? (int) $rawCustomer
+            : null;
+        $activeTab = strtolower(trim((string) $request->query('tab', 'all')));
+        if (!in_array($activeTab, ['all', 'containers', 'gate', 'customers', 'finance'], true)) {
+            $activeTab = 'all';
+        }
 
-        // Filters
-        $selectedPeriod = $request->query('period', 'all');
-        $selectedCustomer = $request->query('customer', 'all');
-        $activeTab = $request->query('tab', 'all');
+        $now = now('Asia/Jakarta');
+        $periodStart = match ($selectedPeriod) {
+            'today' => $now->copy()->startOfDay(),
+            '7days' => $now->copy()->subDays(6)->startOfDay(),
+            'this_month' => $now->copy()->startOfMonth(),
+            'this_year' => $now->copy()->startOfYear(),
+            default => null,
+        };
+        $periodStartDate = $periodStart ? $periodStart->toDateString() : null;
 
-        // Customer filter helper
-        $filterByCustomer = function ($collection, $customerKey = 'customer') use ($selectedCustomer) {
-            $collection = is_array($collection) ? $collection : [];
-            if ($selectedCustomer === 'all' || empty($selectedCustomer)) {
-                return $collection;
-            }
-            return collect($collection)->filter(function ($item) use ($selectedCustomer, $customerKey) {
-                if (is_array($item)) {
-                    $val = $item[$customerKey] ?? ($item['customer_name'] ?? ($item['name'] ?? ''));
-                    return strcasecmp(trim($val), trim($selectedCustomer)) === 0;
-                }
-                return true;
-            })->values()->all();
+        $monthNames = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        $currentMonthLabel = ($monthNames[$now->month] ?? $now->format('F')) . ' ' . $now->year;
+        $periodLabel = match ($selectedPeriod) {
+            'today' => 'Hari Ini (' . $now->format('d/m/Y') . ')',
+            '7days' => '7 Hari Terakhir (' . $periodStart->format('d/m/Y') . ' - ' . $now->format('d/m/Y') . ')',
+            'this_month' => 'Bulan Ini (' . $currentMonthLabel . ')',
+            'this_year' => 'Tahun Berjalan ' . $now->year,
+            default => 'Semua Periode',
         };
 
-        // Filtered Collections
-        $filteredContainers = $filterByCustomer($masterContainers, 'customer');
-        $filteredReceiving = $filterByCustomer($receivingRecords, 'customer');
-        $filteredDelivery = $filterByCustomer($deliveryRecords, 'customer');
-        $filteredVessels = $filterByCustomer($allVessels, 'customer_name');
-        $filteredCustomersList = $allCustomers;
-        if ($selectedCustomer !== 'all' && !empty($selectedCustomer)) {
-            $filteredCustomersList = collect($allCustomers)->filter(fn($c) => strcasecmp(trim($c['name'] ?? ''), trim($selectedCustomer)) === 0)->values()->all();
-        }
+        $isDb = $this->isDatabaseConnected();
 
-        // Global KPIs
-        $totalContainers = count($filteredContainers);
-        $activeInYard = collect($filteredContainers)->filter(fn($c) => is_array($c) && ($c['status'] ?? '') !== 'Out')->count();
-        $outboundContainers = collect($filteredContainers)->filter(fn($c) => is_array($c) && ($c['status'] ?? '') === 'Out')->count();
-        $totalReceiving = count($filteredReceiving);
-        $totalDelivery = count($filteredDelivery);
-        $totalGateMovements = $totalReceiving + $totalDelivery;
-        $totalCustomersCount = count($allCustomers);
-        $activeCustomersCount = collect($allCustomers)->filter(fn($c) => strcasecmp($c['status'] ?? '', 'Aktif') === 0)->count();
-        $totalVesselsCount = count($filteredVessels);
-        $activeVesselsCount = collect($filteredVessels)->filter(fn($v) => str_contains($v['status'] ?? '', 'Active') || str_contains($v['status'] ?? '', 'Sailing'))->count();
+        $customersOptions = [];
+        $customersMap = [];
+        $totalCustomers = 0;
+        $activeCustomers = 0;
 
-        // 1. Container Size Distribution
-        $sizeCounts = [
-            '20ft' => 0,
-            '40ft' => 0,
-            '40ft HC' => 0,
-            '45ft HC' => 0,
-            'Other' => 0,
+        $totalContainers = 0;
+        $activeInYard = 0;
+        $outboundContainers = 0;
+
+        $sizeDist = [];
+        $gradeDist = [];
+        $categoryDist = [];
+
+        $yardBlocks = [];
+        $totalCapacity = 0;
+        $occupiedSlots = 0;
+
+        $totalReceiving = 0;
+        $totalDelivery = 0;
+        $totalRelokasi = 0;
+        $shiftStats = [
+            'I (08.00 - 16.00)' => ['label' => 'Shift I (08:00 - 16:00)', 'receiving' => 0, 'out' => 0],
+            'II (16.00 - 24.00)' => ['label' => 'Shift II (16:00 - 24:00)', 'receiving' => 0, 'out' => 0],
+            'III (00.00 - 08.00)' => ['label' => 'Shift III (00:00 - 08:00)', 'receiving' => 0, 'out' => 0],
         ];
-        foreach ($filteredContainers as $c) {
-            $size = trim($c['size'] ?? '');
-            if (str_contains($size, '45')) {
-                $sizeCounts['45ft HC']++;
-            } elseif (str_contains($size, '40') && (str_contains($size, 'HC') || str_contains($size, 'High'))) {
-                $sizeCounts['40ft HC']++;
-            } elseif (str_contains($size, '40')) {
-                $sizeCounts['40ft']++;
-            } elseif (str_contains($size, '20')) {
-                $sizeCounts['20ft']++;
-            } else {
-                $sizeCounts['Other']++;
-            }
-        }
+        $gateTimeline = [];
+        $recentLolo = [];
 
-        // 2. Container Status Breakdown
-        $statusCounts = [
-            'Available' => 0,
-            'Full / Loaded' => 0,
-            'Empty' => 0,
-            'Under Repair' => 0,
-            'Out' => 0,
-        ];
-        foreach ($filteredContainers as $c) {
-            $st = trim($c['status'] ?? 'Available');
-            if (isset($statusCounts[$st])) {
-                $statusCounts[$st]++;
-            } else {
-                if (stripos($st, 'Full') !== false || stripos($st, 'Loaded') !== false) {
-                    $statusCounts['Full / Loaded']++;
-                } elseif (stripos($st, 'Repair') !== false) {
-                    $statusCounts['Under Repair']++;
-                } elseif (stripos($st, 'Empty') !== false) {
-                    $statusCounts['Empty']++;
-                } elseif (stripos($st, 'Out') !== false) {
-                    $statusCounts['Out']++;
-                } else {
-                    $statusCounts['Available']++;
-                }
-            }
-        }
+        $washingCount = 0;
+        $damageCount = 0;
 
-        // 3. Container Grades
-        $gradeCounts = [
-            'Food Grade' => 0,
-            'Grade A' => 0,
-            'Grade B' => 0,
-            'Grade C' => 0,
-            'Cargo Worthy' => 0,
-        ];
-        foreach ($filteredContainers as $c) {
-            $gr = trim($c['grade'] ?? 'Cargo Worthy');
-            if (isset($gradeCounts[$gr])) {
-                $gradeCounts[$gr]++;
-            } else {
-                $gradeCounts['Cargo Worthy']++;
-            }
-        }
-
-        // 4. Yard Block Occupancy
-        $blockCounts = [
-            'Blok A (General FCL)' => 0,
-            'Blok B (Heavy & Loaded)' => 0,
-            'Blok C (High Cube / Reef)' => 0,
-            'Blok D (Empty Repo)' => 0,
-            'Blok R (Repair & Survey)' => 0,
-        ];
-        foreach ($filteredContainers as $c) {
-            if (($c['status'] ?? '') === 'Out') continue;
-            $blk = strtoupper(trim($c['blok'] ?? 'BLOK A'));
-            if (str_contains($blk, 'A')) {
-                $blockCounts['Blok A (General FCL)']++;
-            } elseif (str_contains($blk, 'B')) {
-                $blockCounts['Blok B (Heavy & Loaded)']++;
-            } elseif (str_contains($blk, 'C')) {
-                $blockCounts['Blok C (High Cube / Reef)']++;
-            } elseif (str_contains($blk, 'D')) {
-                $blockCounts['Blok D (Empty Repo)']++;
-            } elseif (str_contains($blk, 'R')) {
-                $blockCounts['Blok R (Repair & Survey)']++;
-            } else {
-                $blockCounts['Blok A (General FCL)']++;
-            }
-        }
-
-        // 5. Gate Shift Breakdown
-        $shiftReceiving = ['Shift 1' => 0, 'Shift 2' => 0, 'Shift 3' => 0];
-        foreach ($filteredReceiving as $r) {
-            $sh = trim($r['shift'] ?? 'Shift 1');
-            if (isset($shiftReceiving[$sh])) {
-                $shiftReceiving[$sh]++;
-            } else {
-                $shiftReceiving['Shift 1']++;
-            }
-        }
-
-        $shiftDelivery = ['Shift 1' => 0, 'Shift 2' => 0, 'Shift 3' => 0];
-        foreach ($filteredDelivery as $d) {
-            $sh = trim($d['shift'] ?? 'Shift 1');
-            if (isset($shiftDelivery[$sh])) {
-                $shiftDelivery[$sh]++;
-            } else {
-                $shiftDelivery['Shift 1']++;
-            }
-        }
-
-        // 6. Gate Daily Trend (Dates)
-        $allDates = collect(array_merge(
-            collect($filteredReceiving)->pluck('tanggal')->all(),
-            collect($filteredDelivery)->pluck('tanggal')->all()
-        ))->filter()->unique()->sort()->values()->all();
-
-        if (empty($allDates)) {
-            $allDates = [date('Y-m-d', strtotime('-2 days')), date('Y-m-d', strtotime('-1 days')), date('Y-m-d')];
-        }
-
-        $timelineReceiving = [];
-        $timelineDelivery = [];
-        foreach ($allDates as $dt) {
-            $timelineReceiving[] = collect($filteredReceiving)->filter(fn($r) => ($r['tanggal'] ?? '') === $dt)->count();
-            $timelineDelivery[] = collect($filteredDelivery)->filter(fn($d) => ($d['tanggal'] ?? '') === $dt)->count();
-        }
-
-        // 7. Customer Volume Rankings
-        $customerVolumeMap = [];
-        foreach ($allCustomers as $cust) {
-            $cName = trim($cust['name'] ?? '');
-            $cCount = collect($masterContainers)->filter(fn($c) => strcasecmp(trim($c['customer'] ?? ''), $cName) === 0)->count();
-            $vCount = collect($allVessels)->filter(fn($v) => (isset($v['customer_id']) && (int)$v['customer_id'] === (int)$cust['id']) || (isset($v['customer_name']) && strcasecmp(trim($v['customer_name']), $cName) === 0))->count();
-            $recCount = collect($receivingRecords)->filter(fn($r) => strcasecmp(trim($r['customer'] ?? ''), $cName) === 0)->count();
-            $delCount = collect($deliveryRecords)->filter(fn($d) => strcasecmp(trim($d['customer'] ?? ''), $cName) === 0)->count();
-            
-            $estRevenue = ($cCount * 350000) + ($recCount * 150000) + ($delCount * 175000);
-
-            $customerVolumeMap[] = [
-                'id' => $cust['id'] ?? 0,
-                'name' => $cName,
-                'code' => $cust['customer_code'] ?? '-',
-                'status' => $cust['status'] ?? 'Aktif',
-                'container_count' => $cCount,
-                'vessel_count' => $vCount,
-                'receiving_count' => $recCount,
-                'delivery_count' => $delCount,
-                'total_movements' => $recCount + $delCount,
-                'estimated_revenue' => $estRevenue,
-            ];
-        }
-
-        usort($customerVolumeMap, fn($a, $b) => $b['container_count'] <=> $a['container_count']);
-
-        // 8. Vessel Fleet Analytics
+        $totalVessels = 0;
+        $activeVessels = 0;
         $vesselStatusCounts = [
             'Active / Sailing' => 0,
             'Docked / Berthing' => 0,
             'Under Maintenance' => 0,
         ];
-        foreach ($filteredVessels as $v) {
-            $st = trim($v['status'] ?? 'Active / Sailing');
-            if (stripos($st, 'Dock') !== false || stripos($st, 'Berth') !== false) {
-                $vesselStatusCounts['Docked / Berthing']++;
-            } elseif (stripos($st, 'Maint') !== false || stripos($st, 'Repair') !== false) {
-                $vesselStatusCounts['Under Maintenance']++;
-            } else {
-                $vesselStatusCounts['Active / Sailing']++;
+
+        $customerRankings = [];
+
+        $financeSummary = [
+            'has_invoices' => false,
+            'total_invoices' => 0,
+            'grand_total' => 0.0,
+            'paid_amount' => 0.0,
+            'unpaid_amount' => 0.0,
+            'overdue_amount' => 0.0,
+            'status_breakdown' => [],
+            'type_breakdown' => [],
+        ];
+
+        if ($isDb) {
+            // 1. Customers
+            if ($this->schemaHasTable('customer')) {
+                $custRows = DB::table('customer')
+                    ->select(['customer_id', 'customer_code', 'name', 'short_name', 'status'])
+                    ->orderBy('name')
+                    ->get();
+
+                $totalCustomers = $custRows->count();
+                foreach ($custRows as $cr) {
+                    $st = strtolower(trim((string) ($cr->status ?? 'aktif')));
+                    if ($st === 'aktif' || $st === 'active' || $st === '1') {
+                        $activeCustomers++;
+                    }
+                    $label = trim((string) ($cr->name ?: $cr->short_name ?: 'Customer #' . $cr->customer_id));
+                    $customersOptions[] = [
+                        'id' => (int) $cr->customer_id,
+                        'name' => $label,
+                        'short_name' => (string) ($cr->short_name ?? ''),
+                        'code' => (string) ($cr->customer_code ?? '-'),
+                    ];
+                    $customersMap[(int) $cr->customer_id] = [
+                        'id' => (int) $cr->customer_id,
+                        'name' => $label,
+                        'code' => (string) ($cr->customer_code ?? '-'),
+                        'status' => (string) ($cr->status ?: 'Aktif'),
+                        'container_count' => 0,
+                        'active_count' => 0,
+                        'receiving_count' => 0,
+                        'out_count' => 0,
+                        'vessel_count' => 0,
+                        'total_movements' => 0,
+                    ];
+                }
+            }
+
+            // 2. Container KPIs & Breakdowns
+            if ($this->schemaHasTable('container')) {
+                $cBase = DB::table('container');
+                if ($selectedCustomerId !== null) {
+                    $cBase->where('customer_id', $selectedCustomerId);
+                }
+                $cAgg = $cBase->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE(cy, ''))) = 'active' THEN 1 ELSE 0 END) as active_cnt")->first();
+                $totalContainers = (int) ($cAgg->total ?? 0);
+                $activeInYard = (int) ($cAgg->active_cnt ?? 0);
+                $outboundContainers = max(0, $totalContainers - $activeInYard);
+
+                // Per-customer container counts (fast single GROUP BY)
+                $custContRows = DB::table('container')
+                    ->whereNotNull('customer_id')
+                    ->selectRaw("customer_id, COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE(cy, ''))) = 'active' THEN 1 ELSE 0 END) as active_cnt")
+                    ->groupBy('customer_id')
+                    ->get();
+                foreach ($custContRows as $ccr) {
+                    $cid = (int) $ccr->customer_id;
+                    if (isset($customersMap[$cid])) {
+                        $customersMap[$cid]['container_count'] = (int) $ccr->total;
+                        $customersMap[$cid]['active_count'] = (int) $ccr->active_cnt;
+                    }
+                }
+
+                if ($this->schemaHasTable('container_detail')) {
+                    // Size distribution
+                    if ($this->schemaHasTable('container_size')) {
+                        $sq = DB::table('container_detail as cd')
+                            ->join('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
+                        if ($selectedCustomerId !== null) {
+                            $sq->join('container as c', 'c.container_id', '=', 'cd.container_id')
+                                ->where('c.customer_id', $selectedCustomerId);
+                        }
+                        $sRows = $sq->selectRaw("COALESCE(NULLIF(TRIM(cs.code), ''), NULLIF(TRIM(cs.name), ''), 'Lainnya') as label, COUNT(*) as total")
+                            ->groupByRaw("COALESCE(NULLIF(TRIM(cs.code), ''), NULLIF(TRIM(cs.name), ''), 'Lainnya')")
+                            ->orderByDesc('total')
+                            ->limit(10)
+                            ->get();
+                        $topSum = 0;
+                        foreach ($sRows as $sr) {
+                            $cnt = (int) $sr->total;
+                            $topSum += $cnt;
+                            $sizeDist[] = ['label' => (string) $sr->label, 'count' => $cnt];
+                        }
+                        if ($totalContainers > $topSum && count($sRows) >= 10) {
+                            $sizeDist[] = ['label' => 'Lainnya', 'count' => $totalContainers - $topSum];
+                        }
+                    }
+
+                    // Grade distribution
+                    if ($this->schemaHasTable('container_grade')) {
+                        $gq = DB::table('container_detail as cd')
+                            ->join('container_grade as cg', 'cg.container_grade_id', '=', 'cd.container_grade_id');
+                        if ($selectedCustomerId !== null) {
+                            $gq->join('container as c', 'c.container_id', '=', 'cd.container_id')
+                                ->where('c.customer_id', $selectedCustomerId);
+                        }
+                        $gRows = $gq->selectRaw("COALESCE(NULLIF(TRIM(cg.container_grade_name), ''), NULLIF(TRIM(cg.container_grade_code), ''), 'Lainnya') as label, COUNT(*) as total")
+                            ->groupByRaw("COALESCE(NULLIF(TRIM(cg.container_grade_name), ''), NULLIF(TRIM(cg.container_grade_code), ''), 'Lainnya')")
+                            ->orderByDesc('total')
+                            ->limit(8)
+                            ->get();
+                        foreach ($gRows as $gr) {
+                            $gradeDist[] = ['label' => (string) $gr->label, 'count' => (int) $gr->total];
+                        }
+                    }
+
+                    // Category / Kepemilikan distribution
+                    if ($this->schemaHasTable('container_categories')) {
+                        $kq = DB::table('container_detail as cd')
+                            ->join('container_categories as cc', 'cc.container_category_id', '=', 'cd.container_category_id');
+                        if ($selectedCustomerId !== null) {
+                            $kq->join('container as c', 'c.container_id', '=', 'cd.container_id')
+                                ->where('c.customer_id', $selectedCustomerId);
+                        }
+                        $kRows = $kq->selectRaw("COALESCE(NULLIF(TRIM(cc.container_category_name), ''), NULLIF(TRIM(cc.container_category_code), ''), 'Lainnya') as label, COUNT(*) as total")
+                            ->groupByRaw("COALESCE(NULLIF(TRIM(cc.container_category_name), ''), NULLIF(TRIM(cc.container_category_code), ''), 'Lainnya')")
+                            ->orderByDesc('total')
+                            ->limit(8)
+                            ->get();
+                        foreach ($kRows as $kr) {
+                            $categoryDist[] = ['label' => (string) $kr->label, 'count' => (int) $kr->total];
+                        }
+                    }
+                }
+            }
+
+            // 3. Yard Blocks Occupancy
+            if ($this->schemaHasTable('container_block')) {
+                $occByBlock = [];
+                if ($this->schemaHasTable('container_block_detail')) {
+                    $bq = DB::table('container_block_detail as cbd');
+                    if ($selectedCustomerId !== null && $this->schemaHasTable('container')) {
+                        $bq->join('container as c', 'c.container_id', '=', 'cbd.container_id')
+                            ->where('c.customer_id', $selectedCustomerId);
+                    }
+                    $occRows = $bq->selectRaw('cbd.container_block_id, COUNT(*) as cnt')
+                        ->groupBy('cbd.container_block_id')
+                        ->get();
+                    foreach ($occRows as $or) {
+                        $occByBlock[(int) $or->container_block_id] = (int) $or->cnt;
+                    }
+                }
+
+                $blocks = DB::table('container_block')
+                    ->select(['container_block_id', 'block_code', 'name', 'total_capacity', 'category_type'])
+                    ->orderBy('block_code')
+                    ->get();
+
+                foreach ($blocks as $b) {
+                    $cap = max(0, (int) ($b->total_capacity ?? 0));
+                    $occ = $occByBlock[(int) $b->container_block_id] ?? 0;
+                    $totalCapacity += $cap;
+                    $occupiedSlots += $occ;
+                    $yardBlocks[] = [
+                        'id' => (int) $b->container_block_id,
+                        'code' => (string) ($b->block_code ?? '-'),
+                        'name' => (string) ($b->name ?: ($b->block_code ?? '-')),
+                        'category_type' => (string) ($b->category_type ?? ''),
+                        'capacity' => $cap,
+                        'occupied' => $occ,
+                        'rate' => $cap > 0 ? min(100, round(($occ / $cap) * 100, 1)) : 0,
+                    ];
+                }
+            }
+
+            // 4. LOLO Movement Analytics
+            if ($this->schemaHasTable('container_lolo')) {
+                $hasCustCol = $this->schemaHasColumn('container_lolo', 'customer_id');
+                $hasShiftCol = $this->schemaHasColumn('container_lolo', 'shift');
+                $hasTglShift = $this->schemaHasColumn('container_lolo', 'tanggal_shift');
+                $dateExpr = $hasTglShift ? 'DATE(COALESCE(tanggal_shift, created_at))' : 'DATE(created_at)';
+
+                $loloFilter = function ($q) use ($periodStartDate, $selectedCustomerId, $hasCustCol, $dateExpr) {
+                    if ($periodStartDate !== null) {
+                        $q->whereRaw("{$dateExpr} >= ?", [$periodStartDate]);
+                    }
+                    if ($selectedCustomerId !== null && $hasCustCol) {
+                        $q->where('customer_id', $selectedCustomerId);
+                    }
+                };
+
+                // Movement totals
+                $movQ = DB::table('container_lolo');
+                $loloFilter($movQ);
+                $movRows = $movQ->selectRaw("LOWER(TRIM(COALESCE(movement_type, ''))) as mov, COUNT(*) as total")
+                    ->groupByRaw("LOWER(TRIM(COALESCE(movement_type, '')))")
+                    ->get();
+                foreach ($movRows as $mr) {
+                    $cnt = (int) $mr->total;
+                    $mov = (string) $mr->mov;
+                    if (str_contains($mov, 'relokasi')) {
+                        $totalRelokasi += $cnt;
+                    } elseif (str_contains($mov, 'del') || str_contains($mov, 'dlv') || str_contains($mov, 'out')) {
+                        $totalDelivery += $cnt;
+                    } else {
+                        $totalReceiving += $cnt;
+                    }
+                }
+
+                // Shift breakdown
+                if ($hasShiftCol) {
+                    $shQ = DB::table('container_lolo');
+                    $loloFilter($shQ);
+                    $shRows = $shQ->selectRaw("COALESCE(shift, '') as shift_raw, LOWER(TRIM(COALESCE(movement_type, ''))) as mov, COUNT(*) as total")
+                        ->groupByRaw("COALESCE(shift, ''), LOWER(TRIM(COALESCE(movement_type, '')))")
+                        ->get();
+                    foreach ($shRows as $sr) {
+                        $rawShift = (string) $sr->shift_raw;
+                        $key = 'I (08.00 - 16.00)';
+                        if (stripos($rawShift, 'III') !== false || str_contains($rawShift, '00.00') || $rawShift === '3' || $rawShift === 'Shift 3') {
+                            $key = 'III (00.00 - 08.00)';
+                        } elseif (stripos($rawShift, 'II') !== false || str_contains($rawShift, '16.00') || $rawShift === '2' || $rawShift === 'Shift 2') {
+                            $key = 'II (16.00 - 24.00)';
+                        }
+                        $mov = (string) $sr->mov;
+                        $isOut = str_contains($mov, 'relokasi') || str_contains($mov, 'del') || str_contains($mov, 'dlv') || str_contains($mov, 'out');
+                        if ($isOut) {
+                            $shiftStats[$key]['out'] += (int) $sr->total;
+                        } else {
+                            $shiftStats[$key]['receiving'] += (int) $sr->total;
+                        }
+                    }
+                }
+
+                // Daily timeline (last 14 active dates)
+                $tlQ = DB::table('container_lolo');
+                $loloFilter($tlQ);
+                $tlRows = $tlQ->selectRaw("{$dateExpr} as dt,
+                        SUM(CASE WHEN LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%relokasi%' OR LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%del%' OR LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%dlv%' OR LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%out%' THEN 0 ELSE 1 END) as rcv_cnt,
+                        SUM(CASE WHEN LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%relokasi%' OR LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%del%' OR LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%dlv%' OR LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%out%' THEN 1 ELSE 0 END) as out_cnt")
+                    ->whereRaw("{$dateExpr} IS NOT NULL")
+                    ->groupByRaw($dateExpr)
+                    ->orderByRaw("{$dateExpr} DESC")
+                    ->limit(14)
+                    ->get()
+                    ->reverse()
+                    ->values();
+                foreach ($tlRows as $tr) {
+                    $dt = (string) $tr->dt;
+                    $gateTimeline[] = [
+                        'date' => $dt,
+                        'label' => date('d M', strtotime($dt)),
+                        'receiving' => (int) $tr->rcv_cnt,
+                        'out' => (int) $tr->out_cnt,
+                    ];
+                }
+
+                // Per-customer LOLO movements
+                if ($hasCustCol) {
+                    $clQ = DB::table('container_lolo')->whereNotNull('customer_id');
+                    if ($periodStartDate !== null) {
+                        $clQ->whereRaw("{$dateExpr} >= ?", [$periodStartDate]);
+                    }
+                    $clRows = $clQ->selectRaw("customer_id,
+                            SUM(CASE WHEN LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%relokasi%' OR LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%del%' OR LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%dlv%' OR LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%out%' THEN 0 ELSE 1 END) as rcv_cnt,
+                            SUM(CASE WHEN LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%relokasi%' OR LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%del%' OR LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%dlv%' OR LOWER(TRIM(COALESCE(movement_type, ''))) LIKE '%out%' THEN 1 ELSE 0 END) as out_cnt")
+                        ->groupBy('customer_id')
+                        ->get();
+                    foreach ($clRows as $clr) {
+                        $cid = (int) $clr->customer_id;
+                        if (isset($customersMap[$cid])) {
+                            $customersMap[$cid]['receiving_count'] = (int) $clr->rcv_cnt;
+                            $customersMap[$cid]['out_count'] = (int) $clr->out_cnt;
+                            $customersMap[$cid]['total_movements'] = (int) $clr->rcv_cnt + (int) $clr->out_cnt;
+                        }
+                    }
+                }
+
+                // Latest 25 LOLO transactions
+                $recQ = DB::table('container_lolo as cl');
+                if ($hasCustCol && $this->schemaHasTable('customer')) {
+                    $recQ->leftJoin('customer as cust', 'cust.customer_id', '=', 'cl.customer_id');
+                }
+                if ($periodStartDate !== null) {
+                    $colExpr = $hasTglShift ? 'DATE(COALESCE(cl.tanggal_shift, cl.created_at))' : 'DATE(cl.created_at)';
+                    $recQ->whereRaw("{$colExpr} >= ?", [$periodStartDate]);
+                }
+                if ($selectedCustomerId !== null && $hasCustCol) {
+                    $recQ->where('cl.customer_id', $selectedCustomerId);
+                }
+                $selectCols = [
+                    'cl.lolo_id',
+                    'cl.movement_type',
+                    $hasTglShift ? 'cl.tanggal_shift' : DB::raw('cl.created_at as tanggal_shift'),
+                    $hasShiftCol ? 'cl.shift' : DB::raw("'-' as shift"),
+                    $this->schemaHasColumn('container_lolo', 'nomor_polisi') ? 'cl.nomor_polisi' : DB::raw("'-' as nomor_polisi"),
+                    ($hasCustCol && $this->schemaHasTable('customer'))
+                        ? DB::raw("COALESCE(NULLIF(cust.short_name, ''), cust.name, '-') as customer_name")
+                        : DB::raw("'-' as customer_name"),
+                ];
+                $loloList = $recQ->select($selectCols)
+                    ->orderByRaw(($hasTglShift ? 'DATE(COALESCE(cl.tanggal_shift, cl.created_at))' : 'DATE(cl.created_at)') . ' DESC')
+                    ->orderByDesc('cl.lolo_id')
+                    ->limit(25)
+                    ->get();
+
+                $loloIds = $loloList->pluck('lolo_id')->all();
+                $containersByLolo = [];
+                if (!empty($loloIds) && $this->schemaHasTable('container_lolo_detail') && $this->schemaHasTable('container')) {
+                    $dRows = DB::table('container_lolo_detail as d')
+                        ->join('container as c', 'c.container_id', '=', 'd.container_id')
+                        ->whereIn('d.lolo_id', $loloIds)
+                        ->select(['d.lolo_id', 'c.container_number'])
+                        ->get();
+                    foreach ($dRows as $dr) {
+                        $containersByLolo[(int) $dr->lolo_id][] = (string) $dr->container_number;
+                    }
+                }
+
+                foreach ($loloList as $row) {
+                    $cNums = $containersByLolo[(int) $row->lolo_id] ?? [];
+                    $recentLolo[] = [
+                        'lolo_id' => (int) $row->lolo_id,
+                        'container_number' => !empty($cNums) ? implode(', ', $cNums) : '-',
+                        'customer_name' => (string) ($row->customer_name ?? '-'),
+                        'movement_type' => (string) ($row->movement_type ?? 'Receiving'),
+                        'tanggal' => $row->tanggal_shift ? date('d/m/Y', strtotime((string) $row->tanggal_shift)) : '-',
+                        'shift' => (string) ($row->shift ?: '-'),
+                        'nomor_polisi' => (string) ($row->nomor_polisi ?: '-'),
+                    ];
+                }
+            }
+
+            // 5. Washing & Damage Counts
+            if ($this->schemaHasTable('container_washing')) {
+                $wq = DB::table('container_washing');
+                if ($periodStartDate !== null) {
+                    $wq->where('created_at', '>=', $periodStart);
+                }
+                $washingCount = (int) $wq->count();
+            }
+            if ($this->schemaHasTable('container_damage')) {
+                $dq = DB::table('container_damage');
+                if ($periodStartDate !== null) {
+                    $dq->where('created_at', '>=', $periodStart);
+                }
+                $damageCount = (int) $dq->count();
+            }
+
+            // 6. Vessels Analytics
+            if ($this->schemaHasTable('vessel')) {
+                $vq = DB::table('vessel');
+                if ($selectedCustomerId !== null) {
+                    $vq->where('customer_id', $selectedCustomerId);
+                }
+                $vStatusRows = $vq->selectRaw("LOWER(TRIM(COALESCE(status, 'active'))) as st, COUNT(*) as total")
+                    ->groupByRaw("LOWER(TRIM(COALESCE(status, 'active')))")
+                    ->get();
+                foreach ($vStatusRows as $vsr) {
+                    $cnt = (int) $vsr->total;
+                    $st = (string) $vsr->st;
+                    $totalVessels += $cnt;
+                    if (str_contains($st, 'dock') || str_contains($st, 'berth')) {
+                        $vesselStatusCounts['Docked / Berthing'] += $cnt;
+                    } elseif (str_contains($st, 'maint') || str_contains($st, 'repair')) {
+                        $vesselStatusCounts['Under Maintenance'] += $cnt;
+                    } else {
+                        $vesselStatusCounts['Active / Sailing'] += $cnt;
+                        $activeVessels += $cnt;
+                    }
+                }
+
+                $vcRows = DB::table('vessel')
+                    ->whereNotNull('customer_id')
+                    ->selectRaw('customer_id, COUNT(*) as total')
+                    ->groupBy('customer_id')
+                    ->get();
+                foreach ($vcRows as $vcr) {
+                    $cid = (int) $vcr->customer_id;
+                    if (isset($customersMap[$cid])) {
+                        $customersMap[$cid]['vessel_count'] = (int) $vcr->total;
+                    }
+                }
+            }
+
+            // 7. Customer Rankings (Top 25)
+            $customerRankings = array_values($customersMap);
+            usort($customerRankings, function ($a, $b) {
+                if ($b['container_count'] !== $a['container_count']) {
+                    return $b['container_count'] <=> $a['container_count'];
+                }
+                return $b['total_movements'] <=> $a['total_movements'];
+            });
+            $customerRankings = array_slice($customerRankings, 0, 25);
+
+            // 8. Financial / Billing Summary
+            if ($this->schemaHasTable('invoices')) {
+                $invQ = DB::table('invoices');
+                if ($periodStartDate !== null) {
+                    $invQ->whereDate('issue_date', '>=', $periodStartDate);
+                }
+                if ($selectedCustomerId !== null) {
+                    $invQ->where('customer_id', $selectedCustomerId);
+                }
+                $invAgg = (clone $invQ)->selectRaw("COUNT(*) as cnt, COALESCE(SUM(grand_total), 0) as gt, COALESCE(SUM(paid_amount), 0) as pa")->first();
+                $invCnt = (int) ($invAgg->cnt ?? 0);
+                if ($invCnt > 0) {
+                    $financeSummary['has_invoices'] = true;
+                    $financeSummary['total_invoices'] = $invCnt;
+                    $financeSummary['grand_total'] = (float) ($invAgg->gt ?? 0);
+                    $financeSummary['paid_amount'] = (float) ($invAgg->pa ?? 0);
+
+                    $stRows = (clone $invQ)->selectRaw("LOWER(TRIM(COALESCE(status, 'draft'))) as st, COUNT(*) as cnt, COALESCE(SUM(grand_total), 0) as amt")
+                        ->groupByRaw("LOWER(TRIM(COALESCE(status, 'draft')))")
+                        ->get();
+                    foreach ($stRows as $sr) {
+                        $st = (string) $sr->st;
+                        $amt = (float) $sr->amt;
+                        if (str_contains($st, 'overdue')) {
+                            $financeSummary['overdue_amount'] += $amt;
+                        } elseif (!str_contains($st, 'paid') && !str_contains($st, 'lunas') && !str_contains($st, 'cancel')) {
+                            $financeSummary['unpaid_amount'] += $amt;
+                        }
+                        $financeSummary['status_breakdown'][] = [
+                            'label' => ucfirst($st),
+                            'count' => (int) $sr->cnt,
+                            'amount' => $amt,
+                        ];
+                    }
+
+                    $tyRows = (clone $invQ)->selectRaw("COALESCE(NULLIF(TRIM(invoice_type), ''), 'umum') as ty, COUNT(*) as cnt, COALESCE(SUM(grand_total), 0) as amt")
+                        ->groupByRaw("COALESCE(NULLIF(TRIM(invoice_type), ''), 'umum')")
+                        ->orderByDesc('amt')
+                        ->get();
+                    foreach ($tyRows as $tr) {
+                        $financeSummary['type_breakdown'][] = [
+                            'label' => strtoupper(str_replace('_', ' ', (string) $tr->ty)),
+                            'count' => (int) $tr->cnt,
+                            'amount' => (float) $tr->amt,
+                        ];
+                    }
+                }
             }
         }
 
-        // 9. Financial Revenue Breakdown
-        $revenueStacking = $activeInYard * 150000 * 5;
-        $revenueLift = $totalGateMovements * 175000;
-        $revenueStuffing = collect($filteredContainers)->filter(fn($c) => stripos($c['keterangan'] ?? '', 'stuffing') !== false || stripos($c['status'] ?? '', 'Full') !== false)->count() * 250000;
-        $revenueStripping = collect($filteredContainers)->filter(fn($c) => stripos($c['keterangan'] ?? '', 'stripping') !== false || stripos($c['status'] ?? '', 'Empty') !== false)->count() * 250000;
-        $revenueStorage = $activeInYard * 100000 * 3;
-        $revenueCleaning = collect($filteredContainers)->filter(fn($c) => stripos($c['grade'] ?? '', 'Food') !== false)->count() * 120000;
+        $totalOut = $totalDelivery + $totalRelokasi;
+        $totalGateMovements = $totalReceiving + $totalOut;
+        $yardOccupancyRate = $totalCapacity > 0
+            ? min(100, round(($occupiedSlots / $totalCapacity) * 100, 1))
+            : 0;
 
-        $totalEstimatedRevenue = $revenueStacking + $revenueLift + $revenueStuffing + $revenueStripping + $revenueStorage + $revenueCleaning;
-
-        $revenueBreakdown = [
-            'Stacking & Yard Storage' => $revenueStacking + $revenueStorage,
-            'Lift-On / Lift-Off (Gate Fee)' => $revenueLift,
-            'Stuffing & Stripping Services' => $revenueStuffing + $revenueStripping,
-            'Washing, Cleaning & Inspection' => $revenueCleaning,
-        ];
-
-        $paymentStatusBreakdown = [
-            'Paid (Lunas)' => round($totalEstimatedRevenue * 0.78),
-            'Pending (Proses Bayar)' => round($totalEstimatedRevenue * 0.17),
-            'Overdue (Tunggakan)' => round($totalEstimatedRevenue * 0.05),
-        ];
-
-        $totalDepoCapacity = 500;
-        $yardOccupancyRate = min(100, round(($activeInYard / max(1, $totalDepoCapacity)) * 100, 1));
-
-        $data = [
-            'title' => 'Laporan & Grafik Analitik Depo | Super Admin - Cipta Sinergi Sejahtera',
-            'customersList' => $this->getCustomersList(),
-            'allCustomers' => $allCustomers,
-            'masterContainers' => $filteredContainers,
-            'receivingRecords' => $filteredReceiving,
-            'deliveryRecords' => $filteredDelivery,
-            'allVessels' => $filteredVessels,
-            'customerVolumeMap' => $customerVolumeMap,
-            'selectedPeriod' => $selectedPeriod,
-            'selectedCustomer' => $selectedCustomer,
-            'activeTab' => $activeTab,
+        return Inertia::render('Super/Reports', [
+            'title' => 'Pusat Laporan & Analitik Depo | ' . $ctx['titleSuffix'],
+            'reportRole' => $ctx['role'],
+            'reportUrls' => $ctx['urls'],
+            'filters' => [
+                'period' => $selectedPeriod,
+                'customer' => $selectedCustomerId !== null ? (string) $selectedCustomerId : 'all',
+                'tab' => $activeTab,
+            ],
+            'periodLabel' => $periodLabel,
+            'currentMonthLabel' => $currentMonthLabel,
+            'currentYear' => $now->year,
+            'customersOptions' => $customersOptions,
             'kpi' => [
                 'total_containers' => $totalContainers,
                 'active_in_yard' => $activeInYard,
                 'outbound_containers' => $outboundContainers,
                 'total_receiving' => $totalReceiving,
                 'total_delivery' => $totalDelivery,
+                'total_relokasi' => $totalRelokasi,
+                'total_out' => $totalOut,
                 'total_gate_movements' => $totalGateMovements,
-                'total_customers' => $totalCustomersCount,
-                'active_customers' => $activeCustomersCount,
-                'total_vessels' => $totalVesselsCount,
-                'active_vessels' => $activeVesselsCount,
-                'total_estimated_revenue' => $totalEstimatedRevenue,
+                'total_customers' => $totalCustomers,
+                'active_customers' => $activeCustomers,
+                'total_vessels' => $totalVessels,
+                'active_vessels' => $activeVessels,
+                'occupied_slots' => $occupiedSlots,
+                'total_capacity' => $totalCapacity,
                 'yard_occupancy_rate' => $yardOccupancyRate,
+                'washing_count' => $washingCount,
+                'damage_count' => $damageCount,
             ],
-            'chartData' => [
-                'sizes' => [
-                    'labels' => array_keys($sizeCounts),
-                    'data' => array_values($sizeCounts),
-                ],
-                'statuses' => [
-                    'labels' => array_keys($statusCounts),
-                    'data' => array_values($statusCounts),
-                ],
-                'grades' => [
-                    'labels' => array_keys($gradeCounts),
-                    'data' => array_values($gradeCounts),
-                ],
-                'blocks' => [
-                    'labels' => array_keys($blockCounts),
-                    'data' => array_values($blockCounts),
-                ],
-                'shifts' => [
-                    'labels' => ['Shift 1 (08:00 - 16:00)', 'Shift 2 (16:00 - 00:00)', 'Shift 3 (00:00 - 08:00)'],
-                    'receiving' => array_values($shiftReceiving),
-                    'delivery' => array_values($shiftDelivery),
-                ],
-                'gateTimeline' => [
-                    'labels' => array_map(fn($d) => date('d M', strtotime($d)), $allDates),
-                    'receiving' => $timelineReceiving,
-                    'delivery' => $timelineDelivery,
-                ],
-                'customerRanking' => [
-                    'labels' => array_slice(array_column($customerVolumeMap, 'name'), 0, 7),
-                    'containers' => array_slice(array_column($customerVolumeMap, 'container_count'), 0, 7),
-                    'vessels' => array_slice(array_column($customerVolumeMap, 'vessel_count'), 0, 7),
-                    'movements' => array_slice(array_column($customerVolumeMap, 'total_movements'), 0, 7),
-                ],
-                'vesselStatus' => [
-                    'labels' => array_keys($vesselStatusCounts),
-                    'data' => array_values($vesselStatusCounts),
-                ],
-                'revenueCategories' => [
-                    'labels' => array_keys($revenueBreakdown),
-                    'data' => array_values($revenueBreakdown),
-                ],
-                'paymentStatuses' => [
-                    'labels' => array_keys($paymentStatusBreakdown),
-                    'data' => array_values($paymentStatusBreakdown),
-                ],
-            ]
+            'charts' => [
+                'sizes' => $sizeDist,
+                'grades' => $gradeDist,
+                'categories' => $categoryDist,
+                'shifts' => array_values($shiftStats),
+                'gateTimeline' => $gateTimeline,
+                'vesselStatus' => collect($vesselStatusCounts)
+                    ->map(fn ($cnt, $lbl) => ['label' => $lbl, 'count' => $cnt])
+                    ->values()
+                    ->all(),
+            ],
+            'yardBlocks' => $yardBlocks,
+            'customerRankings' => $customerRankings,
+            'recentLolo' => $recentLolo,
+            'financeSummary' => $financeSummary,
+        ]);
+    }
+
+    // =========================================================================
+    // LAPORAN PER KAPAL / VESSEL REPORT
+    // =========================================================================
+    private function resolveVesselReportDateRange(Request $request): array
+    {
+        $period = strtolower(trim((string) $request->input('period', 'all')));
+        if (!in_array($period, ['all', 'today', '7days', 'this_month', 'this_year', 'custom'], true)) {
+            $period = 'all';
+        }
+
+        $now = now('Asia/Jakarta');
+        $startDate = null;
+        $endDate = null;
+        $monthNames = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        $currentMonthLabel = ($monthNames[$now->month] ?? $now->format('F')) . ' ' . $now->year;
+
+        if ($period === 'today') {
+            $startDate = $now->toDateString();
+            $endDate = $now->toDateString();
+            $periodLabel = 'Hari Ini (' . $now->format('d/m/Y') . ')';
+        } elseif ($period === '7days') {
+            $startDate = $now->copy()->subDays(6)->toDateString();
+            $endDate = $now->toDateString();
+            $periodLabel = '7 Hari Terakhir (' . $now->copy()->subDays(6)->format('d/m/Y') . ' - ' . $now->format('d/m/Y') . ')';
+        } elseif ($period === 'this_month') {
+            $startDate = $now->copy()->startOfMonth()->toDateString();
+            $endDate = $now->copy()->endOfMonth()->toDateString();
+            $periodLabel = 'Bulan Ini (' . $currentMonthLabel . ')';
+        } elseif ($period === 'this_year') {
+            $startDate = $now->copy()->startOfYear()->toDateString();
+            $endDate = $now->copy()->endOfYear()->toDateString();
+            $periodLabel = 'Tahun Berjalan ' . $now->year;
+        } elseif ($period === 'custom') {
+            $rawStart = trim((string) $request->input('start_date', ''));
+            $rawEnd = trim((string) $request->input('end_date', ''));
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawStart)) {
+                $startDate = $rawStart;
+            }
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawEnd)) {
+                $endDate = $rawEnd;
+            }
+            if ($startDate && $endDate && $startDate > $endDate) {
+                [$startDate, $endDate] = [$endDate, $startDate];
+            }
+            if ($startDate && $endDate) {
+                $periodLabel = date('d/m/Y', strtotime($startDate)) . ' - ' . date('d/m/Y', strtotime($endDate));
+            } elseif ($startDate) {
+                $periodLabel = 'Mulai ' . date('d/m/Y', strtotime($startDate));
+            } elseif ($endDate) {
+                $periodLabel = 'Hingga ' . date('d/m/Y', strtotime($endDate));
+            } else {
+                $periodLabel = 'Rentang Kustom';
+            }
+        } else {
+            $periodLabel = 'Semua Periode';
+        }
+
+        return [
+            'period' => $period,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+            'period_label' => $periodLabel,
+            'current_month_label' => $currentMonthLabel,
+            'current_year' => $now->year,
+        ];
+    }
+
+    private function queryVesselReportData(Request $request, bool $forExport = false): array
+    {
+        $range = $this->resolveVesselReportDateRange($request);
+        $rawCustomer = trim((string) $request->input('customer', 'all'));
+        $selectedCustomerId = ($rawCustomer !== '' && $rawCustomer !== 'all' && ctype_digit($rawCustomer))
+            ? (int) $rawCustomer
+            : null;
+        $movement = strtolower(trim((string) $request->input('movement', 'all')));
+        if (!in_array($movement, ['all', 'receiving', 'delivery', 'relokasi'], true)) {
+            $movement = 'all';
+        }
+        $search = trim((string) $request->input('search', ''));
+        $perPage = (int) $request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100], true)) {
+            $perPage = 15;
+        }
+        $page = max(1, (int) $request->input('page', 1));
+
+        $customersOptions = [];
+        $kpi = [
+            'total_vessels' => 0,
+            'total_boxes' => 0,
+            'total_teus' => 0.0,
+            'receiving_boxes' => 0,
+            'delivery_boxes' => 0,
+            'relokasi_boxes' => 0,
+            'out_boxes' => 0,
+            'empty_boxes' => 0,
+            'full_boxes' => 0,
+        ];
+        $records = [
+            'data' => [],
+            'current_page' => 1,
+            'last_page' => 1,
+            'per_page' => $perPage,
+            'total' => 0,
+            'from' => 0,
+            'to' => 0,
         ];
 
-        return inertia_view('super.reports', $data);
+        if ($this->isDatabaseConnected()) {
+            if ($this->schemaHasTable('customer')) {
+                $custRows = DB::table('customer')
+                    ->select(['customer_id', 'name', 'short_name'])
+                    ->orderBy('name')
+                    ->get();
+                foreach ($custRows as $cr) {
+                    $customersOptions[] = [
+                        'id' => (int) $cr->customer_id,
+                        'name' => trim((string) ($cr->name ?: $cr->short_name ?: 'Customer #' . $cr->customer_id)),
+                    ];
+                }
+            }
+
+            if ($this->schemaHasTable('container_lolo')) {
+                $hasCustCol = $this->schemaHasColumn('container_lolo', 'customer_id');
+                $hasTglShift = $this->schemaHasColumn('container_lolo', 'tanggal_shift');
+                $hasLoloDetail = $this->schemaHasTable('container_lolo_detail');
+                $hasDetail = $this->schemaHasTable('container_detail');
+                $hasSize = $this->schemaHasTable('container_size');
+                $hasTeusCol = $hasSize && $this->schemaHasColumn('container_size', 'teus');
+                $hasDetailStatus = $hasLoloDetail && $this->schemaHasColumn('container_lolo_detail', 'status');
+                $hasLoloStatus = $this->schemaHasColumn('container_lolo', 'status');
+                $hasCustomerTbl = $hasCustCol && $this->schemaHasTable('customer');
+
+                $dateExpr = $hasTglShift ? 'DATE(COALESCE(cl.tanggal_shift, cl.created_at))' : 'DATE(cl.created_at)';
+                $statusExpr = $hasDetailStatus
+                    ? ($hasLoloStatus ? "UPPER(TRIM(COALESCE(NULLIF(cld.status, ''), cl.status, '')))" : "UPPER(TRIM(COALESCE(cld.status, '')))")
+                    : ($hasLoloStatus ? "UPPER(TRIM(COALESCE(cl.status, '')))" : "''");
+                $sizeExpr = $hasSize ? "COALESCE(cs.size_category, cs.code, '')" : "''";
+                $teusExpr = $hasTeusCol
+                    ? "COALESCE(NULLIF(cs.teus, 0), CASE WHEN {$sizeExpr} LIKE '%45%' THEN 2.25 WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' THEN 2.0 ELSE 1.0 END)"
+                    : "CASE WHEN {$sizeExpr} LIKE '%45%' THEN 2.25 WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' THEN 2.0 ELSE 1.0 END";
+
+                $baseQ = DB::table('container_lolo as cl')
+                    ->whereNotNull('cl.vessel')
+                    ->whereRaw("TRIM(cl.vessel) != ''")
+                    ->whereRaw("TRIM(cl.vessel) != '-'");
+
+                if ($hasLoloDetail) {
+                    $baseQ->leftJoin('container_lolo_detail as cld', 'cld.lolo_id', '=', 'cl.lolo_id');
+                    if ($hasDetail) {
+                        $baseQ->leftJoin('container_detail as cd', 'cd.container_id', '=', 'cld.container_id');
+                        if ($hasSize) {
+                            $baseQ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
+                        }
+                    }
+                }
+                if ($hasCustomerTbl) {
+                    $baseQ->leftJoin('customer as cust', 'cust.customer_id', '=', 'cl.customer_id');
+                }
+
+                if ($range['start_date']) {
+                    $baseQ->whereRaw("{$dateExpr} >= ?", [$range['start_date']]);
+                }
+                if ($range['end_date']) {
+                    $baseQ->whereRaw("{$dateExpr} <= ?", [$range['end_date']]);
+                }
+                if ($selectedCustomerId !== null && $hasCustCol) {
+                    $baseQ->where('cl.customer_id', $selectedCustomerId);
+                }
+                if ($movement === 'receiving') {
+                    $baseQ->whereRaw("LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%rec%'");
+                } elseif ($movement === 'delivery') {
+                    $baseQ->whereRaw("LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%del%'");
+                } elseif ($movement === 'relokasi') {
+                    $baseQ->whereRaw("LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%relok%'");
+                }
+                if ($search !== '') {
+                    $baseQ->whereRaw('TRIM(cl.vessel) LIKE ?', ['%' . $search . '%']);
+                }
+
+                // Global KPI aggregation
+                $kpiRow = (clone $baseQ)->selectRaw("
+                    COUNT(DISTINCT TRIM(cl.vessel)) as total_vessels,
+                    COUNT(*) as total_boxes,
+                    COALESCE(SUM({$teusExpr}), 0) as total_teus,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%relok%' THEN 0 WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%del%' OR LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%dlv%' OR LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%out%' THEN 0 ELSE 1 END) as receiving_boxes,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%del%' OR LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%dlv%' THEN 1 ELSE 0 END) as delivery_boxes,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%relok%' THEN 1 ELSE 0 END) as relokasi_boxes,
+                    SUM(CASE WHEN {$statusExpr} LIKE '%FULL%' OR {$statusExpr} LIKE '%FCL%' OR {$statusExpr} LIKE '%LOAD%' THEN 1 ELSE 0 END) as full_boxes,
+                    SUM(CASE WHEN {$statusExpr} LIKE '%FULL%' OR {$statusExpr} LIKE '%FCL%' OR {$statusExpr} LIKE '%LOAD%' THEN 0 ELSE 1 END) as empty_boxes
+                ")->first();
+
+                $kpi['total_vessels'] = (int) ($kpiRow->total_vessels ?? 0);
+                $kpi['total_boxes'] = (int) ($kpiRow->total_boxes ?? 0);
+                $kpi['total_teus'] = round((float) ($kpiRow->total_teus ?? 0), 2);
+                $kpi['receiving_boxes'] = (int) ($kpiRow->receiving_boxes ?? 0);
+                $kpi['delivery_boxes'] = (int) ($kpiRow->delivery_boxes ?? 0);
+                $kpi['relokasi_boxes'] = (int) ($kpiRow->relokasi_boxes ?? 0);
+                $kpi['out_boxes'] = $kpi['delivery_boxes'] + $kpi['relokasi_boxes'];
+                $kpi['full_boxes'] = (int) ($kpiRow->full_boxes ?? 0);
+                $kpi['empty_boxes'] = (int) ($kpiRow->empty_boxes ?? 0);
+
+                $custConcatExpr = $hasCustomerTbl
+                    ? "GROUP_CONCAT(DISTINCT NULLIF(TRIM(COALESCE(NULLIF(cust.short_name, ''), cust.name)), '') ORDER BY cust.name SEPARATOR ', ')"
+                    : "''";
+
+                $groupQ = (clone $baseQ)->selectRaw("
+                    TRIM(cl.vessel) as vessel_name,
+                    {$custConcatExpr} as customers,
+                    COUNT(*) as total_boxes,
+                    COALESCE(SUM({$teusExpr}), 0) as total_teus,
+                    SUM(CASE WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' OR {$sizeExpr} LIKE '%45%' THEN 0 ELSE 1 END) as box_20,
+                    SUM(CASE WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' OR {$sizeExpr} LIKE '%45%' THEN 1 ELSE 0 END) as box_40_plus,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%relok%' THEN 0 WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%del%' OR LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%dlv%' OR LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%out%' THEN 0 ELSE 1 END) as receiving_boxes,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%del%' OR LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%dlv%' THEN 1 ELSE 0 END) as delivery_boxes,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%relok%' THEN 1 ELSE 0 END) as relokasi_boxes,
+                    SUM(CASE WHEN {$statusExpr} LIKE '%FULL%' OR {$statusExpr} LIKE '%FCL%' OR {$statusExpr} LIKE '%LOAD%' THEN 1 ELSE 0 END) as full_boxes,
+                    SUM(CASE WHEN {$statusExpr} LIKE '%FULL%' OR {$statusExpr} LIKE '%FCL%' OR {$statusExpr} LIKE '%LOAD%' THEN 0 ELSE 1 END) as empty_boxes,
+                    MIN({$dateExpr}) as first_date,
+                    MAX({$dateExpr}) as last_date
+                ")
+                    ->groupByRaw('TRIM(cl.vessel)')
+                    ->orderByDesc('last_date')
+                    ->orderByDesc('total_boxes')
+                    ->orderBy('vessel_name');
+
+                $totalGrouped = $kpi['total_vessels'];
+
+                if ($forExport) {
+                    $rows = $groupQ->limit(2000)->get();
+                    $records['data'] = $rows->map(fn ($r) => [
+                        'vessel_name' => (string) $r->vessel_name,
+                        'customers' => (string) ($r->customers ?: '-'),
+                        'total_boxes' => (int) $r->total_boxes,
+                        'total_teus' => round((float) $r->total_teus, 2),
+                        'box_20' => (int) $r->box_20,
+                        'box_40_plus' => (int) $r->box_40_plus,
+                        'receiving_boxes' => (int) $r->receiving_boxes,
+                        'delivery_boxes' => (int) $r->delivery_boxes,
+                        'relokasi_boxes' => (int) $r->relokasi_boxes,
+                        'empty_boxes' => (int) $r->empty_boxes,
+                        'full_boxes' => (int) $r->full_boxes,
+                        'first_date' => $r->first_date ? date('d/m/Y', strtotime((string) $r->first_date)) : '-',
+                        'last_date' => $r->last_date ? date('d/m/Y', strtotime((string) $r->last_date)) : '-',
+                    ])->values()->all();
+                    $records['total'] = $totalGrouped;
+                } else {
+                    $lastPage = max(1, (int) ceil($totalGrouped / $perPage));
+                    $safePage = min($page, $lastPage);
+                    $offset = ($safePage - 1) * $perPage;
+                    $rows = $groupQ->offset($offset)->limit($perPage)->get();
+
+                    $items = $rows->map(fn ($r) => [
+                        'vessel_name' => (string) $r->vessel_name,
+                        'customers' => (string) ($r->customers ?: '-'),
+                        'total_boxes' => (int) $r->total_boxes,
+                        'total_teus' => round((float) $r->total_teus, 2),
+                        'box_20' => (int) $r->box_20,
+                        'box_40_plus' => (int) $r->box_40_plus,
+                        'receiving_boxes' => (int) $r->receiving_boxes,
+                        'delivery_boxes' => (int) $r->delivery_boxes,
+                        'relokasi_boxes' => (int) $r->relokasi_boxes,
+                        'empty_boxes' => (int) $r->empty_boxes,
+                        'full_boxes' => (int) $r->full_boxes,
+                        'first_date' => $r->first_date ? date('d/m/Y', strtotime((string) $r->first_date)) : '-',
+                        'last_date' => $r->last_date ? date('d/m/Y', strtotime((string) $r->last_date)) : '-',
+                    ])->values()->all();
+
+                    $records = [
+                        'data' => $items,
+                        'current_page' => $safePage,
+                        'last_page' => $lastPage,
+                        'per_page' => $perPage,
+                        'total' => $totalGrouped,
+                        'from' => $totalGrouped > 0 ? $offset + 1 : 0,
+                        'to' => $totalGrouped > 0 ? $offset + count($items) : 0,
+                    ];
+                }
+            }
+        }
+
+        return [
+            'records' => $records,
+            'kpi' => $kpi,
+            'customersOptions' => $customersOptions,
+            'periodLabel' => $range['period_label'],
+            'currentMonthLabel' => $range['current_month_label'],
+            'currentYear' => $range['current_year'],
+            'filters' => [
+                'period' => $range['period'],
+                'start_date' => $range['start_date'] ?? '',
+                'end_date' => $range['end_date'] ?? '',
+                'customer' => $selectedCustomerId !== null ? (string) $selectedCustomerId : 'all',
+                'movement' => $movement,
+                'search' => $search,
+                'per_page' => $perPage,
+            ],
+        ];
+    }
+
+    public function reports_vessel(Request $request)
+    {
+        $ctx = $this->reportContext();
+        $payload = $this->queryVesselReportData($request, false);
+
+        return Inertia::render('Super/ReportVessel', array_merge($payload, [
+            'title' => 'Laporan Per Kapal | ' . $ctx['titleSuffix'],
+            'reportRole' => $ctx['role'],
+            'reportUrls' => $ctx['urls'],
+        ]));
+    }
+
+    public function reports_vessel_data(Request $request)
+    {
+        return response()->json($this->queryVesselReportData($request, false));
+    }
+
+    private function queryVesselDetailData(Request $request, bool $forExport = false): array
+    {
+        $vesselName = trim((string) $request->input('vessel', ''));
+        $range = $this->resolveVesselReportDateRange($request);
+        $rawCustomer = trim((string) $request->input('customer', 'all'));
+        $selectedCustomerId = ($rawCustomer !== '' && $rawCustomer !== 'all' && ctype_digit($rawCustomer))
+            ? (int) $rawCustomer
+            : null;
+        $movement = strtolower(trim((string) $request->input('movement', 'all')));
+        if (!in_array($movement, ['all', 'receiving', 'delivery', 'relokasi'], true)) {
+            $movement = 'all';
+        }
+        $search = trim((string) $request->input('search', ''));
+        $perPage = (int) $request->input('per_page', 25);
+        if (!in_array($perPage, [15, 25, 50, 100], true)) {
+            $perPage = 25;
+        }
+        $page = max(1, (int) $request->input('page', 1));
+
+        $customersOptions = [];
+        $summary = [
+            'total_boxes' => 0,
+            'total_teus' => 0.0,
+            'box_20' => 0,
+            'box_40_plus' => 0,
+            'receiving_boxes' => 0,
+            'delivery_boxes' => 0,
+            'relokasi_boxes' => 0,
+            'out_boxes' => 0,
+            'empty_boxes' => 0,
+            'full_boxes' => 0,
+            'customers' => '-',
+            'first_date' => '-',
+            'last_date' => '-',
+        ];
+        $records = [
+            'data' => [],
+            'current_page' => 1,
+            'last_page' => 1,
+            'per_page' => $perPage,
+            'total' => 0,
+            'from' => 0,
+            'to' => 0,
+        ];
+
+        if ($this->isDatabaseConnected()) {
+            if ($this->schemaHasTable('customer')) {
+                $custRows = DB::table('customer')
+                    ->select(['customer_id', 'name', 'short_name'])
+                    ->orderBy('name')
+                    ->get();
+                foreach ($custRows as $cr) {
+                    $customersOptions[] = [
+                        'id' => (int) $cr->customer_id,
+                        'name' => trim((string) ($cr->name ?: $cr->short_name ?: 'Customer #' . $cr->customer_id)),
+                    ];
+                }
+            }
+
+            if ($vesselName !== '' && $this->schemaHasTable('container_lolo')) {
+                $hasCustCol = $this->schemaHasColumn('container_lolo', 'customer_id');
+                $hasTglShift = $this->schemaHasColumn('container_lolo', 'tanggal_shift');
+                $hasShiftCol = $this->schemaHasColumn('container_lolo', 'shift');
+                $hasRoCol = $this->schemaHasColumn('container_lolo', 'ro_number');
+                $hasDoCol = $this->schemaHasColumn('container_lolo', 'do_number');
+                $hasNopolCol = $this->schemaHasColumn('container_lolo', 'nomor_polisi');
+                $hasPolCol = $this->schemaHasColumn('container_lolo', 'pol');
+                $hasPodCol = $this->schemaHasColumn('container_lolo', 'pod');
+                $hasLoloStatus = $this->schemaHasColumn('container_lolo', 'status');
+                $hasLoloDetail = $this->schemaHasTable('container_lolo_detail');
+                $hasContainer = $this->schemaHasTable('container');
+                $hasDetail = $this->schemaHasTable('container_detail');
+                $hasSize = $this->schemaHasTable('container_size');
+                $hasTeusCol = $hasSize && $this->schemaHasColumn('container_size', 'teus');
+                $hasCustomerTbl = $hasCustCol && $this->schemaHasTable('customer');
+                $hasDetailStatus = $hasLoloDetail && $this->schemaHasColumn('container_lolo_detail', 'status');
+
+                $dateExpr = $hasTglShift ? 'DATE(COALESCE(cl.tanggal_shift, cl.created_at))' : 'DATE(cl.created_at)';
+                $statusExpr = $hasDetailStatus
+                    ? ($hasLoloStatus ? "UPPER(TRIM(COALESCE(NULLIF(cld.status, ''), cl.status, '')))" : "UPPER(TRIM(COALESCE(cld.status, '')))")
+                    : ($hasLoloStatus ? "UPPER(TRIM(COALESCE(cl.status, '')))" : "''");
+                $sizeExpr = $hasSize ? "COALESCE(cs.size_category, cs.code, '')" : "''";
+                $teusExpr = $hasTeusCol
+                    ? "COALESCE(NULLIF(cs.teus, 0), CASE WHEN {$sizeExpr} LIKE '%45%' THEN 2.25 WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' THEN 2.0 ELSE 1.0 END)"
+                    : "CASE WHEN {$sizeExpr} LIKE '%45%' THEN 2.25 WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' THEN 2.0 ELSE 1.0 END";
+
+                $baseQ = DB::table('container_lolo as cl')
+                    ->whereRaw('TRIM(cl.vessel) = ?', [$vesselName]);
+
+                if ($hasLoloDetail) {
+                    $baseQ->leftJoin('container_lolo_detail as cld', 'cld.lolo_id', '=', 'cl.lolo_id');
+                    if ($hasContainer) {
+                        $baseQ->leftJoin('container as c', 'c.container_id', '=', 'cld.container_id');
+                    }
+                    if ($hasDetail) {
+                        $baseQ->leftJoin('container_detail as cd', 'cd.container_id', '=', 'cld.container_id');
+                        if ($hasSize) {
+                            $baseQ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
+                        }
+                    }
+                }
+                if ($hasCustomerTbl) {
+                    $baseQ->leftJoin('customer as cust', 'cust.customer_id', '=', 'cl.customer_id');
+                }
+
+                if ($range['start_date']) {
+                    $baseQ->whereRaw("{$dateExpr} >= ?", [$range['start_date']]);
+                }
+                if ($range['end_date']) {
+                    $baseQ->whereRaw("{$dateExpr} <= ?", [$range['end_date']]);
+                }
+                if ($selectedCustomerId !== null && $hasCustCol) {
+                    $baseQ->where('cl.customer_id', $selectedCustomerId);
+                }
+                if ($movement === 'receiving') {
+                    $baseQ->whereRaw("LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%rec%'");
+                } elseif ($movement === 'delivery') {
+                    $baseQ->whereRaw("LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%del%'");
+                } elseif ($movement === 'relokasi') {
+                    $baseQ->whereRaw("LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%relok%'");
+                }
+
+                if ($search !== '') {
+                    $like = '%' . $search . '%';
+                    $baseQ->where(function ($sub) use ($like, $hasLoloDetail, $hasContainer, $hasRoCol, $hasDoCol, $hasNopolCol, $hasCustomerTbl) {
+                        $sub->whereRaw('CAST(cl.lolo_id AS CHAR) LIKE ?', [$like]);
+                        if ($hasLoloDetail && $hasContainer) {
+                            $sub->orWhere('c.container_number', 'like', $like);
+                        }
+                        if ($hasRoCol) {
+                            $sub->orWhere('cl.ro_number', 'like', $like);
+                        }
+                        if ($hasDoCol) {
+                            $sub->orWhere('cl.do_number', 'like', $like);
+                        }
+                        if ($hasNopolCol) {
+                            $sub->orWhere('cl.nomor_polisi', 'like', $like);
+                        }
+                        if ($hasCustomerTbl) {
+                            $sub->orWhere('cust.name', 'like', $like)
+                                ->orWhere('cust.short_name', 'like', $like);
+                        }
+                    });
+                }
+
+                $custConcatExpr = $hasCustomerTbl
+                    ? "GROUP_CONCAT(DISTINCT NULLIF(TRIM(COALESCE(NULLIF(cust.short_name, ''), cust.name)), '') ORDER BY cust.name SEPARATOR ', ')"
+                    : "''";
+
+                $sumRow = (clone $baseQ)->selectRaw("
+                    COUNT(*) as total_boxes,
+                    COALESCE(SUM({$teusExpr}), 0) as total_teus,
+                    SUM(CASE WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' OR {$sizeExpr} LIKE '%45%' THEN 0 ELSE 1 END) as box_20,
+                    SUM(CASE WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' OR {$sizeExpr} LIKE '%45%' THEN 1 ELSE 0 END) as box_40_plus,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%relok%' THEN 0 WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%del%' OR LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%dlv%' OR LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%out%' THEN 0 ELSE 1 END) as receiving_boxes,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%del%' OR LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%dlv%' THEN 1 ELSE 0 END) as delivery_boxes,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%relok%' THEN 1 ELSE 0 END) as relokasi_boxes,
+                    SUM(CASE WHEN {$statusExpr} LIKE '%FULL%' OR {$statusExpr} LIKE '%FCL%' OR {$statusExpr} LIKE '%LOAD%' THEN 1 ELSE 0 END) as full_boxes,
+                    SUM(CASE WHEN {$statusExpr} LIKE '%FULL%' OR {$statusExpr} LIKE '%FCL%' OR {$statusExpr} LIKE '%LOAD%' THEN 0 ELSE 1 END) as empty_boxes,
+                    {$custConcatExpr} as customers,
+                    MIN({$dateExpr}) as first_date,
+                    MAX({$dateExpr}) as last_date
+                ")->first();
+
+                $summary['total_boxes'] = (int) ($sumRow->total_boxes ?? 0);
+                $summary['total_teus'] = round((float) ($sumRow->total_teus ?? 0), 2);
+                $summary['box_20'] = (int) ($sumRow->box_20 ?? 0);
+                $summary['box_40_plus'] = (int) ($sumRow->box_40_plus ?? 0);
+                $summary['receiving_boxes'] = (int) ($sumRow->receiving_boxes ?? 0);
+                $summary['delivery_boxes'] = (int) ($sumRow->delivery_boxes ?? 0);
+                $summary['relokasi_boxes'] = (int) ($sumRow->relokasi_boxes ?? 0);
+                $summary['out_boxes'] = $summary['delivery_boxes'] + $summary['relokasi_boxes'];
+                $summary['full_boxes'] = (int) ($sumRow->full_boxes ?? 0);
+                $summary['empty_boxes'] = (int) ($sumRow->empty_boxes ?? 0);
+                $summary['customers'] = trim((string) ($sumRow->customers ?? '')) !== '' ? (string) $sumRow->customers : '-';
+                $summary['first_date'] = $sumRow && $sumRow->first_date ? date('d/m/Y', strtotime((string) $sumRow->first_date)) : '-';
+                $summary['last_date'] = $sumRow && $sumRow->last_date ? date('d/m/Y', strtotime((string) $sumRow->last_date)) : '-';
+
+                $selects = [
+                    'cl.lolo_id',
+                    'cl.movement_type',
+                    $hasTglShift ? 'cl.tanggal_shift' : DB::raw('cl.created_at as tanggal_shift'),
+                    $hasShiftCol ? 'cl.shift' : DB::raw("'-' as shift"),
+                    $hasRoCol ? 'cl.ro_number' : DB::raw("'-' as ro_number"),
+                    $hasDoCol ? 'cl.do_number' : DB::raw("'-' as do_number"),
+                    $hasNopolCol ? 'cl.nomor_polisi' : DB::raw("'-' as nomor_polisi"),
+                    $hasPolCol ? 'cl.pol' : DB::raw("'-' as pol"),
+                    $hasPodCol ? 'cl.pod' : DB::raw("'-' as pod"),
+                    ($hasLoloDetail && $hasContainer) ? 'c.container_id' : DB::raw('NULL as container_id'),
+                    ($hasLoloDetail && $hasContainer) ? 'c.container_number' : DB::raw("'-' as container_number"),
+                    ($hasLoloDetail && $hasDetail && $hasSize) ? 'cs.code as size_code' : DB::raw("'-' as size_code"),
+                    $hasDetailStatus ? 'cld.status as status' : ($hasLoloStatus ? 'cl.status as status' : DB::raw("'-' as status")),
+                    $hasCustomerTbl ? DB::raw("COALESCE(NULLIF(cust.short_name, ''), cust.name, '-') as customer_name") : DB::raw("'-' as customer_name"),
+                ];
+
+                $listQ = (clone $baseQ)->select($selects)->orderByRaw("{$dateExpr} DESC")->orderByDesc('cl.lolo_id');
+                $totalRows = $summary['total_boxes'];
+
+                $mapRow = fn ($r) => [
+                    'lolo_id' => (int) $r->lolo_id,
+                    'container_id' => $r->container_id ? (int) $r->container_id : null,
+                    'container_number' => (string) ($r->container_number ?: '-'),
+                    'size_code' => (string) ($r->size_code ?: '-'),
+                    'status' => (string) ($r->status ?: '-'),
+                    'movement_type' => (string) ($r->movement_type ?: 'Receiving'),
+                    'tanggal' => $r->tanggal_shift ? date('d/m/Y', strtotime((string) $r->tanggal_shift)) : '-',
+                    'shift' => (string) ($r->shift ?: '-'),
+                    'customer_name' => (string) ($r->customer_name ?: '-'),
+                    'ro_number' => (string) ($r->ro_number ?: '-'),
+                    'do_number' => (string) ($r->do_number ?: '-'),
+                    'nomor_polisi' => (string) ($r->nomor_polisi ?: '-'),
+                    'pol' => (string) ($r->pol ?: '-'),
+                    'pod' => (string) ($r->pod ?: '-'),
+                ];
+
+                if ($forExport) {
+                    $rows = $listQ->limit(5000)->get();
+                    $records['data'] = $rows->map($mapRow)->values()->all();
+                    $records['total'] = $totalRows;
+                } else {
+                    $lastPage = max(1, (int) ceil($totalRows / $perPage));
+                    $safePage = min($page, $lastPage);
+                    $offset = ($safePage - 1) * $perPage;
+                    $rows = $listQ->offset($offset)->limit($perPage)->get();
+                    $items = $rows->map($mapRow)->values()->all();
+
+                    $records = [
+                        'data' => $items,
+                        'current_page' => $safePage,
+                        'last_page' => $lastPage,
+                        'per_page' => $perPage,
+                        'total' => $totalRows,
+                        'from' => $totalRows > 0 ? $offset + 1 : 0,
+                        'to' => $totalRows > 0 ? $offset + count($items) : 0,
+                    ];
+                }
+            }
+        }
+
+        return [
+            'vessel' => $vesselName,
+            'records' => $records,
+            'summary' => $summary,
+            'customersOptions' => $customersOptions,
+            'periodLabel' => $range['period_label'],
+            'currentMonthLabel' => $range['current_month_label'],
+            'currentYear' => $range['current_year'],
+            'filters' => [
+                'period' => $range['period'],
+                'start_date' => $range['start_date'] ?? '',
+                'end_date' => $range['end_date'] ?? '',
+                'customer' => $selectedCustomerId !== null ? (string) $selectedCustomerId : 'all',
+                'movement' => $movement,
+                'search' => $search,
+                'per_page' => $perPage,
+            ],
+        ];
+    }
+
+    public function reports_vessel_detail_open(Request $request)
+    {
+        $ctx = $this->reportContext();
+        $vesselName = trim((string) $request->input('vessel', ''));
+        if ($vesselName === '') {
+            return redirect()->route($ctx['routePrefix'] . 'reports.vessel')
+                ->with('error', 'Nama kapal tidak ditemukan.');
+        }
+
+        $period = strtolower(trim((string) $request->input('period', 'all')));
+        if (!in_array($period, ['all', 'today', '7days', 'this_month', 'this_year', 'custom'], true)) {
+            $period = 'all';
+        }
+        $movement = strtolower(trim((string) $request->input('movement', 'all')));
+        if (!in_array($movement, ['all', 'receiving', 'delivery', 'relokasi'], true)) {
+            $movement = 'all';
+        }
+
+        $request->session()->put($ctx['sessionPrefix'] . 'vessel_detail', [
+            'vessel' => $vesselName,
+            'period' => $period,
+            'start_date' => trim((string) $request->input('start_date', '')),
+            'end_date' => trim((string) $request->input('end_date', '')),
+            'customer' => trim((string) $request->input('customer', 'all')) ?: 'all',
+            'movement' => $movement,
+            'search' => '',
+            'per_page' => 25,
+        ]);
+
+        return redirect()->route($ctx['routePrefix'] . 'reports.vessel.detail');
+    }
+
+    public function reports_vessel_detail(Request $request)
+    {
+        $ctx = $this->reportContext();
+        $state = $request->session()->get($ctx['sessionPrefix'] . 'vessel_detail', []);
+        $vesselName = trim((string) (is_array($state) ? ($state['vessel'] ?? '') : ''));
+        if ($vesselName === '') {
+            return redirect()->route($ctx['routePrefix'] . 'reports.vessel')
+                ->with('error', 'Silakan pilih kapal terlebih dahulu.');
+        }
+
+        $detailRequest = Request::create($request->getPathInfo(), 'POST', $state);
+        $payload = $this->queryVesselDetailData($detailRequest, false);
+
+        return Inertia::render('Super/ReportVesselDetail', array_merge($payload, [
+            'title' => "Rincian Kapal {$vesselName} | " . $ctx['titleSuffix'],
+            'reportRole' => $ctx['role'],
+            'reportUrls' => $ctx['urls'],
+        ]));
+    }
+
+    public function reports_vessel_detail_data(Request $request)
+    {
+        $ctx = $this->reportContext();
+        $vesselName = trim((string) $request->input('vessel', ''));
+        if ($vesselName !== '' && $request->hasSession()) {
+            $perPage = (int) $request->input('per_page', 25);
+            if (!in_array($perPage, [15, 25, 50, 100], true)) {
+                $perPage = 25;
+            }
+            $period = strtolower(trim((string) $request->input('period', 'all')));
+            if (!in_array($period, ['all', 'today', '7days', 'this_month', 'this_year', 'custom'], true)) {
+                $period = 'all';
+            }
+            $movement = strtolower(trim((string) $request->input('movement', 'all')));
+            if (!in_array($movement, ['all', 'receiving', 'delivery', 'relokasi'], true)) {
+                $movement = 'all';
+            }
+            $request->session()->put($ctx['sessionPrefix'] . 'vessel_detail', [
+                'vessel' => $vesselName,
+                'period' => $period,
+                'start_date' => trim((string) $request->input('start_date', '')),
+                'end_date' => trim((string) $request->input('end_date', '')),
+                'customer' => trim((string) $request->input('customer', 'all')) ?: 'all',
+                'movement' => $movement,
+                'search' => trim((string) $request->input('search', '')),
+                'per_page' => $perPage,
+            ]);
+        }
+
+        return response()->json($this->queryVesselDetailData($request, false));
+    }
+
+    public function reports_vessel_detail_export(Request $request)
+    {
+        $payload = $this->queryVesselDetailData($request, true);
+        $vesselName = $payload['vessel'] ?: 'Kapal';
+        $rows = $payload['records']['data'] ?? [];
+        $summary = $payload['summary'] ?? [];
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Rincian Kapal');
+
+        $sheet->setCellValue('A1', 'RINCIAN PERGERAKAN KONTAINER KAPAL: ' . strtoupper($vesselName));
+        $sheet->mergeCells('A1:M1');
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13);
+
+        $sheet->setCellValue(
+            'A2',
+            'Periode: ' . ($payload['periodLabel'] ?? 'Semua Periode')
+            . ' | Customer: ' . ($summary['customers'] ?? '-')
+            . ' | Total: ' . ($summary['total_boxes'] ?? 0) . ' Box (' . ($summary['total_teus'] ?? 0) . ' TEUS)'
+        );
+        $sheet->mergeCells('A2:M2');
+
+        $headers = [
+            'A4' => 'No',
+            'B4' => 'LOLO #',
+            'C4' => 'No. Kontainer',
+            'D4' => 'Size',
+            'E4' => 'Status',
+            'F4' => 'Movement',
+            'G4' => 'Tanggal',
+            'H4' => 'Shift',
+            'I4' => 'Customer',
+            'J4' => 'RO / DO',
+            'K4' => 'POL',
+            'L4' => 'POD',
+            'M4' => 'Nopol',
+        ];
+        foreach ($headers as $cell => $text) {
+            $sheet->setCellValue($cell, $text);
+        }
+        $sheet->getStyle('A4:M4')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '01156D']],
+            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER],
+        ]);
+
+        $rNum = 5;
+        foreach ($rows as $idx => $row) {
+            $mov = strtolower((string) ($row['movement_type'] ?? ''));
+            $roDo = str_contains($mov, 'del') ? ($row['do_number'] ?? '-') : ($row['ro_number'] ?? '-');
+            $sheet->setCellValue('A' . $rNum, $idx + 1);
+            $sheet->setCellValue('B' . $rNum, '#' . $row['lolo_id']);
+            $sheet->setCellValue('C' . $rNum, $row['container_number']);
+            $sheet->setCellValue('D' . $rNum, $row['size_code']);
+            $sheet->setCellValue('E' . $rNum, $row['status']);
+            $sheet->setCellValue('F' . $rNum, $row['movement_type']);
+            $sheet->setCellValue('G' . $rNum, $row['tanggal']);
+            $sheet->setCellValue('H' . $rNum, $row['shift']);
+            $sheet->setCellValue('I' . $rNum, $row['customer_name']);
+            $sheet->setCellValue('J' . $rNum, $roDo);
+            $sheet->setCellValue('K' . $rNum, $row['pol']);
+            $sheet->setCellValue('L' . $rNum, $row['pod']);
+            $sheet->setCellValue('M' . $rNum, $row['nomor_polisi']);
+            $rNum++;
+        }
+
+        $sheet->setCellValue('A' . $rNum, '');
+        $sheet->setCellValue('B' . $rNum, 'TOTAL');
+        $sheet->setCellValue('C' . $rNum, ($summary['total_boxes'] ?? 0) . ' Box');
+        $sheet->setCellValue('D' . $rNum, ($summary['total_teus'] ?? 0) . ' TEUS');
+        $sheet->setCellValue('E' . $rNum, 'E: ' . ($summary['empty_boxes'] ?? 0) . ' / F: ' . ($summary['full_boxes'] ?? 0));
+        $sheet->setCellValue('F' . $rNum, 'In: ' . ($summary['receiving_boxes'] ?? 0) . ' | Del: ' . ($summary['delivery_boxes'] ?? 0) . ' | Rel: ' . ($summary['relokasi_boxes'] ?? 0));
+        $sheet->mergeCells("F{$rNum}:M{$rNum}");
+        $sheet->getStyle("A{$rNum}:M{$rNum}")->applyFromArray([
+            'font' => ['bold' => true],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => 'DCE1EA']],
+        ]);
+
+        foreach (range('A', 'M') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $slug = trim((string) preg_replace('/[^a-z0-9]+/i', '-', $vesselName), '-');
+        $slug = strtolower($slug !== '' ? substr($slug, 0, 40) : 'kapal');
+        $fileName = "rincian-kapal-{$slug}-" . date('Ymd-His') . '.xlsx';
+        $writer = new Xlsx($spreadsheet);
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    public function reports_vessel_export(Request $request)
+    {
+        $payload = $this->queryVesselReportData($request, true);
+        $rows = $payload['records']['data'] ?? [];
+        $kpi = $payload['kpi'] ?? [];
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Laporan Per Kapal');
+
+        $sheet->setCellValue('A1', 'LAPORAN PERGERAKAN KONTAINER PER KAPAL');
+        $sheet->mergeCells('A1:L1');
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13);
+
+        $sheet->setCellValue('A2', 'Periode: ' . ($payload['periodLabel'] ?? 'Semua Periode'));
+        $sheet->mergeCells('A2:L2');
+
+        $headers = [
+            'A4' => 'No',
+            'B4' => 'Nama Kapal / Vessel',
+            'C4' => 'Customer',
+            'D4' => 'Total Box',
+            'E4' => 'TEUS',
+            'F4' => '20ft',
+            'G4' => '40ft+',
+            'H4' => 'Empty',
+            'I4' => 'Full',
+            'J4' => 'Receiving',
+            'K4' => 'Delivery',
+            'L4' => 'Relokasi',
+            'M4' => 'Mulai Aktivitas',
+            'N4' => 'Terakhir Aktivitas',
+        ];
+        foreach ($headers as $cell => $text) {
+            $sheet->setCellValue($cell, $text);
+        }
+        $sheet->getStyle('A4:N4')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '01156D']],
+            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER],
+        ]);
+
+        $rNum = 5;
+        foreach ($rows as $idx => $row) {
+            $sheet->setCellValue('A' . $rNum, $idx + 1);
+            $sheet->setCellValue('B' . $rNum, $row['vessel_name']);
+            $sheet->setCellValue('C' . $rNum, $row['customers']);
+            $sheet->setCellValue('D' . $rNum, $row['total_boxes']);
+            $sheet->setCellValue('E' . $rNum, $row['total_teus']);
+            $sheet->setCellValue('F' . $rNum, $row['box_20']);
+            $sheet->setCellValue('G' . $rNum, $row['box_40_plus']);
+            $sheet->setCellValue('H' . $rNum, $row['empty_boxes']);
+            $sheet->setCellValue('I' . $rNum, $row['full_boxes']);
+            $sheet->setCellValue('J' . $rNum, $row['receiving_boxes']);
+            $sheet->setCellValue('K' . $rNum, $row['delivery_boxes']);
+            $sheet->setCellValue('L' . $rNum, $row['relokasi_boxes']);
+            $sheet->setCellValue('M' . $rNum, $row['first_date']);
+            $sheet->setCellValue('N' . $rNum, $row['last_date']);
+            $rNum++;
+        }
+
+        $sheet->setCellValue('A' . $rNum, '');
+        $sheet->setCellValue('B' . $rNum, 'GRAND TOTAL');
+        $sheet->setCellValue('C' . $rNum, ($kpi['total_vessels'] ?? 0) . ' Kapal');
+        $sheet->setCellValue('D' . $rNum, $kpi['total_boxes'] ?? 0);
+        $sheet->setCellValue('E' . $rNum, $kpi['total_teus'] ?? 0);
+        $sheet->setCellValue('F' . $rNum, '');
+        $sheet->setCellValue('G' . $rNum, '');
+        $sheet->setCellValue('H' . $rNum, $kpi['empty_boxes'] ?? 0);
+        $sheet->setCellValue('I' . $rNum, $kpi['full_boxes'] ?? 0);
+        $sheet->setCellValue('J' . $rNum, $kpi['receiving_boxes'] ?? 0);
+        $sheet->setCellValue('K' . $rNum, $kpi['delivery_boxes'] ?? 0);
+        $sheet->setCellValue('L' . $rNum, $kpi['relokasi_boxes'] ?? 0);
+        $sheet->getStyle("A{$rNum}:N{$rNum}")->applyFromArray([
+            'font' => ['bold' => true],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => 'DCE1EA']],
+        ]);
+
+        foreach (range('A', 'N') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $fileName = 'laporan-per-kapal-' . date('Ymd-His') . '.xlsx';
+        $writer = new Xlsx($spreadsheet);
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    // =========================================================================
+    // LAPORAN PER MLO
+    // =========================================================================
+    private function queryMloReportData(Request $request, bool $forExport = false): array
+    {
+        $range = $this->resolveVesselReportDateRange($request);
+        $rawCustomer = trim((string) $request->input('customer', 'all'));
+        $selectedCustomerId = ($rawCustomer !== '' && $rawCustomer !== 'all' && ctype_digit($rawCustomer))
+            ? (int) $rawCustomer
+            : null;
+        $movement = strtolower(trim((string) $request->input('movement', 'all')));
+        if (!in_array($movement, ['all', 'receiving', 'delivery', 'relokasi'], true)) {
+            $movement = 'all';
+        }
+        $search = trim((string) $request->input('search', ''));
+        $perPage = (int) $request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100], true)) {
+            $perPage = 15;
+        }
+        $page = max(1, (int) $request->input('page', 1));
+
+        $customersOptions = [];
+        $kpi = [
+            'total_mlo' => 0,
+            'total_master_containers' => 0,
+            'total_boxes' => 0,
+            'total_teus' => 0.0,
+            'receiving_boxes' => 0,
+            'delivery_boxes' => 0,
+            'relokasi_boxes' => 0,
+            'out_boxes' => 0,
+            'empty_boxes' => 0,
+            'full_boxes' => 0,
+        ];
+        $records = [
+            'data' => [],
+            'current_page' => 1,
+            'last_page' => 1,
+            'per_page' => $perPage,
+            'total' => 0,
+            'from' => 0,
+            'to' => 0,
+        ];
+
+        if ($this->isDatabaseConnected()) {
+            if ($this->schemaHasTable('customer')) {
+                $custRows = DB::table('customer')
+                    ->select(['customer_id', 'name', 'short_name'])
+                    ->orderBy('name')
+                    ->get();
+                foreach ($custRows as $cr) {
+                    $customersOptions[] = [
+                        'id' => (int) $cr->customer_id,
+                        'name' => trim((string) ($cr->name ?: $cr->short_name ?: 'Customer #' . $cr->customer_id)),
+                    ];
+                }
+            }
+
+            if ($this->schemaHasTable('container_mlo')) {
+                $hasSecond = $this->schemaHasColumn('container_mlo', 'mlo_second_name');
+                $hasFull = $this->schemaHasColumn('container_mlo', 'mlo_full_name');
+                $hasDetail = $this->schemaHasTable('container_detail') && $this->schemaHasColumn('container_detail', 'container_mlo_id');
+
+                $mloQ = DB::table('container_mlo');
+                if ($search !== '') {
+                    $like = '%' . $search . '%';
+                    $mloQ->where(function ($sub) use ($like, $hasSecond, $hasFull) {
+                        $sub->where('mlo_name', 'like', $like);
+                        if ($hasSecond) {
+                            $sub->orWhere('mlo_second_name', 'like', $like);
+                        }
+                        if ($hasFull) {
+                            $sub->orWhere('mlo_full_name', 'like', $like);
+                        }
+                    });
+                }
+
+                $mloSelects = ['mlo_id', 'mlo_name'];
+                $mloSelects[] = $hasSecond ? 'mlo_second_name' : DB::raw("NULL as mlo_second_name");
+                $mloSelects[] = $hasFull ? 'mlo_full_name' : DB::raw("NULL as mlo_full_name");
+                $mloRows = $mloQ->select($mloSelects)->orderBy('mlo_name')->get();
+
+                $masterCounts = [];
+                if ($hasDetail) {
+                    $mcRows = DB::table('container_detail')
+                        ->whereNotNull('container_mlo_id')
+                        ->selectRaw('container_mlo_id, COUNT(DISTINCT container_id) as master_cnt')
+                        ->groupBy('container_mlo_id')
+                        ->get();
+                    foreach ($mcRows as $mc) {
+                        $masterCounts[(int) $mc->container_mlo_id] = (int) $mc->master_cnt;
+                    }
+                }
+
+                $loloAgg = [];
+                if ($hasDetail && $this->schemaHasTable('container_lolo') && $this->schemaHasTable('container_lolo_detail')) {
+                    $hasCustCol = $this->schemaHasColumn('container_lolo', 'customer_id');
+                    $hasTglShift = $this->schemaHasColumn('container_lolo', 'tanggal_shift');
+                    $hasLoloCond = $this->schemaHasColumn('container_lolo', 'condition');
+                    $hasDetailStatus = $this->schemaHasColumn('container_lolo_detail', 'status');
+                    $hasSize = $this->schemaHasTable('container_size');
+                    $hasTeusCol = $hasSize && $this->schemaHasColumn('container_size', 'teus');
+                    $hasCustomerTbl = $hasCustCol && $this->schemaHasTable('customer');
+
+                    $dateExpr = $hasTglShift ? 'DATE(COALESCE(cl.tanggal_shift, cl.created_at))' : 'DATE(cl.created_at)';
+                    $fullCondParts = [];
+                    if ($hasDetailStatus) {
+                        $fullCondParts[] = "UPPER(TRIM(COALESCE(cld.status, ''))) LIKE '%FULL%'";
+                        $fullCondParts[] = "UPPER(TRIM(COALESCE(cld.status, ''))) LIKE '%STUFF%'";
+                        $fullCondParts[] = "UPPER(TRIM(COALESCE(cld.status, ''))) LIKE '%FCL%'";
+                        $fullCondParts[] = "UPPER(TRIM(COALESCE(cld.status, ''))) LIKE '%LOAD%'";
+                    }
+                    if ($hasLoloCond) {
+                        $fullCondParts[] = "LOWER(TRIM(COALESCE(cl.condition, ''))) LIKE '%stuff%'";
+                        $fullCondParts[] = "LOWER(TRIM(COALESCE(cl.condition, ''))) LIKE '%full%'";
+                    }
+                    $isFullSql = !empty($fullCondParts) ? ('(' . implode(' OR ', $fullCondParts) . ')') : '0 = 1';
+                    $sizeExpr = $hasSize ? "COALESCE(cs.size_category, cs.code, '')" : "''";
+                    $teusExpr = $hasTeusCol
+                        ? "COALESCE(NULLIF(cs.teus, 0), CASE WHEN {$sizeExpr} LIKE '%45%' THEN 2.25 WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' THEN 2.0 ELSE 1.0 END)"
+                        : "CASE WHEN {$sizeExpr} LIKE '%45%' THEN 2.25 WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' THEN 2.0 ELSE 1.0 END";
+                    $custConcatExpr = $hasCustomerTbl
+                        ? "GROUP_CONCAT(DISTINCT NULLIF(TRIM(COALESCE(NULLIF(cust.short_name, ''), cust.name)), '') ORDER BY cust.name SEPARATOR ', ')"
+                        : "''";
+
+                    $aggQ = DB::table('container_lolo_detail as cld')
+                        ->join('container_lolo as cl', 'cl.lolo_id', '=', 'cld.lolo_id')
+                        ->join('container_detail as cd', 'cd.container_id', '=', 'cld.container_id')
+                        ->whereNotNull('cd.container_mlo_id');
+
+                    if ($hasSize) {
+                        $aggQ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
+                    }
+                    if ($hasCustomerTbl) {
+                        $aggQ->leftJoin('customer as cust', 'cust.customer_id', '=', 'cl.customer_id');
+                    }
+
+                    if ($range['start_date']) {
+                        $aggQ->whereRaw("{$dateExpr} >= ?", [$range['start_date']]);
+                    }
+                    if ($range['end_date']) {
+                        $aggQ->whereRaw("{$dateExpr} <= ?", [$range['end_date']]);
+                    }
+                    if ($selectedCustomerId !== null && $hasCustCol) {
+                        $aggQ->where('cl.customer_id', $selectedCustomerId);
+                    }
+                    if ($movement === 'receiving') {
+                        $aggQ->whereRaw("LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%rec%'");
+                    } elseif ($movement === 'delivery') {
+                        $aggQ->whereRaw("LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%del%'");
+                    } elseif ($movement === 'relokasi') {
+                        $aggQ->whereRaw("LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%relok%'");
+                    }
+
+                    $aggRows = $aggQ->selectRaw("
+                        cd.container_mlo_id as mlo_id,
+                        {$custConcatExpr} as customers,
+                        COUNT(*) as total_boxes,
+                        COALESCE(SUM({$teusExpr}), 0) as total_teus,
+                        SUM(CASE WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' OR {$sizeExpr} LIKE '%45%' THEN 0 ELSE 1 END) as box_20,
+                        SUM(CASE WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' OR {$sizeExpr} LIKE '%45%' THEN 1 ELSE 0 END) as box_40_plus,
+                        SUM(CASE WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%relok%' THEN 0 WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%del%' OR LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%dlv%' OR LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%out%' THEN 0 ELSE 1 END) as receiving_boxes,
+                        SUM(CASE WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%del%' OR LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%dlv%' THEN 1 ELSE 0 END) as delivery_boxes,
+                        SUM(CASE WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%relok%' THEN 1 ELSE 0 END) as relokasi_boxes,
+                        SUM(CASE WHEN {$isFullSql} THEN 1 ELSE 0 END) as full_boxes,
+                        SUM(CASE WHEN {$isFullSql} THEN 0 ELSE 1 END) as empty_boxes,
+                        MIN({$dateExpr}) as first_date,
+                        MAX({$dateExpr}) as last_date
+                    ")
+                        ->groupBy('cd.container_mlo_id')
+                        ->get();
+
+                    foreach ($aggRows as $ar) {
+                        $loloAgg[(int) $ar->mlo_id] = $ar;
+                    }
+                }
+
+                $hasMovementFilter = ($range['period'] !== 'all' || $selectedCustomerId !== null || $movement !== 'all');
+                $combined = [];
+                foreach ($mloRows as $mr) {
+                    $id = (int) $mr->mlo_id;
+                    $ar = $loloAgg[$id] ?? null;
+                    $totalBoxes = (int) ($ar->total_boxes ?? 0);
+                    if ($hasMovementFilter && $totalBoxes === 0) {
+                        continue;
+                    }
+                    $masterCnt = (int) ($masterCounts[$id] ?? 0);
+                    $totalTeus = round((float) ($ar->total_teus ?? 0), 2);
+                    $box20 = (int) ($ar->box_20 ?? 0);
+                    $box40Plus = (int) ($ar->box_40_plus ?? 0);
+                    $recBoxes = (int) ($ar->receiving_boxes ?? 0);
+                    $delBoxes = (int) ($ar->delivery_boxes ?? 0);
+                    $relBoxes = (int) ($ar->relokasi_boxes ?? 0);
+                    $emptyBoxes = (int) ($ar->empty_boxes ?? 0);
+                    $fullBoxes = (int) ($ar->full_boxes ?? 0);
+
+                    $kpi['total_mlo']++;
+                    $kpi['total_master_containers'] += $masterCnt;
+                    $kpi['total_boxes'] += $totalBoxes;
+                    $kpi['total_teus'] += $totalTeus;
+                    $kpi['receiving_boxes'] += $recBoxes;
+                    $kpi['delivery_boxes'] += $delBoxes;
+                    $kpi['relokasi_boxes'] += $relBoxes;
+                    $kpi['empty_boxes'] += $emptyBoxes;
+                    $kpi['full_boxes'] += $fullBoxes;
+
+                    $combined[] = [
+                        'mlo_id' => $id,
+                        'mlo_name' => (string) $mr->mlo_name,
+                        'mlo_second_name' => (string) ($mr->mlo_second_name ?? ''),
+                        'mlo_full_name' => (string) ($mr->mlo_full_name ?? ''),
+                        'customers' => trim((string) ($ar->customers ?? '')) !== '' ? (string) $ar->customers : '-',
+                        'master_containers' => $masterCnt,
+                        'total_boxes' => $totalBoxes,
+                        'total_teus' => $totalTeus,
+                        'box_20' => $box20,
+                        'box_40_plus' => $box40Plus,
+                        'receiving_boxes' => $recBoxes,
+                        'delivery_boxes' => $delBoxes,
+                        'relokasi_boxes' => $relBoxes,
+                        'empty_boxes' => $emptyBoxes,
+                        'full_boxes' => $fullBoxes,
+                        'first_date' => ($ar && $ar->first_date) ? date('d/m/Y', strtotime((string) $ar->first_date)) : '-',
+                        'last_date' => ($ar && $ar->last_date) ? date('d/m/Y', strtotime((string) $ar->last_date)) : '-',
+                        'last_date_sort' => ($ar && $ar->last_date) ? (string) $ar->last_date : '',
+                    ];
+                }
+
+                $kpi['total_teus'] = round($kpi['total_teus'], 2);
+                $kpi['out_boxes'] = $kpi['delivery_boxes'] + $kpi['relokasi_boxes'];
+
+                usort($combined, function ($a, $b) {
+                    $dateCmp = strcmp($b['last_date_sort'], $a['last_date_sort']);
+                    if ($dateCmp !== 0) {
+                        return $dateCmp;
+                    }
+                    if ($b['total_boxes'] !== $a['total_boxes']) {
+                        return $b['total_boxes'] <=> $a['total_boxes'];
+                    }
+                    if ($b['master_containers'] !== $a['master_containers']) {
+                        return $b['master_containers'] <=> $a['master_containers'];
+                    }
+                    return strcmp($a['mlo_name'], $b['mlo_name']);
+                });
+
+                $totalGrouped = count($combined);
+                if ($forExport) {
+                    $records['data'] = $combined;
+                    $records['total'] = $totalGrouped;
+                } else {
+                    $lastPage = max(1, (int) ceil($totalGrouped / $perPage));
+                    $safePage = min($page, $lastPage);
+                    $offset = ($safePage - 1) * $perPage;
+                    $items = array_slice($combined, $offset, $perPage);
+                    $records = [
+                        'data' => $items,
+                        'current_page' => $safePage,
+                        'last_page' => $lastPage,
+                        'per_page' => $perPage,
+                        'total' => $totalGrouped,
+                        'from' => $totalGrouped > 0 ? $offset + 1 : 0,
+                        'to' => $totalGrouped > 0 ? $offset + count($items) : 0,
+                    ];
+                }
+            }
+        }
+
+        return [
+            'records' => $records,
+            'kpi' => $kpi,
+            'customersOptions' => $customersOptions,
+            'periodLabel' => $range['period_label'],
+            'currentMonthLabel' => $range['current_month_label'],
+            'currentYear' => $range['current_year'],
+            'filters' => [
+                'period' => $range['period'],
+                'start_date' => $range['start_date'] ?? '',
+                'end_date' => $range['end_date'] ?? '',
+                'customer' => $selectedCustomerId !== null ? (string) $selectedCustomerId : 'all',
+                'movement' => $movement,
+                'search' => $search,
+                'per_page' => $perPage,
+            ],
+        ];
+    }
+
+    public function reports_mlo(Request $request)
+    {
+        $ctx = $this->reportContext();
+        $payload = $this->queryMloReportData($request, false);
+
+        return Inertia::render('Super/ReportMlo', array_merge($payload, [
+            'title' => 'Laporan Per MLO | ' . $ctx['titleSuffix'],
+            'reportRole' => $ctx['role'],
+            'reportUrls' => $ctx['urls'],
+        ]));
+    }
+
+    public function reports_mlo_data(Request $request)
+    {
+        return response()->json($this->queryMloReportData($request, false));
+    }
+
+    public function reports_mlo_export(Request $request)
+    {
+        $payload = $this->queryMloReportData($request, true);
+        $rows = $payload['records']['data'] ?? [];
+        $kpi = $payload['kpi'] ?? [];
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Laporan Per MLO');
+
+        $sheet->setCellValue('A1', 'LAPORAN PERGERAKAN KONTAINER PER MLO');
+        $sheet->mergeCells('A1:O1');
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13);
+
+        $sheet->setCellValue('A2', 'Periode: ' . ($payload['periodLabel'] ?? 'Semua Periode'));
+        $sheet->mergeCells('A2:O2');
+
+        $headers = [
+            'A4' => 'No',
+            'B4' => 'Nama MLO',
+            'C4' => 'Customer',
+            'D4' => 'Master Kontainer',
+            'E4' => 'Total Box',
+            'F4' => 'TEUS',
+            'G4' => '20ft',
+            'H4' => '40ft+',
+            'I4' => 'Empty',
+            'J4' => 'Full',
+            'K4' => 'Receiving',
+            'L4' => 'Delivery',
+            'M4' => 'Relokasi',
+            'N4' => 'Mulai Aktivitas',
+            'O4' => 'Terakhir Aktivitas',
+        ];
+        foreach ($headers as $cell => $text) {
+            $sheet->setCellValue($cell, $text);
+        }
+        $sheet->getStyle('A4:O4')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '01156D']],
+            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER],
+        ]);
+
+        $rNum = 5;
+        foreach ($rows as $idx => $row) {
+            $sheet->setCellValue('A' . $rNum, $idx + 1);
+            $sheet->setCellValue('B' . $rNum, $row['mlo_name']);
+            $sheet->setCellValue('C' . $rNum, $row['customers']);
+            $sheet->setCellValue('D' . $rNum, $row['master_containers']);
+            $sheet->setCellValue('E' . $rNum, $row['total_boxes']);
+            $sheet->setCellValue('F' . $rNum, $row['total_teus']);
+            $sheet->setCellValue('G' . $rNum, $row['box_20']);
+            $sheet->setCellValue('H' . $rNum, $row['box_40_plus']);
+            $sheet->setCellValue('I' . $rNum, $row['empty_boxes']);
+            $sheet->setCellValue('J' . $rNum, $row['full_boxes']);
+            $sheet->setCellValue('K' . $rNum, $row['receiving_boxes']);
+            $sheet->setCellValue('L' . $rNum, $row['delivery_boxes']);
+            $sheet->setCellValue('M' . $rNum, $row['relokasi_boxes']);
+            $sheet->setCellValue('N' . $rNum, $row['first_date']);
+            $sheet->setCellValue('O' . $rNum, $row['last_date']);
+            $rNum++;
+        }
+
+        $sheet->setCellValue('A' . $rNum, '');
+        $sheet->setCellValue('B' . $rNum, 'GRAND TOTAL');
+        $sheet->setCellValue('C' . $rNum, ($kpi['total_mlo'] ?? 0) . ' MLO');
+        $sheet->setCellValue('D' . $rNum, $kpi['total_master_containers'] ?? 0);
+        $sheet->setCellValue('E' . $rNum, $kpi['total_boxes'] ?? 0);
+        $sheet->setCellValue('F' . $rNum, $kpi['total_teus'] ?? 0);
+        $sheet->setCellValue('G' . $rNum, '');
+        $sheet->setCellValue('H' . $rNum, '');
+        $sheet->setCellValue('I' . $rNum, $kpi['empty_boxes'] ?? 0);
+        $sheet->setCellValue('J' . $rNum, $kpi['full_boxes'] ?? 0);
+        $sheet->setCellValue('K' . $rNum, $kpi['receiving_boxes'] ?? 0);
+        $sheet->setCellValue('L' . $rNum, $kpi['delivery_boxes'] ?? 0);
+        $sheet->setCellValue('M' . $rNum, $kpi['relokasi_boxes'] ?? 0);
+        $sheet->getStyle("A{$rNum}:O{$rNum}")->applyFromArray([
+            'font' => ['bold' => true],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => 'DCE1EA']],
+        ]);
+
+        foreach (range('A', 'O') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $fileName = 'laporan-per-mlo-' . date('Ymd-His') . '.xlsx';
+        $writer = new Xlsx($spreadsheet);
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    private function queryMloDetailData(Request $request, bool $forExport = false): array
+    {
+        $mloId = (int) $request->input('mlo_id', 0);
+        $range = $this->resolveVesselReportDateRange($request);
+        $rawCustomer = trim((string) $request->input('customer', 'all'));
+        $selectedCustomerId = ($rawCustomer !== '' && $rawCustomer !== 'all' && ctype_digit($rawCustomer))
+            ? (int) $rawCustomer
+            : null;
+        $movement = strtolower(trim((string) $request->input('movement', 'all')));
+        if (!in_array($movement, ['all', 'receiving', 'delivery', 'relokasi'], true)) {
+            $movement = 'all';
+        }
+        $search = trim((string) $request->input('search', ''));
+        $perPage = (int) $request->input('per_page', 25);
+        if (!in_array($perPage, [15, 25, 50, 100], true)) {
+            $perPage = 25;
+        }
+        $page = max(1, (int) $request->input('page', 1));
+
+        $mloInfo = null;
+        $customersOptions = [];
+        $summary = [
+            'master_containers' => 0,
+            'total_boxes' => 0,
+            'total_teus' => 0.0,
+            'box_20' => 0,
+            'box_40_plus' => 0,
+            'receiving_boxes' => 0,
+            'delivery_boxes' => 0,
+            'relokasi_boxes' => 0,
+            'out_boxes' => 0,
+            'empty_boxes' => 0,
+            'full_boxes' => 0,
+            'customers' => '-',
+            'first_date' => '-',
+            'last_date' => '-',
+        ];
+        $records = [
+            'data' => [],
+            'current_page' => 1,
+            'last_page' => 1,
+            'per_page' => $perPage,
+            'total' => 0,
+            'from' => 0,
+            'to' => 0,
+        ];
+
+        if ($this->isDatabaseConnected()) {
+            if ($this->schemaHasTable('customer')) {
+                $custRows = DB::table('customer')
+                    ->select(['customer_id', 'name', 'short_name'])
+                    ->orderBy('name')
+                    ->get();
+                foreach ($custRows as $cr) {
+                    $customersOptions[] = [
+                        'id' => (int) $cr->customer_id,
+                        'name' => trim((string) ($cr->name ?: $cr->short_name ?: 'Customer #' . $cr->customer_id)),
+                    ];
+                }
+            }
+
+            if ($mloId > 0 && $this->schemaHasTable('container_mlo')) {
+                $hasSecond = $this->schemaHasColumn('container_mlo', 'mlo_second_name');
+                $hasFull = $this->schemaHasColumn('container_mlo', 'mlo_full_name');
+                $mloRow = DB::table('container_mlo')->where('mlo_id', $mloId)->first();
+                if ($mloRow) {
+                    $mloInfo = [
+                        'mlo_id' => (int) $mloRow->mlo_id,
+                        'mlo_name' => (string) $mloRow->mlo_name,
+                        'mlo_second_name' => $hasSecond ? (string) ($mloRow->mlo_second_name ?? '') : '',
+                        'mlo_full_name' => $hasFull ? (string) ($mloRow->mlo_full_name ?? '') : '',
+                    ];
+                }
+            }
+
+            $hasDetail = $this->schemaHasTable('container_detail') && $this->schemaHasColumn('container_detail', 'container_mlo_id');
+            if ($mloInfo && $hasDetail) {
+                $summary['master_containers'] = (int) DB::table('container_detail')
+                    ->where('container_mlo_id', $mloId)
+                    ->distinct()
+                    ->count('container_id');
+            }
+
+            if ($mloInfo && $hasDetail && $this->schemaHasTable('container_lolo') && $this->schemaHasTable('container_lolo_detail')) {
+                $hasCustCol = $this->schemaHasColumn('container_lolo', 'customer_id');
+                $hasTglShift = $this->schemaHasColumn('container_lolo', 'tanggal_shift');
+                $hasShiftCol = $this->schemaHasColumn('container_lolo', 'shift');
+                $hasVesselCol = $this->schemaHasColumn('container_lolo', 'vessel');
+                $hasRoCol = $this->schemaHasColumn('container_lolo', 'ro_number');
+                $hasDoCol = $this->schemaHasColumn('container_lolo', 'do_number');
+                $hasNopolCol = $this->schemaHasColumn('container_lolo', 'nomor_polisi');
+                $hasLoloCond = $this->schemaHasColumn('container_lolo', 'condition');
+                $hasDetailStatus = $this->schemaHasColumn('container_lolo_detail', 'status');
+                $hasContainer = $this->schemaHasTable('container');
+                $hasSize = $this->schemaHasTable('container_size');
+                $hasTeusCol = $hasSize && $this->schemaHasColumn('container_size', 'teus');
+                $hasCustomerTbl = $hasCustCol && $this->schemaHasTable('customer');
+
+                $dateExpr = $hasTglShift ? 'DATE(COALESCE(cl.tanggal_shift, cl.created_at))' : 'DATE(cl.created_at)';
+                $fullCondParts = [];
+                if ($hasDetailStatus) {
+                    $fullCondParts[] = "UPPER(TRIM(COALESCE(cld.status, ''))) LIKE '%FULL%'";
+                    $fullCondParts[] = "UPPER(TRIM(COALESCE(cld.status, ''))) LIKE '%STUFF%'";
+                    $fullCondParts[] = "UPPER(TRIM(COALESCE(cld.status, ''))) LIKE '%FCL%'";
+                    $fullCondParts[] = "UPPER(TRIM(COALESCE(cld.status, ''))) LIKE '%LOAD%'";
+                }
+                if ($hasLoloCond) {
+                    $fullCondParts[] = "LOWER(TRIM(COALESCE(cl.condition, ''))) LIKE '%stuff%'";
+                    $fullCondParts[] = "LOWER(TRIM(COALESCE(cl.condition, ''))) LIKE '%full%'";
+                }
+                $isFullSql = !empty($fullCondParts) ? ('(' . implode(' OR ', $fullCondParts) . ')') : '0 = 1';
+                $sizeExpr = $hasSize ? "COALESCE(cs.size_category, cs.code, '')" : "''";
+                $teusExpr = $hasTeusCol
+                    ? "COALESCE(NULLIF(cs.teus, 0), CASE WHEN {$sizeExpr} LIKE '%45%' THEN 2.25 WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' THEN 2.0 ELSE 1.0 END)"
+                    : "CASE WHEN {$sizeExpr} LIKE '%45%' THEN 2.25 WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' THEN 2.0 ELSE 1.0 END";
+
+                $baseQ = DB::table('container_lolo_detail as cld')
+                    ->join('container_lolo as cl', 'cl.lolo_id', '=', 'cld.lolo_id')
+                    ->join('container_detail as cd', 'cd.container_id', '=', 'cld.container_id')
+                    ->where('cd.container_mlo_id', $mloId);
+
+                if ($hasContainer) {
+                    $baseQ->leftJoin('container as c', 'c.container_id', '=', 'cld.container_id');
+                }
+                if ($hasSize) {
+                    $baseQ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
+                }
+                if ($hasCustomerTbl) {
+                    $baseQ->leftJoin('customer as cust', 'cust.customer_id', '=', 'cl.customer_id');
+                }
+
+                if ($range['start_date']) {
+                    $baseQ->whereRaw("{$dateExpr} >= ?", [$range['start_date']]);
+                }
+                if ($range['end_date']) {
+                    $baseQ->whereRaw("{$dateExpr} <= ?", [$range['end_date']]);
+                }
+                if ($selectedCustomerId !== null && $hasCustCol) {
+                    $baseQ->where('cl.customer_id', $selectedCustomerId);
+                }
+                if ($movement === 'receiving') {
+                    $baseQ->whereRaw("LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%rec%'");
+                } elseif ($movement === 'delivery') {
+                    $baseQ->whereRaw("LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%del%'");
+                } elseif ($movement === 'relokasi') {
+                    $baseQ->whereRaw("LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%relok%'");
+                }
+
+                if ($search !== '') {
+                    $like = '%' . $search . '%';
+                    $baseQ->where(function ($sub) use ($like, $hasContainer, $hasVesselCol, $hasRoCol, $hasDoCol, $hasNopolCol, $hasCustomerTbl) {
+                        $sub->whereRaw('CAST(cl.lolo_id AS CHAR) LIKE ?', [$like]);
+                        if ($hasContainer) {
+                            $sub->orWhere('c.container_number', 'like', $like);
+                        }
+                        if ($hasVesselCol) {
+                            $sub->orWhere('cl.vessel', 'like', $like);
+                        }
+                        if ($hasRoCol) {
+                            $sub->orWhere('cl.ro_number', 'like', $like);
+                        }
+                        if ($hasDoCol) {
+                            $sub->orWhere('cl.do_number', 'like', $like);
+                        }
+                        if ($hasNopolCol) {
+                            $sub->orWhere('cl.nomor_polisi', 'like', $like);
+                        }
+                        if ($hasCustomerTbl) {
+                            $sub->orWhere('cust.name', 'like', $like)
+                                ->orWhere('cust.short_name', 'like', $like);
+                        }
+                    });
+                }
+
+                $custConcatExpr = $hasCustomerTbl
+                    ? "GROUP_CONCAT(DISTINCT NULLIF(TRIM(COALESCE(NULLIF(cust.short_name, ''), cust.name)), '') ORDER BY cust.name SEPARATOR ', ')"
+                    : "''";
+
+                $sumRow = (clone $baseQ)->selectRaw("
+                    COUNT(*) as total_boxes,
+                    COALESCE(SUM({$teusExpr}), 0) as total_teus,
+                    SUM(CASE WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' OR {$sizeExpr} LIKE '%45%' THEN 0 ELSE 1 END) as box_20,
+                    SUM(CASE WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' OR {$sizeExpr} LIKE '%45%' THEN 1 ELSE 0 END) as box_40_plus,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%relok%' THEN 0 WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%del%' OR LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%dlv%' OR LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%out%' THEN 0 ELSE 1 END) as receiving_boxes,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%del%' OR LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%dlv%' THEN 1 ELSE 0 END) as delivery_boxes,
+                    SUM(CASE WHEN LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%relok%' THEN 1 ELSE 0 END) as relokasi_boxes,
+                    SUM(CASE WHEN {$isFullSql} THEN 1 ELSE 0 END) as full_boxes,
+                    SUM(CASE WHEN {$isFullSql} THEN 0 ELSE 1 END) as empty_boxes,
+                    {$custConcatExpr} as customers,
+                    MIN({$dateExpr}) as first_date,
+                    MAX({$dateExpr}) as last_date
+                ")->first();
+
+                $summary['total_boxes'] = (int) ($sumRow->total_boxes ?? 0);
+                $summary['total_teus'] = round((float) ($sumRow->total_teus ?? 0), 2);
+                $summary['box_20'] = (int) ($sumRow->box_20 ?? 0);
+                $summary['box_40_plus'] = (int) ($sumRow->box_40_plus ?? 0);
+                $summary['receiving_boxes'] = (int) ($sumRow->receiving_boxes ?? 0);
+                $summary['delivery_boxes'] = (int) ($sumRow->delivery_boxes ?? 0);
+                $summary['relokasi_boxes'] = (int) ($sumRow->relokasi_boxes ?? 0);
+                $summary['out_boxes'] = $summary['delivery_boxes'] + $summary['relokasi_boxes'];
+                $summary['full_boxes'] = (int) ($sumRow->full_boxes ?? 0);
+                $summary['empty_boxes'] = (int) ($sumRow->empty_boxes ?? 0);
+                $summary['customers'] = trim((string) ($sumRow->customers ?? '')) !== '' ? (string) $sumRow->customers : '-';
+                $summary['first_date'] = $sumRow && $sumRow->first_date ? date('d/m/Y', strtotime((string) $sumRow->first_date)) : '-';
+                $summary['last_date'] = $sumRow && $sumRow->last_date ? date('d/m/Y', strtotime((string) $sumRow->last_date)) : '-';
+
+                $selects = [
+                    'cl.lolo_id',
+                    'cl.movement_type',
+                    $hasTglShift ? 'cl.tanggal_shift' : DB::raw('cl.created_at as tanggal_shift'),
+                    $hasShiftCol ? 'cl.shift' : DB::raw("'-' as shift"),
+                    $hasVesselCol ? 'cl.vessel' : DB::raw("'-' as vessel"),
+                    $hasRoCol ? 'cl.ro_number' : DB::raw("'-' as ro_number"),
+                    $hasDoCol ? 'cl.do_number' : DB::raw("'-' as do_number"),
+                    $hasNopolCol ? 'cl.nomor_polisi' : DB::raw("'-' as nomor_polisi"),
+                    $hasContainer ? 'c.container_id' : DB::raw('NULL as container_id'),
+                    $hasContainer ? 'c.container_number' : DB::raw("'-' as container_number"),
+                    $hasSize ? 'cs.code as size_code' : DB::raw("'-' as size_code"),
+                    DB::raw("CASE WHEN {$isFullSql} THEN 'Full' ELSE 'Empty' END as status"),
+                    $hasCustomerTbl ? DB::raw("COALESCE(NULLIF(cust.short_name, ''), cust.name, '-') as customer_name") : DB::raw("'-' as customer_name"),
+                ];
+
+                $listQ = (clone $baseQ)->select($selects)->orderByRaw("{$dateExpr} DESC")->orderByDesc('cl.lolo_id');
+                $totalRows = $summary['total_boxes'];
+
+                $mapRow = fn ($r) => [
+                    'lolo_id' => (int) $r->lolo_id,
+                    'container_id' => $r->container_id ? (int) $r->container_id : null,
+                    'container_number' => (string) ($r->container_number ?: '-'),
+                    'size_code' => (string) ($r->size_code ?: '-'),
+                    'status' => (string) ($r->status ?: '-'),
+                    'movement_type' => (string) ($r->movement_type ?: 'Receiving'),
+                    'vessel' => (string) ($r->vessel ?: '-'),
+                    'tanggal' => $r->tanggal_shift ? date('d/m/Y', strtotime((string) $r->tanggal_shift)) : '-',
+                    'shift' => (string) ($r->shift ?: '-'),
+                    'customer_name' => (string) ($r->customer_name ?: '-'),
+                    'ro_number' => (string) ($r->ro_number ?: '-'),
+                    'do_number' => (string) ($r->do_number ?: '-'),
+                    'nomor_polisi' => (string) ($r->nomor_polisi ?: '-'),
+                ];
+
+                if ($forExport) {
+                    $rows = $listQ->limit(5000)->get();
+                    $records['data'] = $rows->map($mapRow)->values()->all();
+                    $records['total'] = $totalRows;
+                } else {
+                    $lastPage = max(1, (int) ceil($totalRows / $perPage));
+                    $safePage = min($page, $lastPage);
+                    $offset = ($safePage - 1) * $perPage;
+                    $rows = $listQ->offset($offset)->limit($perPage)->get();
+                    $items = $rows->map($mapRow)->values()->all();
+
+                    $records = [
+                        'data' => $items,
+                        'current_page' => $safePage,
+                        'last_page' => $lastPage,
+                        'per_page' => $perPage,
+                        'total' => $totalRows,
+                        'from' => $totalRows > 0 ? $offset + 1 : 0,
+                        'to' => $totalRows > 0 ? $offset + count($items) : 0,
+                    ];
+                }
+            }
+        }
+
+        return [
+            'mlo' => $mloInfo,
+            'mloName' => $mloInfo['mlo_name'] ?? '',
+            'records' => $records,
+            'summary' => $summary,
+            'customersOptions' => $customersOptions,
+            'periodLabel' => $range['period_label'],
+            'currentMonthLabel' => $range['current_month_label'],
+            'currentYear' => $range['current_year'],
+            'filters' => [
+                'period' => $range['period'],
+                'start_date' => $range['start_date'] ?? '',
+                'end_date' => $range['end_date'] ?? '',
+                'customer' => $selectedCustomerId !== null ? (string) $selectedCustomerId : 'all',
+                'movement' => $movement,
+                'search' => $search,
+                'per_page' => $perPage,
+            ],
+        ];
+    }
+
+    public function reports_mlo_detail_open(Request $request)
+    {
+        $ctx = $this->reportContext();
+        $mloId = (int) $request->input('mlo_id', 0);
+        if ($mloId <= 0) {
+            return redirect()->route($ctx['routePrefix'] . 'reports.mlo')
+                ->with('error', 'MLO tidak ditemukan.');
+        }
+
+        $period = strtolower(trim((string) $request->input('period', 'all')));
+        if (!in_array($period, ['all', 'today', '7days', 'this_month', 'this_year', 'custom'], true)) {
+            $period = 'all';
+        }
+        $movement = strtolower(trim((string) $request->input('movement', 'all')));
+        if (!in_array($movement, ['all', 'receiving', 'delivery', 'relokasi'], true)) {
+            $movement = 'all';
+        }
+
+        $request->session()->put($ctx['sessionPrefix'] . 'mlo_detail', [
+            'mlo_id' => $mloId,
+            'period' => $period,
+            'start_date' => trim((string) $request->input('start_date', '')),
+            'end_date' => trim((string) $request->input('end_date', '')),
+            'customer' => trim((string) $request->input('customer', 'all')) ?: 'all',
+            'movement' => $movement,
+            'search' => '',
+            'per_page' => 25,
+        ]);
+
+        return redirect()->route($ctx['routePrefix'] . 'reports.mlo.detail');
+    }
+
+    public function reports_mlo_detail(Request $request)
+    {
+        $ctx = $this->reportContext();
+        $state = $request->session()->get($ctx['sessionPrefix'] . 'mlo_detail', []);
+        $mloId = (int) (is_array($state) ? ($state['mlo_id'] ?? 0) : 0);
+        if ($mloId <= 0) {
+            return redirect()->route($ctx['routePrefix'] . 'reports.mlo')
+                ->with('error', 'Silakan pilih MLO terlebih dahulu.');
+        }
+
+        $detailRequest = Request::create($request->getPathInfo(), 'POST', $state);
+        $payload = $this->queryMloDetailData($detailRequest, false);
+        if (empty($payload['mlo'])) {
+            return redirect()->route($ctx['routePrefix'] . 'reports.mlo')
+                ->with('error', 'Data MLO tidak ditemukan.');
+        }
+
+        $mloName = $payload['mlo']['mlo_name'] ?? 'MLO';
+        return Inertia::render('Super/ReportMloDetail', array_merge($payload, [
+            'title' => "Rincian MLO {$mloName} | " . $ctx['titleSuffix'],
+            'reportRole' => $ctx['role'],
+            'reportUrls' => $ctx['urls'],
+        ]));
+    }
+
+    public function reports_mlo_detail_data(Request $request)
+    {
+        $ctx = $this->reportContext();
+        $mloId = (int) $request->input('mlo_id', 0);
+        if ($mloId > 0 && $request->hasSession()) {
+            $perPage = (int) $request->input('per_page', 25);
+            if (!in_array($perPage, [15, 25, 50, 100], true)) {
+                $perPage = 25;
+            }
+            $period = strtolower(trim((string) $request->input('period', 'all')));
+            if (!in_array($period, ['all', 'today', '7days', 'this_month', 'this_year', 'custom'], true)) {
+                $period = 'all';
+            }
+            $movement = strtolower(trim((string) $request->input('movement', 'all')));
+            if (!in_array($movement, ['all', 'receiving', 'delivery', 'relokasi'], true)) {
+                $movement = 'all';
+            }
+            $request->session()->put($ctx['sessionPrefix'] . 'mlo_detail', [
+                'mlo_id' => $mloId,
+                'period' => $period,
+                'start_date' => trim((string) $request->input('start_date', '')),
+                'end_date' => trim((string) $request->input('end_date', '')),
+                'customer' => trim((string) $request->input('customer', 'all')) ?: 'all',
+                'movement' => $movement,
+                'search' => trim((string) $request->input('search', '')),
+                'per_page' => $perPage,
+            ]);
+        }
+
+        return response()->json($this->queryMloDetailData($request, false));
+    }
+
+    public function reports_mlo_detail_export(Request $request)
+    {
+        $payload = $this->queryMloDetailData($request, true);
+        $mloName = $payload['mlo']['mlo_name'] ?? 'MLO';
+        $rows = $payload['records']['data'] ?? [];
+        $summary = $payload['summary'] ?? [];
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Rincian MLO');
+
+        $sheet->setCellValue('A1', 'RINCIAN PERGERAKAN KONTAINER MLO: ' . strtoupper($mloName));
+        $sheet->mergeCells('A1:L1');
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13);
+
+        $sheet->setCellValue(
+            'A2',
+            'Periode: ' . ($payload['periodLabel'] ?? 'Semua Periode')
+            . ' | Customer: ' . ($summary['customers'] ?? '-')
+            . ' | Total: ' . ($summary['total_boxes'] ?? 0) . ' Box (' . ($summary['total_teus'] ?? 0) . ' TEUS)'
+        );
+        $sheet->mergeCells('A2:L2');
+
+        $headers = [
+            'A4' => 'No',
+            'B4' => 'LOLO #',
+            'C4' => 'No. Kontainer',
+            'D4' => 'Size',
+            'E4' => 'Status',
+            'F4' => 'Movement',
+            'G4' => 'Kapal / Vessel',
+            'H4' => 'Tanggal',
+            'I4' => 'Shift',
+            'J4' => 'Customer',
+            'K4' => 'RO / DO',
+            'L4' => 'Nopol',
+        ];
+        foreach ($headers as $cell => $text) {
+            $sheet->setCellValue($cell, $text);
+        }
+        $sheet->getStyle('A4:L4')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '01156D']],
+            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER],
+        ]);
+
+        $rNum = 5;
+        foreach ($rows as $idx => $row) {
+            $mov = strtolower((string) ($row['movement_type'] ?? ''));
+            $roDo = str_contains($mov, 'del') ? ($row['do_number'] ?? '-') : ($row['ro_number'] ?? '-');
+            $sheet->setCellValue('A' . $rNum, $idx + 1);
+            $sheet->setCellValue('B' . $rNum, '#' . $row['lolo_id']);
+            $sheet->setCellValue('C' . $rNum, $row['container_number']);
+            $sheet->setCellValue('D' . $rNum, $row['size_code']);
+            $sheet->setCellValue('E' . $rNum, $row['status']);
+            $sheet->setCellValue('F' . $rNum, $row['movement_type']);
+            $sheet->setCellValue('G' . $rNum, $row['vessel']);
+            $sheet->setCellValue('H' . $rNum, $row['tanggal']);
+            $sheet->setCellValue('I' . $rNum, $row['shift']);
+            $sheet->setCellValue('J' . $rNum, $row['customer_name']);
+            $sheet->setCellValue('K' . $rNum, $roDo);
+            $sheet->setCellValue('L' . $rNum, $row['nomor_polisi']);
+            $rNum++;
+        }
+
+        $sheet->setCellValue('A' . $rNum, '');
+        $sheet->setCellValue('B' . $rNum, 'TOTAL');
+        $sheet->setCellValue('C' . $rNum, ($summary['total_boxes'] ?? 0) . ' Box');
+        $sheet->setCellValue('D' . $rNum, ($summary['total_teus'] ?? 0) . ' TEUS');
+        $sheet->setCellValue('E' . $rNum, 'E: ' . ($summary['empty_boxes'] ?? 0) . ' / F: ' . ($summary['full_boxes'] ?? 0));
+        $sheet->setCellValue('F' . $rNum, 'In: ' . ($summary['receiving_boxes'] ?? 0) . ' | Del: ' . ($summary['delivery_boxes'] ?? 0) . ' | Rel: ' . ($summary['relokasi_boxes'] ?? 0));
+        $sheet->mergeCells("F{$rNum}:L{$rNum}");
+        $sheet->getStyle("A{$rNum}:L{$rNum}")->applyFromArray([
+            'font' => ['bold' => true],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => 'DCE1EA']],
+        ]);
+
+        foreach (range('A', 'L') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $slug = trim((string) preg_replace('/[^a-z0-9]+/i', '-', $mloName), '-');
+        $slug = strtolower($slug !== '' ? substr($slug, 0, 40) : 'mlo');
+        $fileName = "rincian-mlo-{$slug}-" . date('Ymd-His') . '.xlsx';
+        $writer = new Xlsx($spreadsheet);
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    // =========================================================================
+    // LAPORAN EARLY STACK FULL (REKAP PER KAPAL + DETAIL PER KAPAL)
+    // =========================================================================
+    private function queryEarlyStackFullData(Request $request, bool $forExport = false): array
+    {
+        $range = $this->resolveVesselReportDateRange($request);
+        $rawCustomer = trim((string) $request->input('customer', 'all'));
+        $selectedCustomerId = ($rawCustomer !== '' && $rawCustomer !== 'all' && ctype_digit($rawCustomer))
+            ? (int) $rawCustomer
+            : null;
+        $rawMlo = trim((string) $request->input('mlo', 'all'));
+        $selectedMloId = ($rawMlo !== '' && $rawMlo !== 'all' && ctype_digit($rawMlo))
+            ? (int) $rawMlo
+            : null;
+        $stackStatus = strtolower(trim((string) $request->input('stack_status', 'all')));
+        if (!in_array($stackStatus, ['all', 'in_yard', 'gated_out'], true)) {
+            $stackStatus = 'all';
+        }
+        $search = trim((string) $request->input('search', ''));
+        $perPage = (int) $request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100], true)) {
+            $perPage = 15;
+        }
+        $page = max(1, (int) $request->input('page', 1));
+
+        $customersOptions = [];
+        $mloOptions = [];
+        $kpi = [
+            'total_vessels' => 0,
+            'total_boxes' => 0,
+            'total_teus' => 0.0,
+            'in_yard_boxes' => 0,
+            'gated_out_boxes' => 0,
+            'box_20' => 0,
+            'box_40_plus' => 0,
+            'avg_dwell_days' => 0.0,
+        ];
+        $records = [
+            'data' => [],
+            'current_page' => 1,
+            'last_page' => 1,
+            'per_page' => $perPage,
+            'total' => 0,
+            'from' => 0,
+            'to' => 0,
+        ];
+
+        if ($this->isDatabaseConnected()) {
+            if ($this->schemaHasTable('customer')) {
+                $custRows = DB::table('customer')
+                    ->select(['customer_id', 'name', 'short_name'])
+                    ->orderBy('name')
+                    ->get();
+                foreach ($custRows as $cr) {
+                    $customersOptions[] = [
+                        'id' => (int) $cr->customer_id,
+                        'name' => trim((string) ($cr->name ?: $cr->short_name ?: 'Customer #' . $cr->customer_id)),
+                    ];
+                }
+            }
+            if ($this->schemaHasTable('container_mlo')) {
+                $mloOpts = DB::table('container_mlo')->select(['mlo_id', 'mlo_name'])->orderBy('mlo_name')->get();
+                foreach ($mloOpts as $mo) {
+                    $mloOptions[] = [
+                        'id' => (int) $mo->mlo_id,
+                        'name' => (string) $mo->mlo_name,
+                    ];
+                }
+            }
+
+            if ($this->schemaHasTable('container_lolo') && $this->schemaHasTable('container_lolo_detail')) {
+                $hasCustCol = $this->schemaHasColumn('container_lolo', 'customer_id');
+                $hasTglShift = $this->schemaHasColumn('container_lolo', 'tanggal_shift');
+                $hasVesselCol = $this->schemaHasColumn('container_lolo', 'vessel');
+                $hasLoloCond = $this->schemaHasColumn('container_lolo', 'condition');
+                $hasDetailStatus = $this->schemaHasColumn('container_lolo_detail', 'status');
+                $hasDetail = $this->schemaHasTable('container_detail');
+                $hasMloCol = $hasDetail && $this->schemaHasColumn('container_detail', 'container_mlo_id');
+                $hasMloTbl = $hasMloCol && $this->schemaHasTable('container_mlo');
+                $hasSize = $this->schemaHasTable('container_size');
+                $hasTeusCol = $hasSize && $this->schemaHasColumn('container_size', 'teus');
+                $hasCustomerTbl = $hasCustCol && $this->schemaHasTable('customer');
+
+                $dateExpr = $hasTglShift ? 'DATE(COALESCE(cl.tanggal_shift, cl.created_at))' : 'DATE(cl.created_at)';
+                $dateExpr2 = $hasTglShift ? 'DATE(COALESCE(cl2.tanggal_shift, cl2.created_at))' : 'DATE(cl2.created_at)';
+                $vesselExpr = $hasVesselCol
+                    ? "CASE WHEN cl.vessel IS NULL OR TRIM(cl.vessel) = '' OR TRIM(cl.vessel) = '-' THEN '(Tanpa Kapal)' ELSE TRIM(cl.vessel) END"
+                    : "'(Tanpa Kapal)'";
+                $sizeExpr = $hasSize ? "COALESCE(cs.size_category, cs.code, '')" : "''";
+                $teusExpr = $hasTeusCol
+                    ? "COALESCE(NULLIF(cs.teus, 0), CASE WHEN {$sizeExpr} LIKE '%45%' THEN 2.25 WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' THEN 2.0 ELSE 1.0 END)"
+                    : "CASE WHEN {$sizeExpr} LIKE '%45%' THEN 2.25 WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' THEN 2.0 ELSE 1.0 END";
+                $tglOutSub = "(SELECT MIN({$dateExpr2}) FROM container_lolo_detail cld2 JOIN container_lolo cl2 ON cl2.lolo_id = cld2.lolo_id WHERE cld2.container_id = cld.container_id AND cl2.lolo_id > cl.lolo_id AND (LOWER(COALESCE(cl2.movement_type, '')) LIKE '%del%' OR LOWER(COALESCE(cl2.movement_type, '')) LIKE '%relok%'))";
+
+                $baseQ = DB::table('container_lolo as cl')
+                    ->join('container_lolo_detail as cld', 'cld.lolo_id', '=', 'cl.lolo_id')
+                    ->whereRaw("LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%rec%'");
+
+                $baseQ->where(function ($sub) use ($hasLoloCond, $hasDetailStatus) {
+                    $applied = false;
+                    if ($hasLoloCond) {
+                        $sub->whereRaw("LOWER(COALESCE(cl.condition, '')) LIKE '%stuff%'");
+                        $applied = true;
+                    }
+                    if ($hasDetailStatus) {
+                        $method = $applied ? 'orWhereRaw' : 'whereRaw';
+                        $sub->{$method}("UPPER(COALESCE(cld.status, '')) LIKE '%FULL%' OR UPPER(COALESCE(cld.status, '')) LIKE '%FCL%' OR UPPER(COALESCE(cld.status, '')) LIKE '%LOAD%'");
+                    }
+                });
+
+                if ($hasDetail) {
+                    $baseQ->leftJoin('container_detail as cd', 'cd.container_id', '=', 'cld.container_id');
+                    if ($hasSize) {
+                        $baseQ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
+                    }
+                    if ($hasMloTbl) {
+                        $baseQ->leftJoin('container_mlo as cm', 'cm.mlo_id', '=', 'cd.container_mlo_id');
+                    }
+                }
+                if ($hasCustomerTbl) {
+                    $baseQ->leftJoin('customer as cust', 'cust.customer_id', '=', 'cl.customer_id');
+                }
+
+                if ($range['start_date']) {
+                    $baseQ->whereRaw("{$dateExpr} >= ?", [$range['start_date']]);
+                }
+                if ($range['end_date']) {
+                    $baseQ->whereRaw("{$dateExpr} <= ?", [$range['end_date']]);
+                }
+                if ($selectedCustomerId !== null && $hasCustCol) {
+                    $baseQ->where('cl.customer_id', $selectedCustomerId);
+                }
+                if ($selectedMloId !== null && $hasMloCol) {
+                    $baseQ->where('cd.container_mlo_id', $selectedMloId);
+                }
+
+                $selects = [
+                    DB::raw("{$vesselExpr} as vessel_name"),
+                    DB::raw("{$dateExpr} as tgl_in"),
+                    DB::raw("{$tglOutSub} as tgl_out"),
+                    DB::raw("({$teusExpr}) as teus"),
+                    DB::raw("CASE WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' OR {$sizeExpr} LIKE '%45%' THEN 1 ELSE 0 END as is_40_plus"),
+                    $hasMloTbl ? DB::raw("COALESCE(cm.mlo_name, '-') as mlo_name") : DB::raw("'-' as mlo_name"),
+                    $hasCustomerTbl ? DB::raw("COALESCE(NULLIF(cust.short_name, ''), cust.name, '-') as customer_name") : DB::raw("'-' as customer_name"),
+                ];
+
+                $innerSql = (clone $baseQ)->select($selects)->toSql();
+                $outerBase = DB::table(DB::raw("({$innerSql}) as es"))->mergeBindings($baseQ);
+                if ($stackStatus === 'in_yard') {
+                    $outerBase->whereNull('es.tgl_out');
+                } elseif ($stackStatus === 'gated_out') {
+                    $outerBase->whereNotNull('es.tgl_out');
+                }
+                if ($search !== '') {
+                    $like = '%' . $search . '%';
+                    $outerBase->where(function ($sub) use ($like) {
+                        $sub->where('es.vessel_name', 'like', $like)
+                            ->orWhere('es.customer_name', 'like', $like)
+                            ->orWhere('es.mlo_name', 'like', $like);
+                    });
+                }
+
+                $kpiRow = (clone $outerBase)->selectRaw("
+                    COUNT(DISTINCT es.vessel_name) as total_vessels,
+                    COUNT(*) as total_boxes,
+                    COALESCE(SUM(es.teus), 0) as total_teus,
+                    SUM(CASE WHEN es.tgl_out IS NULL THEN 1 ELSE 0 END) as in_yard_boxes,
+                    SUM(CASE WHEN es.tgl_out IS NOT NULL THEN 1 ELSE 0 END) as gated_out_boxes,
+                    SUM(CASE WHEN es.is_40_plus = 0 THEN 1 ELSE 0 END) as box_20,
+                    SUM(CASE WHEN es.is_40_plus = 1 THEN 1 ELSE 0 END) as box_40_plus,
+                    COALESCE(AVG(GREATEST(DATEDIFF(COALESCE(es.tgl_out, CURDATE()), es.tgl_in) + 1, 1)), 0) as avg_dwell_days
+                ")->first();
+
+                $kpi['total_vessels'] = (int) ($kpiRow->total_vessels ?? 0);
+                $kpi['total_boxes'] = (int) ($kpiRow->total_boxes ?? 0);
+                $kpi['total_teus'] = round((float) ($kpiRow->total_teus ?? 0), 2);
+                $kpi['in_yard_boxes'] = (int) ($kpiRow->in_yard_boxes ?? 0);
+                $kpi['gated_out_boxes'] = (int) ($kpiRow->gated_out_boxes ?? 0);
+                $kpi['box_20'] = (int) ($kpiRow->box_20 ?? 0);
+                $kpi['box_40_plus'] = (int) ($kpiRow->box_40_plus ?? 0);
+                $kpi['avg_dwell_days'] = round((float) ($kpiRow->avg_dwell_days ?? 0), 1);
+
+                $groupQ = (clone $outerBase)->selectRaw("
+                    es.vessel_name,
+                    GROUP_CONCAT(DISTINCT NULLIF(es.customer_name, '-') ORDER BY es.customer_name SEPARATOR ', ') as customers,
+                    GROUP_CONCAT(DISTINCT NULLIF(es.mlo_name, '-') ORDER BY es.mlo_name SEPARATOR ', ') as mlos,
+                    COUNT(*) as total_boxes,
+                    COALESCE(SUM(es.teus), 0) as total_teus,
+                    SUM(CASE WHEN es.is_40_plus = 0 THEN 1 ELSE 0 END) as box_20,
+                    SUM(CASE WHEN es.is_40_plus = 1 THEN 1 ELSE 0 END) as box_40_plus,
+                    SUM(CASE WHEN es.tgl_out IS NULL THEN 1 ELSE 0 END) as in_yard_boxes,
+                    SUM(CASE WHEN es.tgl_out IS NOT NULL THEN 1 ELSE 0 END) as gated_out_boxes,
+                    COALESCE(AVG(GREATEST(DATEDIFF(COALESCE(es.tgl_out, CURDATE()), es.tgl_in) + 1, 1)), 0) as avg_dwell_days,
+                    MIN(es.tgl_in) as first_in,
+                    MAX(es.tgl_in) as last_in
+                ")
+                    ->groupBy('es.vessel_name')
+                    ->orderByDesc('last_in')
+                    ->orderByDesc('total_boxes')
+                    ->orderBy('es.vessel_name');
+
+                $totalGrouped = $kpi['total_vessels'];
+                $mapRow = fn ($r) => [
+                    'vessel_name' => (string) $r->vessel_name,
+                    'customers' => trim((string) ($r->customers ?? '')) !== '' ? (string) $r->customers : '-',
+                    'mlos' => trim((string) ($r->mlos ?? '')) !== '' ? (string) $r->mlos : '-',
+                    'total_boxes' => (int) $r->total_boxes,
+                    'total_teus' => round((float) $r->total_teus, 2),
+                    'box_20' => (int) $r->box_20,
+                    'box_40_plus' => (int) $r->box_40_plus,
+                    'in_yard_boxes' => (int) $r->in_yard_boxes,
+                    'gated_out_boxes' => (int) $r->gated_out_boxes,
+                    'avg_dwell_days' => round((float) ($r->avg_dwell_days ?? 0), 1),
+                    'first_in' => $r->first_in ? date('d/m/Y', strtotime((string) $r->first_in)) : '-',
+                    'last_in' => $r->last_in ? date('d/m/Y', strtotime((string) $r->last_in)) : '-',
+                ];
+
+                if ($forExport) {
+                    $rows = $groupQ->limit(2000)->get();
+                    $records['data'] = $rows->map($mapRow)->values()->all();
+                    $records['total'] = $totalGrouped;
+                } else {
+                    $lastPage = max(1, (int) ceil($totalGrouped / $perPage));
+                    $safePage = min($page, $lastPage);
+                    $offset = ($safePage - 1) * $perPage;
+                    $rows = $groupQ->offset($offset)->limit($perPage)->get();
+                    $items = $rows->map($mapRow)->values()->all();
+
+                    $records = [
+                        'data' => $items,
+                        'current_page' => $safePage,
+                        'last_page' => $lastPage,
+                        'per_page' => $perPage,
+                        'total' => $totalGrouped,
+                        'from' => $totalGrouped > 0 ? $offset + 1 : 0,
+                        'to' => $totalGrouped > 0 ? $offset + count($items) : 0,
+                    ];
+                }
+            }
+        }
+
+        return [
+            'records' => $records,
+            'kpi' => $kpi,
+            'customersOptions' => $customersOptions,
+            'mloOptions' => $mloOptions,
+            'periodLabel' => $range['period_label'],
+            'currentMonthLabel' => $range['current_month_label'],
+            'currentYear' => $range['current_year'],
+            'filters' => [
+                'period' => $range['period'],
+                'start_date' => $range['start_date'] ?? '',
+                'end_date' => $range['end_date'] ?? '',
+                'stack_status' => $stackStatus,
+                'customer' => $selectedCustomerId !== null ? (string) $selectedCustomerId : 'all',
+                'mlo' => $selectedMloId !== null ? (string) $selectedMloId : 'all',
+                'search' => $search,
+                'per_page' => $perPage,
+            ],
+        ];
+    }
+
+    public function reports_early_stack_full(Request $request)
+    {
+        $ctx = $this->reportContext();
+        $payload = $this->queryEarlyStackFullData($request, false);
+
+        return Inertia::render('Super/ReportEarlyStackFull', array_merge($payload, [
+            'title' => 'Laporan Early Stack FULL | ' . $ctx['titleSuffix'],
+            'reportRole' => $ctx['role'],
+            'reportUrls' => $ctx['urls'],
+        ]));
+    }
+
+    public function reports_early_stack_full_data(Request $request)
+    {
+        return response()->json($this->queryEarlyStackFullData($request, false));
+    }
+
+    public function reports_early_stack_full_export(Request $request)
+    {
+        $payload = $this->queryEarlyStackFullData($request, true);
+        $rows = $payload['records']['data'] ?? [];
+        $kpi = $payload['kpi'] ?? [];
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Early Stack FULL');
+
+        $sheet->setCellValue('A1', 'LAPORAN EARLY STACK FULL (REKAP PER KAPAL)');
+        $sheet->mergeCells('A1:L1');
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13);
+
+        $sheet->setCellValue(
+            'A2',
+            'Periode Masuk: ' . ($payload['periodLabel'] ?? 'Semua Periode')
+            . ' | Total: ' . ($kpi['total_vessels'] ?? 0) . ' Kapal, ' . ($kpi['total_boxes'] ?? 0) . ' Box (' . ($kpi['total_teus'] ?? 0) . ' TEUS)'
+            . ' | Masih Stack: ' . ($kpi['in_yard_boxes'] ?? 0)
+            . ' | Sudah Gate Out: ' . ($kpi['gated_out_boxes'] ?? 0)
+        );
+        $sheet->mergeCells('A2:L2');
+
+        $headers = [
+            'A4' => 'No',
+            'B4' => 'Nama Kapal / Vessel',
+            'C4' => 'Customer',
+            'D4' => 'Total Box',
+            'E4' => 'TEUS',
+            'F4' => '20ft',
+            'G4' => '40ft+',
+            'H4' => 'Masih Stack',
+            'I4' => 'Sudah Gate Out',
+            'J4' => 'Rata-rata Stack (Hari)',
+            'K4' => 'Masuk Pertama',
+            'L4' => 'Masuk Terakhir',
+        ];
+        foreach ($headers as $cell => $text) {
+            $sheet->setCellValue($cell, $text);
+        }
+        $sheet->getStyle('A4:L4')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '01156D']],
+            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER],
+        ]);
+
+        $rNum = 5;
+        foreach ($rows as $idx => $row) {
+            $sheet->setCellValue('A' . $rNum, $idx + 1);
+            $sheet->setCellValue('B' . $rNum, $row['vessel_name']);
+            $sheet->setCellValue('C' . $rNum, $row['customers']);
+            $sheet->setCellValue('D' . $rNum, $row['total_boxes']);
+            $sheet->setCellValue('E' . $rNum, $row['total_teus']);
+            $sheet->setCellValue('F' . $rNum, $row['box_20']);
+            $sheet->setCellValue('G' . $rNum, $row['box_40_plus']);
+            $sheet->setCellValue('H' . $rNum, $row['in_yard_boxes']);
+            $sheet->setCellValue('I' . $rNum, $row['gated_out_boxes']);
+            $sheet->setCellValue('J' . $rNum, $row['avg_dwell_days']);
+            $sheet->setCellValue('K' . $rNum, $row['first_in']);
+            $sheet->setCellValue('L' . $rNum, $row['last_in']);
+            $rNum++;
+        }
+
+        $sheet->setCellValue('A' . $rNum, '');
+        $sheet->setCellValue('B' . $rNum, 'GRAND TOTAL');
+        $sheet->setCellValue('C' . $rNum, ($kpi['total_vessels'] ?? 0) . ' Kapal');
+        $sheet->setCellValue('D' . $rNum, $kpi['total_boxes'] ?? 0);
+        $sheet->setCellValue('E' . $rNum, $kpi['total_teus'] ?? 0);
+        $sheet->setCellValue('F' . $rNum, $kpi['box_20'] ?? 0);
+        $sheet->setCellValue('G' . $rNum, $kpi['box_40_plus'] ?? 0);
+        $sheet->setCellValue('H' . $rNum, $kpi['in_yard_boxes'] ?? 0);
+        $sheet->setCellValue('I' . $rNum, $kpi['gated_out_boxes'] ?? 0);
+        $sheet->setCellValue('J' . $rNum, $kpi['avg_dwell_days'] ?? 0);
+        $sheet->getStyle("A{$rNum}:L{$rNum}")->applyFromArray([
+            'font' => ['bold' => true],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => 'DCE1EA']],
+        ]);
+
+        foreach (range('A', 'L') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $fileName = 'laporan-early-stack-full-per-kapal-' . date('Ymd-His') . '.xlsx';
+        $writer = new Xlsx($spreadsheet);
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    private function queryEarlyStackFullDetailData(Request $request, bool $forExport = false): array
+    {
+        $vesselName = trim((string) $request->input('vessel', ''));
+        $range = $this->resolveVesselReportDateRange($request);
+        $rawCustomer = trim((string) $request->input('customer', 'all'));
+        $selectedCustomerId = ($rawCustomer !== '' && $rawCustomer !== 'all' && ctype_digit($rawCustomer))
+            ? (int) $rawCustomer
+            : null;
+        $rawMlo = trim((string) $request->input('mlo', 'all'));
+        $selectedMloId = ($rawMlo !== '' && $rawMlo !== 'all' && ctype_digit($rawMlo))
+            ? (int) $rawMlo
+            : null;
+        $stackStatus = strtolower(trim((string) $request->input('stack_status', 'all')));
+        if (!in_array($stackStatus, ['all', 'in_yard', 'gated_out'], true)) {
+            $stackStatus = 'all';
+        }
+        $search = trim((string) $request->input('search', ''));
+        $perPage = (int) $request->input('per_page', 25);
+        if (!in_array($perPage, [15, 25, 50, 100], true)) {
+            $perPage = 25;
+        }
+        $page = max(1, (int) $request->input('page', 1));
+
+        $customersOptions = [];
+        $mloOptions = [];
+        $summary = [
+            'total_boxes' => 0,
+            'total_teus' => 0.0,
+            'in_yard_boxes' => 0,
+            'gated_out_boxes' => 0,
+            'box_20' => 0,
+            'box_40_plus' => 0,
+            'avg_dwell_days' => 0.0,
+            'customers' => '-',
+            'first_in' => '-',
+            'last_in' => '-',
+        ];
+        $records = [
+            'data' => [],
+            'current_page' => 1,
+            'last_page' => 1,
+            'per_page' => $perPage,
+            'total' => 0,
+            'from' => 0,
+            'to' => 0,
+        ];
+
+        if ($this->isDatabaseConnected()) {
+            if ($this->schemaHasTable('customer')) {
+                $custRows = DB::table('customer')
+                    ->select(['customer_id', 'name', 'short_name'])
+                    ->orderBy('name')
+                    ->get();
+                foreach ($custRows as $cr) {
+                    $customersOptions[] = [
+                        'id' => (int) $cr->customer_id,
+                        'name' => trim((string) ($cr->name ?: $cr->short_name ?: 'Customer #' . $cr->customer_id)),
+                    ];
+                }
+            }
+            if ($this->schemaHasTable('container_mlo')) {
+                $mloOpts = DB::table('container_mlo')->select(['mlo_id', 'mlo_name'])->orderBy('mlo_name')->get();
+                foreach ($mloOpts as $mo) {
+                    $mloOptions[] = [
+                        'id' => (int) $mo->mlo_id,
+                        'name' => (string) $mo->mlo_name,
+                    ];
+                }
+            }
+
+            if ($vesselName !== '' && $this->schemaHasTable('container_lolo') && $this->schemaHasTable('container_lolo_detail')) {
+                $hasCustCol = $this->schemaHasColumn('container_lolo', 'customer_id');
+                $hasTglShift = $this->schemaHasColumn('container_lolo', 'tanggal_shift');
+                $hasShiftCol = $this->schemaHasColumn('container_lolo', 'shift');
+                $hasVesselCol = $this->schemaHasColumn('container_lolo', 'vessel');
+                $hasRoCol = $this->schemaHasColumn('container_lolo', 'ro_number');
+                $hasDoCol = $this->schemaHasColumn('container_lolo', 'do_number');
+                $hasNopolCol = $this->schemaHasColumn('container_lolo', 'nomor_polisi');
+                $hasLoloCond = $this->schemaHasColumn('container_lolo', 'condition');
+                $hasDetailStatus = $this->schemaHasColumn('container_lolo_detail', 'status');
+                $hasContainer = $this->schemaHasTable('container');
+                $hasDetail = $this->schemaHasTable('container_detail');
+                $hasMloCol = $hasDetail && $this->schemaHasColumn('container_detail', 'container_mlo_id');
+                $hasMloTbl = $hasMloCol && $this->schemaHasTable('container_mlo');
+                $hasSize = $this->schemaHasTable('container_size');
+                $hasTeusCol = $hasSize && $this->schemaHasColumn('container_size', 'teus');
+                $hasCustomerTbl = $hasCustCol && $this->schemaHasTable('customer');
+
+                $dateExpr = $hasTglShift ? 'DATE(COALESCE(cl.tanggal_shift, cl.created_at))' : 'DATE(cl.created_at)';
+                $dateExpr2 = $hasTglShift ? 'DATE(COALESCE(cl2.tanggal_shift, cl2.created_at))' : 'DATE(cl2.created_at)';
+                $sizeExpr = $hasSize ? "COALESCE(cs.size_category, cs.code, '')" : "''";
+                $teusExpr = $hasTeusCol
+                    ? "COALESCE(NULLIF(cs.teus, 0), CASE WHEN {$sizeExpr} LIKE '%45%' THEN 2.25 WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' THEN 2.0 ELSE 1.0 END)"
+                    : "CASE WHEN {$sizeExpr} LIKE '%45%' THEN 2.25 WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' THEN 2.0 ELSE 1.0 END";
+                $tglOutSub = "(SELECT MIN({$dateExpr2}) FROM container_lolo_detail cld2 JOIN container_lolo cl2 ON cl2.lolo_id = cld2.lolo_id WHERE cld2.container_id = cld.container_id AND cl2.lolo_id > cl.lolo_id AND (LOWER(COALESCE(cl2.movement_type, '')) LIKE '%del%' OR LOWER(COALESCE(cl2.movement_type, '')) LIKE '%relok%'))";
+
+                $baseQ = DB::table('container_lolo as cl')
+                    ->join('container_lolo_detail as cld', 'cld.lolo_id', '=', 'cl.lolo_id')
+                    ->whereRaw("LOWER(TRIM(COALESCE(cl.movement_type, ''))) LIKE '%rec%'");
+
+                if ($hasVesselCol) {
+                    if ($vesselName === '(Tanpa Kapal)') {
+                        $baseQ->whereRaw("(cl.vessel IS NULL OR TRIM(cl.vessel) = '' OR TRIM(cl.vessel) = '-')");
+                    } else {
+                        $baseQ->whereRaw('TRIM(cl.vessel) = ?', [$vesselName]);
+                    }
+                }
+
+                $baseQ->where(function ($sub) use ($hasLoloCond, $hasDetailStatus) {
+                    $applied = false;
+                    if ($hasLoloCond) {
+                        $sub->whereRaw("LOWER(COALESCE(cl.condition, '')) LIKE '%stuff%'");
+                        $applied = true;
+                    }
+                    if ($hasDetailStatus) {
+                        $method = $applied ? 'orWhereRaw' : 'whereRaw';
+                        $sub->{$method}("UPPER(COALESCE(cld.status, '')) LIKE '%FULL%' OR UPPER(COALESCE(cld.status, '')) LIKE '%FCL%' OR UPPER(COALESCE(cld.status, '')) LIKE '%LOAD%'");
+                    }
+                });
+
+                if ($hasContainer) {
+                    $baseQ->leftJoin('container as c', 'c.container_id', '=', 'cld.container_id');
+                }
+                if ($hasDetail) {
+                    $baseQ->leftJoin('container_detail as cd', 'cd.container_id', '=', 'cld.container_id');
+                    if ($hasSize) {
+                        $baseQ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
+                    }
+                    if ($hasMloTbl) {
+                        $baseQ->leftJoin('container_mlo as cm', 'cm.mlo_id', '=', 'cd.container_mlo_id');
+                    }
+                }
+                if ($hasCustomerTbl) {
+                    $baseQ->leftJoin('customer as cust', 'cust.customer_id', '=', 'cl.customer_id');
+                }
+
+                if ($range['start_date']) {
+                    $baseQ->whereRaw("{$dateExpr} >= ?", [$range['start_date']]);
+                }
+                if ($range['end_date']) {
+                    $baseQ->whereRaw("{$dateExpr} <= ?", [$range['end_date']]);
+                }
+                if ($selectedCustomerId !== null && $hasCustCol) {
+                    $baseQ->where('cl.customer_id', $selectedCustomerId);
+                }
+                if ($selectedMloId !== null && $hasMloCol) {
+                    $baseQ->where('cd.container_mlo_id', $selectedMloId);
+                }
+                if ($search !== '') {
+                    $like = '%' . $search . '%';
+                    $baseQ->where(function ($sub) use ($like, $hasContainer, $hasRoCol, $hasDoCol, $hasNopolCol, $hasCustomerTbl, $hasMloTbl) {
+                        $sub->whereRaw('CAST(cl.lolo_id AS CHAR) LIKE ?', [$like]);
+                        if ($hasContainer) {
+                            $sub->orWhere('c.container_number', 'like', $like);
+                        }
+                        if ($hasRoCol) {
+                            $sub->orWhere('cl.ro_number', 'like', $like);
+                        }
+                        if ($hasDoCol) {
+                            $sub->orWhere('cl.do_number', 'like', $like);
+                        }
+                        if ($hasNopolCol) {
+                            $sub->orWhere('cl.nomor_polisi', 'like', $like);
+                        }
+                        if ($hasCustomerTbl) {
+                            $sub->orWhere('cust.name', 'like', $like)
+                                ->orWhere('cust.short_name', 'like', $like);
+                        }
+                        if ($hasMloTbl) {
+                            $sub->orWhere('cm.mlo_name', 'like', $like);
+                        }
+                    });
+                }
+
+                $selects = [
+                    'cl.lolo_id',
+                    DB::raw("{$dateExpr} as tgl_in"),
+                    DB::raw("{$tglOutSub} as tgl_out"),
+                    DB::raw("({$teusExpr}) as teus"),
+                    DB::raw("CASE WHEN {$sizeExpr} LIKE '%40%' OR {$sizeExpr} LIKE '%41%' OR {$sizeExpr} LIKE '%45%' THEN 1 ELSE 0 END as is_40_plus"),
+                    $hasShiftCol ? 'cl.shift' : DB::raw("'-' as shift"),
+                    $hasNopolCol ? 'cl.nomor_polisi' : DB::raw("'-' as nomor_polisi"),
+                    $hasContainer ? 'c.container_id' : DB::raw('NULL as container_id'),
+                    $hasContainer ? 'c.container_number' : DB::raw("'-' as container_number"),
+                    $hasSize ? 'cs.code as size_code' : DB::raw("'-' as size_code"),
+                    $hasMloTbl ? DB::raw("COALESCE(cm.mlo_name, '-') as mlo_name") : DB::raw("'-' as mlo_name"),
+                    $hasCustomerTbl ? DB::raw("COALESCE(NULLIF(cust.short_name, ''), cust.name, '-') as customer_name") : DB::raw("'-' as customer_name"),
+                ];
+
+                $innerSql = (clone $baseQ)->select($selects)->toSql();
+                $outerBase = DB::table(DB::raw("({$innerSql}) as es"))->mergeBindings($baseQ);
+                if ($stackStatus === 'in_yard') {
+                    $outerBase->whereNull('es.tgl_out');
+                } elseif ($stackStatus === 'gated_out') {
+                    $outerBase->whereNotNull('es.tgl_out');
+                }
+
+                $sumRow = (clone $outerBase)->selectRaw("
+                    COUNT(*) as total_boxes,
+                    COALESCE(SUM(es.teus), 0) as total_teus,
+                    SUM(CASE WHEN es.tgl_out IS NULL THEN 1 ELSE 0 END) as in_yard_boxes,
+                    SUM(CASE WHEN es.tgl_out IS NOT NULL THEN 1 ELSE 0 END) as gated_out_boxes,
+                    SUM(CASE WHEN es.is_40_plus = 0 THEN 1 ELSE 0 END) as box_20,
+                    SUM(CASE WHEN es.is_40_plus = 1 THEN 1 ELSE 0 END) as box_40_plus,
+                    COALESCE(AVG(GREATEST(DATEDIFF(COALESCE(es.tgl_out, CURDATE()), es.tgl_in) + 1, 1)), 0) as avg_dwell_days,
+                    GROUP_CONCAT(DISTINCT NULLIF(es.customer_name, '-') ORDER BY es.customer_name SEPARATOR ', ') as customers,
+                    MIN(es.tgl_in) as first_in,
+                    MAX(es.tgl_in) as last_in
+                ")->first();
+
+                $summary['total_boxes'] = (int) ($sumRow->total_boxes ?? 0);
+                $summary['total_teus'] = round((float) ($sumRow->total_teus ?? 0), 2);
+                $summary['in_yard_boxes'] = (int) ($sumRow->in_yard_boxes ?? 0);
+                $summary['gated_out_boxes'] = (int) ($sumRow->gated_out_boxes ?? 0);
+                $summary['box_20'] = (int) ($sumRow->box_20 ?? 0);
+                $summary['box_40_plus'] = (int) ($sumRow->box_40_plus ?? 0);
+                $summary['avg_dwell_days'] = round((float) ($sumRow->avg_dwell_days ?? 0), 1);
+                $summary['customers'] = trim((string) ($sumRow->customers ?? '')) !== '' ? (string) $sumRow->customers : '-';
+                $summary['first_in'] = ($sumRow && $sumRow->first_in) ? date('d/m/Y', strtotime((string) $sumRow->first_in)) : '-';
+                $summary['last_in'] = ($sumRow && $sumRow->last_in) ? date('d/m/Y', strtotime((string) $sumRow->last_in)) : '-';
+
+                $listQ = (clone $outerBase)
+                    ->selectRaw("es.*, GREATEST(DATEDIFF(COALESCE(es.tgl_out, CURDATE()), es.tgl_in) + 1, 1) as dwell_days")
+                    ->orderByDesc('es.tgl_in')
+                    ->orderByDesc('es.lolo_id');
+
+                $totalRows = $summary['total_boxes'];
+                $mapRow = fn ($r) => [
+                    'lolo_id' => (int) $r->lolo_id,
+                    'container_id' => $r->container_id ? (int) $r->container_id : null,
+                    'container_number' => (string) ($r->container_number ?: '-'),
+                    'size_code' => (string) ($r->size_code ?: '-'),
+                    'mlo_name' => (string) ($r->mlo_name ?: '-'),
+                    'customer_name' => (string) ($r->customer_name ?: '-'),
+                    'shift' => (string) ($r->shift ?: '-'),
+                    'nomor_polisi' => (string) ($r->nomor_polisi ?: '-'),
+                    'tgl_in' => $r->tgl_in ? date('d/m/Y', strtotime((string) $r->tgl_in)) : '-',
+                    'tgl_out' => $r->tgl_out ? date('d/m/Y', strtotime((string) $r->tgl_out)) : null,
+                    'dwell_days' => (int) ($r->dwell_days ?? 1),
+                    'status_stack' => $r->tgl_out ? 'Sudah Gate Out' : 'Masih Stack',
+                    'is_in_yard' => !$r->tgl_out,
+                ];
+
+                if ($forExport) {
+                    $rows = $listQ->limit(5000)->get();
+                    $records['data'] = $rows->map($mapRow)->values()->all();
+                    $records['total'] = $totalRows;
+                } else {
+                    $lastPage = max(1, (int) ceil($totalRows / $perPage));
+                    $safePage = min($page, $lastPage);
+                    $offset = ($safePage - 1) * $perPage;
+                    $rows = $listQ->offset($offset)->limit($perPage)->get();
+                    $items = $rows->map($mapRow)->values()->all();
+
+                    $records = [
+                        'data' => $items,
+                        'current_page' => $safePage,
+                        'last_page' => $lastPage,
+                        'per_page' => $perPage,
+                        'total' => $totalRows,
+                        'from' => $totalRows > 0 ? $offset + 1 : 0,
+                        'to' => $totalRows > 0 ? $offset + count($items) : 0,
+                    ];
+                }
+            }
+        }
+
+        return [
+            'vessel' => $vesselName,
+            'records' => $records,
+            'summary' => $summary,
+            'customersOptions' => $customersOptions,
+            'mloOptions' => $mloOptions,
+            'periodLabel' => $range['period_label'],
+            'currentMonthLabel' => $range['current_month_label'],
+            'currentYear' => $range['current_year'],
+            'filters' => [
+                'period' => $range['period'],
+                'start_date' => $range['start_date'] ?? '',
+                'end_date' => $range['end_date'] ?? '',
+                'stack_status' => $stackStatus,
+                'customer' => $selectedCustomerId !== null ? (string) $selectedCustomerId : 'all',
+                'mlo' => $selectedMloId !== null ? (string) $selectedMloId : 'all',
+                'search' => $search,
+                'per_page' => $perPage,
+            ],
+        ];
+    }
+
+    public function reports_early_stack_full_detail_open(Request $request)
+    {
+        $ctx = $this->reportContext();
+        $vesselName = trim((string) $request->input('vessel', ''));
+        if ($vesselName === '') {
+            return redirect()->route($ctx['routePrefix'] . 'reports.early_stack_full')
+                ->with('error', 'Nama kapal tidak ditemukan.');
+        }
+
+        $period = strtolower(trim((string) $request->input('period', 'all')));
+        if (!in_array($period, ['all', 'today', '7days', 'this_month', 'this_year', 'custom'], true)) {
+            $period = 'all';
+        }
+        $stackStatus = strtolower(trim((string) $request->input('stack_status', 'all')));
+        if (!in_array($stackStatus, ['all', 'in_yard', 'gated_out'], true)) {
+            $stackStatus = 'all';
+        }
+
+        $request->session()->put($ctx['sessionPrefix'] . 'early_stack_full_detail', [
+            'vessel' => $vesselName,
+            'period' => $period,
+            'start_date' => trim((string) $request->input('start_date', '')),
+            'end_date' => trim((string) $request->input('end_date', '')),
+            'stack_status' => $stackStatus,
+            'customer' => trim((string) $request->input('customer', 'all')) ?: 'all',
+            'mlo' => trim((string) $request->input('mlo', 'all')) ?: 'all',
+            'search' => '',
+            'per_page' => 25,
+        ]);
+
+        return redirect()->route($ctx['routePrefix'] . 'reports.early_stack_full.detail');
+    }
+
+    public function reports_early_stack_full_detail(Request $request)
+    {
+        $ctx = $this->reportContext();
+        $state = $request->session()->get($ctx['sessionPrefix'] . 'early_stack_full_detail', []);
+        $vesselName = trim((string) (is_array($state) ? ($state['vessel'] ?? '') : ''));
+        if ($vesselName === '') {
+            return redirect()->route($ctx['routePrefix'] . 'reports.early_stack_full')
+                ->with('error', 'Silakan pilih kapal terlebih dahulu.');
+        }
+
+        $detailRequest = Request::create($request->getPathInfo(), 'POST', $state);
+        $payload = $this->queryEarlyStackFullDetailData($detailRequest, false);
+
+        return Inertia::render('Super/ReportEarlyStackFullDetail', array_merge($payload, [
+            'title' => "Rincian Early Stack FULL {$vesselName} | " . $ctx['titleSuffix'],
+            'reportRole' => $ctx['role'],
+            'reportUrls' => $ctx['urls'],
+        ]));
+    }
+
+    public function reports_early_stack_full_detail_data(Request $request)
+    {
+        $ctx = $this->reportContext();
+        $vesselName = trim((string) $request->input('vessel', ''));
+        if ($vesselName !== '' && $request->hasSession()) {
+            $perPage = (int) $request->input('per_page', 25);
+            if (!in_array($perPage, [15, 25, 50, 100], true)) {
+                $perPage = 25;
+            }
+            $period = strtolower(trim((string) $request->input('period', 'all')));
+            if (!in_array($period, ['all', 'today', '7days', 'this_month', 'this_year', 'custom'], true)) {
+                $period = 'all';
+            }
+            $stackStatus = strtolower(trim((string) $request->input('stack_status', 'all')));
+            if (!in_array($stackStatus, ['all', 'in_yard', 'gated_out'], true)) {
+                $stackStatus = 'all';
+            }
+            $request->session()->put($ctx['sessionPrefix'] . 'early_stack_full_detail', [
+                'vessel' => $vesselName,
+                'period' => $period,
+                'start_date' => trim((string) $request->input('start_date', '')),
+                'end_date' => trim((string) $request->input('end_date', '')),
+                'stack_status' => $stackStatus,
+                'customer' => trim((string) $request->input('customer', 'all')) ?: 'all',
+                'mlo' => trim((string) $request->input('mlo', 'all')) ?: 'all',
+                'search' => trim((string) $request->input('search', '')),
+                'per_page' => $perPage,
+            ]);
+        }
+
+        return response()->json($this->queryEarlyStackFullDetailData($request, false));
+    }
+
+    public function reports_early_stack_full_detail_export(Request $request)
+    {
+        $payload = $this->queryEarlyStackFullDetailData($request, true);
+        $vesselName = $payload['vessel'] ?: 'Kapal';
+        $rows = $payload['records']['data'] ?? [];
+        $summary = $payload['summary'] ?? [];
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Rincian Early Stack FULL');
+
+        $sheet->setCellValue('A1', 'RINCIAN EARLY STACK FULL KAPAL: ' . strtoupper($vesselName));
+        $sheet->mergeCells('A1:K1');
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13);
+
+        $sheet->setCellValue(
+            'A2',
+            'Periode Masuk: ' . ($payload['periodLabel'] ?? 'Semua Periode')
+            . ' | Customer: ' . ($summary['customers'] ?? '-')
+            . ' | Total: ' . ($summary['total_boxes'] ?? 0) . ' Box (' . ($summary['total_teus'] ?? 0) . ' TEUS)'
+        );
+        $sheet->mergeCells('A2:K2');
+
+        $headers = [
+            'A4' => 'No',
+            'B4' => 'LOLO #',
+            'C4' => 'No. Kontainer',
+            'D4' => 'Size',
+            'E4' => 'MLO',
+            'F4' => 'Customer',
+            'G4' => 'Tgl Masuk (In)',
+            'H4' => 'Tgl Keluar (Out)',
+            'I4' => 'Lama Stack (Hari)',
+            'J4' => 'Status',
+            'K4' => 'Nopol',
+        ];
+        foreach ($headers as $cell => $text) {
+            $sheet->setCellValue($cell, $text);
+        }
+        $sheet->getStyle('A4:K4')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '01156D']],
+            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER],
+        ]);
+
+        $rNum = 5;
+        foreach ($rows as $idx => $row) {
+            $sheet->setCellValue('A' . $rNum, $idx + 1);
+            $sheet->setCellValue('B' . $rNum, '#' . $row['lolo_id']);
+            $sheet->setCellValue('C' . $rNum, $row['container_number']);
+            $sheet->setCellValue('D' . $rNum, $row['size_code']);
+            $sheet->setCellValue('E' . $rNum, $row['mlo_name']);
+            $sheet->setCellValue('F' . $rNum, $row['customer_name']);
+            $sheet->setCellValue('G' . $rNum, $row['tgl_in']);
+            $sheet->setCellValue('H' . $rNum, $row['tgl_out'] ?? '-');
+            $sheet->setCellValue('I' . $rNum, $row['dwell_days']);
+            $sheet->setCellValue('J' . $rNum, $row['status_stack']);
+            $sheet->setCellValue('K' . $rNum, $row['nomor_polisi']);
+            $rNum++;
+        }
+
+        $sheet->setCellValue('A' . $rNum, '');
+        $sheet->setCellValue('B' . $rNum, 'TOTAL');
+        $sheet->setCellValue('C' . $rNum, ($summary['total_boxes'] ?? 0) . ' Box');
+        $sheet->setCellValue('D' . $rNum, ($summary['total_teus'] ?? 0) . ' TEUS');
+        $sheet->setCellValue('E' . $rNum, '20ft: ' . ($summary['box_20'] ?? 0) . ' | 40ft+: ' . ($summary['box_40_plus'] ?? 0));
+        $sheet->setCellValue('F' . $rNum, 'Masih Stack: ' . ($summary['in_yard_boxes'] ?? 0) . ' | Gate Out: ' . ($summary['gated_out_boxes'] ?? 0) . ' | Rata-rata: ' . ($summary['avg_dwell_days'] ?? 0) . ' hari');
+        $sheet->mergeCells("F{$rNum}:K{$rNum}");
+        $sheet->getStyle("A{$rNum}:K{$rNum}")->applyFromArray([
+            'font' => ['bold' => true],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => 'DCE1EA']],
+        ]);
+
+        foreach (range('A', 'K') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $slug = trim((string) preg_replace('/[^a-z0-9]+/i', '-', $vesselName), '-');
+        $slug = strtolower($slug !== '' ? substr($slug, 0, 40) : 'kapal');
+        $fileName = "rincian-early-stack-full-{$slug}-" . date('Ymd-His') . '.xlsx';
+        $writer = new Xlsx($spreadsheet);
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 
     // =========================================================================
@@ -20043,10 +25203,91 @@ class SuperController extends Controller
     // =========================================================================
     // CONTAINER DAMAGE MANAGEMENT (FK -> container_lolo)
     // =========================================================================
+    private function formatContainerDamageItem(ContainerDamage $dmg): array
+    {
+        $lolo = $dmg->lolo;
+        $container = $lolo?->container;
+        $detail = $container?->detail;
+        $customer = $lolo?->customer ?? $container?->customer;
+        $cId = $container?->container_id ?? $lolo?->container_id;
+
+        $tanggalShift = $lolo?->tanggal_shift
+            ? \Carbon\Carbon::parse($lolo->tanggal_shift)->format('d/m/Y')
+            : '-';
+
+        return [
+            'container_damage_id' => (int) $dmg->container_damage_id,
+            'container_lolo_id' => (int) $dmg->container_lolo_id,
+            'container_id' => $cId ? (int) $cId : null,
+            'container_detail_url' => $cId ? "/super/master-data/container/{$cId}/detail" : null,
+            'lolo_detail_url' => "/super/transaction/lolo/{$dmg->container_lolo_id}",
+            'container_number' => (string) ($container?->container_number ?? '-'),
+            'size_code' => (string) ($detail?->sizeRelation?->code ?? '20_GP'),
+            'grade_name' => (string) ($detail?->gradeRelation?->container_grade_name ?? ($detail?->gradeRelation?->name ?? '-')),
+            'category_name' => (string) ($detail?->category?->container_category_name ?? '-'),
+            'customer_id' => $customer?->customer_id ? (int) $customer->customer_id : null,
+            'customer_name' => (string) ($customer?->short_name ?: ($customer?->name ?? '-')),
+            'movement_type' => (string) ($lolo?->movement_type ?? 'Receiving'),
+            'tanggal_shift' => $tanggalShift,
+            'jam_in_out' => (string) ($lolo?->jam_in_out ?? '-'),
+            'shift' => (string) ($lolo?->shift ?? '-'),
+            'status' => (string) ($lolo?->status ?? '-'),
+            'condition' => (string) ($lolo?->condition ?? '-'),
+            'ro_number' => (string) ($lolo?->ro_number ?? '-'),
+            'do_number' => (string) ($lolo?->do_number ?? '-'),
+            'vessel' => (string) ($lolo?->vessel ?? '-'),
+            'nomor_polisi' => (string) ($lolo?->nomor_polisi ?? '-'),
+            'keterangan' => (string) ($lolo?->keterangan ?: ($lolo?->note ?? '')),
+            'created_at' => $dmg->created_at ? $dmg->created_at->format('d/m/Y H:i') : '-',
+            'created_date' => $dmg->created_at ? $dmg->created_at->format('Y-m-d') : '',
+        ];
+    }
+
+    private function formatDamageLoloOption(ContainerLolo $lolo): array
+    {
+        $cNum = (string) ($lolo->container?->container_number ?? ('CID-' . $lolo->container_id));
+        $cust = (string) ($lolo->customer?->short_name ?: ($lolo->customer?->name ?? '-'));
+        $tgl = $lolo->tanggal_shift
+            ? \Carbon\Carbon::parse($lolo->tanggal_shift)->format('d/m/Y')
+            : '-';
+        $move = (string) ($lolo->movement_type ?? 'Receiving');
+        $size = (string) ($lolo->container?->detail?->sizeRelation?->code ?? '');
+
+        return [
+            'lolo_id' => (int) $lolo->lolo_id,
+            'container_number' => $cNum,
+            'size_code' => $size,
+            'customer_name' => $cust,
+            'movement_type' => $move,
+            'tanggal_shift' => $tgl,
+            'shift' => (string) ($lolo->shift ?? '-'),
+            'ro_number' => (string) ($lolo->ro_number ?? '-'),
+            'do_number' => (string) ($lolo->do_number ?? '-'),
+            'keterangan' => (string) ($lolo->keterangan ?: ($lolo->note ?? '')),
+            'label' => "[LOLO #{$lolo->lolo_id}] {$cNum}" . ($size ? " ({$size})" : '') . " • {$move} • {$tgl} • {$cust}",
+        ];
+    }
+
+    private function getDamageLoloOptions(?int $includeLoloId = null): \Illuminate\Support\Collection
+    {
+        $rows = ContainerLolo::with(['container.detail.sizeRelation', 'customer'])
+            ->orderByDesc('lolo_id')
+            ->limit(500)
+            ->get();
+
+        if ($includeLoloId !== null && !$rows->contains(fn ($row) => (int) $row->lolo_id === $includeLoloId)) {
+            $current = ContainerLolo::with(['container.detail.sizeRelation', 'customer'])->find($includeLoloId);
+            if ($current) {
+                $rows->prepend($current);
+            }
+        }
+
+        return $rows->map(fn ($lolo) => $this->formatDamageLoloOption($lolo))->values();
+    }
+
     public function container_damage()
     {
         $damages = collect([]);
-        $loloOptions = collect([]);
 
         if ($this->isDatabaseConnected() && Schema::hasTable('container_damage')) {
             $damages = ContainerDamage::with([
@@ -20057,71 +25298,7 @@ class SuperController extends Controller
             ])
                 ->orderByDesc('container_damage_id')
                 ->get()
-                ->map(function ($dmg) {
-                    $lolo = $dmg->lolo;
-                    $container = $lolo?->container;
-                    $detail = $container?->detail;
-                    $customer = $lolo?->customer ?? $container?->customer;
-                    $cId = $container?->container_id ?? $lolo?->container_id;
-
-                    $tanggalShift = $lolo?->tanggal_shift
-                        ? \Carbon\Carbon::parse($lolo->tanggal_shift)->format('d/m/Y')
-                        : '-';
-
-                    return [
-                        'container_damage_id' => (int) $dmg->container_damage_id,
-                        'container_lolo_id' => (int) $dmg->container_lolo_id,
-                        'container_id' => $cId ? (int) $cId : null,
-                        'container_detail_url' => $cId ? '/super/container/' . encrypt_id($cId) . '/detail' : null,
-                        'container_number' => (string) ($container?->container_number ?? '-'),
-                        'size_code' => (string) ($detail?->sizeRelation?->code ?? '20_GP'),
-                        'grade_name' => (string) ($detail?->gradeRelation?->container_grade_name ?? ($detail?->gradeRelation?->name ?? '-')),
-                        'category_name' => (string) ($detail?->category?->container_category_name ?? '-'),
-                        'customer_id' => $customer?->customer_id ? (int) $customer->customer_id : null,
-                        'customer_name' => (string) ($customer?->short_name ?: ($customer?->name ?? '-')),
-                        'movement_type' => (string) ($lolo?->movement_type ?? 'Receiving'),
-                        'tanggal_shift' => $tanggalShift,
-                        'jam_in_out' => (string) ($lolo?->jam_in_out ?? '-'),
-                        'shift' => (string) ($lolo?->shift ?? '-'),
-                        'status' => (string) ($lolo?->status ?? '-'),
-                        'condition' => (string) ($lolo?->condition ?? '-'),
-                        'ro_number' => (string) ($lolo?->ro_number ?? '-'),
-                        'do_number' => (string) ($lolo?->do_number ?? '-'),
-                        'vessel' => (string) ($lolo?->vessel ?? '-'),
-                        'nomor_polisi' => (string) ($lolo?->nomor_polisi ?? '-'),
-                        'keterangan' => (string) ($lolo?->keterangan ?: ($lolo?->note ?? '')),
-                        'created_at' => $dmg->created_at ? $dmg->created_at->format('d/m/Y H:i') : '-',
-                        'created_date' => $dmg->created_at ? $dmg->created_at->format('Y-m-d') : '',
-                    ];
-                })
-                ->values();
-
-            $loloOptions = ContainerLolo::with(['container.detail.sizeRelation', 'customer'])
-                ->orderByDesc('lolo_id')
-                ->limit(500)
-                ->get()
-                ->map(function ($lolo) {
-                    $cNum = (string) ($lolo->container?->container_number ?? ('CID-' . $lolo->container_id));
-                    $cust = (string) ($lolo->customer?->short_name ?: ($lolo->customer?->name ?? '-'));
-                    $tgl = $lolo->tanggal_shift
-                        ? \Carbon\Carbon::parse($lolo->tanggal_shift)->format('d/m/Y')
-                        : '-';
-                    $move = (string) ($lolo->movement_type ?? 'Receiving');
-                    $size = (string) ($lolo->container?->detail?->sizeRelation?->code ?? '');
-                    return [
-                        'lolo_id' => (int) $lolo->lolo_id,
-                        'container_number' => $cNum,
-                        'size_code' => $size,
-                        'customer_name' => $cust,
-                        'movement_type' => $move,
-                        'tanggal_shift' => $tgl,
-                        'shift' => (string) ($lolo->shift ?? '-'),
-                        'ro_number' => (string) ($lolo->ro_number ?? '-'),
-                        'do_number' => (string) ($lolo->do_number ?? '-'),
-                        'keterangan' => (string) ($lolo->keterangan ?: ($lolo->note ?? '')),
-                        'label' => "[LOLO #{$lolo->lolo_id}] {$cNum}" . ($size ? " ({$size})" : '') . " • {$move} • {$tgl} • {$cust}",
-                    ];
-                })
+                ->map(fn ($dmg) => $this->formatContainerDamageItem($dmg))
                 ->values();
         }
 
@@ -20134,16 +25311,85 @@ class SuperController extends Controller
         ];
 
         return Inertia::render('Super/ContainerDamage', [
-            'title' => 'Container Damage | Super Admin - Cipta Sinergi Sejahtera',
+            'title' => 'Daftar Damage Kontainer | Super Admin - Cipta Sinergi Sejahtera',
             'activeCard' => 'container_damage',
             'damages' => $damages,
-            'loloOptions' => $loloOptions,
             'stats' => $stats,
             'urls' => [
                 'dashboard' => route('super.dashboard'),
-                'containers' => route('super.container'),
+                'containers' => route('super.master_data.container'),
+                'create' => route('super.container_damage_create'),
                 'store' => route('super.container_damage_store'),
             ],
+        ]);
+    }
+
+    public function container_damage_create()
+    {
+        $loloOptions = collect([]);
+
+        if ($this->isDatabaseConnected() && Schema::hasTable('container_lolo')) {
+            $loloOptions = $this->getDamageLoloOptions();
+        }
+
+        return Inertia::render('Super/ContainerDamageCreate', [
+            'title' => 'Tambah Damage Kontainer | Super Admin - Cipta Sinergi Sejahtera',
+            'activeCard' => 'container_damage',
+            'loloOptions' => $loloOptions,
+        ]);
+    }
+
+    public function container_damage_show($id)
+    {
+        if (!$this->isDatabaseConnected() || !Schema::hasTable('container_damage')) {
+            return redirect()->route('super.container_damage')->with('error', 'Data Damage Kontainer tidak tersedia.');
+        }
+
+        $dmg = ContainerDamage::with([
+            'lolo.container.detail.sizeRelation',
+            'lolo.container.detail.gradeRelation',
+            'lolo.container.detail.category',
+            'lolo.customer',
+        ])->find($id);
+
+        if (!$dmg) {
+            return redirect()->route('super.container_damage')->with('error', 'Data Damage Kontainer tidak ditemukan.');
+        }
+
+        $item = $this->formatContainerDamageItem($dmg);
+
+        return Inertia::render('Super/ContainerDamageShow', [
+            'title' => "Detail Damage #DMG-{$item['container_damage_id']} | Super Admin - Cipta Sinergi Sejahtera",
+            'activeCard' => 'container_damage',
+            'item' => $item,
+        ]);
+    }
+
+    public function container_damage_edit($id)
+    {
+        if (!$this->isDatabaseConnected() || !Schema::hasTable('container_damage')) {
+            return redirect()->route('super.container_damage')->with('error', 'Data Damage Kontainer tidak tersedia.');
+        }
+
+        $dmg = ContainerDamage::with([
+            'lolo.container.detail.sizeRelation',
+            'lolo.container.detail.gradeRelation',
+            'lolo.container.detail.category',
+            'lolo.customer',
+        ])->find($id);
+
+        if (!$dmg) {
+            return redirect()->route('super.container_damage')->with('error', 'Data Damage Kontainer tidak ditemukan.');
+        }
+
+        $item = $this->formatContainerDamageItem($dmg);
+        $loloOptions = $this->getDamageLoloOptions((int) $dmg->container_lolo_id);
+
+        return Inertia::render('Super/ContainerDamageEdit', [
+            'title' => "Edit Damage #DMG-{$item['container_damage_id']} | Super Admin - Cipta Sinergi Sejahtera",
+            'activeCard' => 'container_damage',
+            'item' => $item,
+            'loloOptions' => $loloOptions,
         ]);
     }
 
@@ -20159,7 +25405,8 @@ class SuperController extends Controller
 
         $loloId = (int) $validated['container_lolo_id'];
         if (ContainerDamage::where('container_lolo_id', $loloId)->exists()) {
-            return redirect()->back()->with('error', "Transaksi LOLO #{$loloId} sudah tercatat di daftar Container Damage.");
+            $msg = "Transaksi LOLO #{$loloId} sudah tercatat di daftar Container Damage.";
+            return redirect()->back()->withInput()->withErrors(['container_lolo_id' => $msg])->with('error', $msg);
         }
 
         $damage = ContainerDamage::create([
@@ -20190,7 +25437,7 @@ class SuperController extends Controller
         }
 
         $cNum = $lolo?->container?->container_number ?? "LOLO #{$loloId}";
-        return redirect()->back()->with('success', "Container Damage untuk {$cNum} (ID #{$damage->container_damage_id}) berhasil ditambahkan.");
+        return redirect()->route('super.container_damage')->with('success', "Container Damage untuk {$cNum} (ID #{$damage->container_damage_id}) berhasil ditambahkan.");
     }
 
     public function container_damage_update(Request $request, $id)
@@ -20210,7 +25457,8 @@ class SuperController extends Controller
             ->where('container_damage_id', '!=', $damage->container_damage_id)
             ->exists();
         if ($duplicate) {
-            return redirect()->back()->with('error', "Transaksi LOLO #{$loloId} sudah terdaftar pada catatan Container Damage lain.");
+            $msg = "Transaksi LOLO #{$loloId} sudah terdaftar pada catatan Container Damage lain.";
+            return redirect()->back()->withInput()->withErrors(['container_lolo_id' => $msg])->with('error', $msg);
         }
 
         $damage->update([
@@ -20224,162 +25472,458 @@ class SuperController extends Controller
         }
 
         $cNum = $lolo?->container?->container_number ?? "LOLO #{$loloId}";
-        return redirect()->back()->with('success', "Data Container Damage #{$damage->container_damage_id} ({$cNum}) berhasil diperbarui.");
+        return redirect()->route('super.container_damage')->with('success', "Data Container Damage #{$damage->container_damage_id} ({$cNum}) berhasil diperbarui.");
     }
 
     public function container_damage_destroy($id)
     {
-        $damage = ContainerDamage::with('lolo.container')->findOrFail($id);
-        $cNum = $damage->lolo?->container?->container_number ?? "LOLO #{$damage->container_lolo_id}";
+        $damage = ContainerDamage::findOrFail($id);
+        $damageId = (int) $damage->container_damage_id;
+        $loloId = (int) $damage->container_lolo_id;
+
+        $cNum = "LOLO #{$loloId}";
+        if ($this->schemaHasTable('container_lolo_detail') && $this->schemaHasTable('container')) {
+            $nums = \Illuminate\Support\Facades\DB::table('container_lolo_detail as d')
+                ->join('container as c', 'c.container_id', '=', 'd.container_id')
+                ->where('d.lolo_id', $loloId)
+                ->pluck('c.container_number')
+                ->filter()
+                ->values()
+                ->all();
+            if (!empty($nums)) {
+                $cNum = implode(', ', $nums);
+            }
+        }
+
+        if ($this->schemaHasTable('super_trash_items')) {
+            $rawRow = \Illuminate\Support\Facades\DB::table('container_damage')
+                ->where('container_damage_id', $damageId)
+                ->first();
+
+            if ($rawRow) {
+                \App\Services\TrashService::moveToTrash([
+                    'module_key' => 'damage',
+                    'table_name' => 'container_damage',
+                    'primary_key' => 'container_damage_id',
+                    'record_id' => $damageId,
+                    'record_label' => "Damage {$cNum}",
+                    'summary' => "LOLO #{$loloId}",
+                    'payload' => (array) $rawRow,
+                    'delete_callback' => function () use ($damageId) {
+                        \Illuminate\Support\Facades\DB::table('container_damage')
+                            ->where('container_damage_id', $damageId)
+                            ->delete();
+                    },
+                ]);
+
+                return redirect()->back()->with('success', "Data Container Damage ({$cNum}) berhasil dipindahkan ke Sampah (otomatis terhapus permanen dalam 30 hari).");
+            }
+        }
+
         $damage->delete();
 
         return redirect()->back()->with('success', "Data Container Damage ({$cNum}) berhasil dihapus.");
     }
 
+    protected function serializeContainerCategory(ContainerCategory $cat): array
+    {
+        return [
+            'category_id' => $cat->container_category_id,
+            'container_category_slug' => trim((string) ($cat->container_category_slug ?? '')),
+            'code' => trim((string) ($cat->container_category_code ?? '')),
+            'container_category_code' => trim((string) ($cat->container_category_code ?? '')),
+            'name' => trim((string) ($cat->container_category_name ?? '')),
+            'container_category_name' => trim((string) ($cat->container_category_name ?? '')),
+            'container_category_second_name' => trim((string) ($cat->container_category_second_name ?? '')),
+            'type' => $cat->container_category_type ?? 'general',
+            'container_category_type' => $cat->container_category_type ?? 'general',
+            'color' => $cat->color ?? 'blue',
+            'sort_order' => (int) ($cat->sort_order ?? 0),
+            'description' => $cat->description ?? '',
+            'is_active' => (bool) $cat->is_active,
+            'customer_id' => (int) ($cat->customer_id ?? 0),
+            'customer_name' => (int) ($cat->customer_id ?? 0) > 0 ? ($cat->customer?->name ?? '-') : '-',
+            'containers_count' => (int) ($cat->containers_count ?? 0),
+            'created_at_label' => $cat->created_at
+                ? $cat->created_at->timezone('Asia/Jakarta')->format('d/m/Y H:i')
+                : '-',
+            'updated_at_label' => $cat->updated_at
+                ? $cat->updated_at->timezone('Asia/Jakarta')->format('d/m/Y H:i')
+                : '-',
+        ];
+    }
+
     public function container_categories()
     {
-        $categories = ContainerCategory::withCount('details as containers_count')
+        $categories = ContainerCategory::with('customer:customer_id,name,short_name,customer_code')
+            ->withCount('details as containers_count')
             ->orderBy('sort_order')
             ->orderBy('container_category_name')
             ->get();
 
-        $grades = ContainerGrade::withCount('details as containers_count')
+        $categoriesPayload = $categories
+            ->map(fn (ContainerCategory $cat) => $this->serializeContainerCategory($cat))
+            ->values();
+
+        return Inertia::render('Super/ContainerCategories', [
+            'title' => 'Daftar Kategori Kontainer | Super Admin - Cipta Sinergi Sejahtera',
+            'activeCard' => 'container_categories',
+            'categories' => $categoriesPayload,
+            'urls' => [
+                'category_create' => route('super.container_category_create'),
+                'category_store' => route('super.container_category_store'),
+            ],
+        ]);
+    }
+
+    public function container_category_create()
+    {
+        return Inertia::render('Super/ContainerCategoryCreate', [
+            'title' => 'Tambah Kategori Kontainer | Super Admin - Cipta Sinergi Sejahtera',
+            'activeCard' => 'container_categories',
+            'customers' => $this->getGradeCustomerOptions(),
+        ]);
+    }
+
+    public function container_category_show($id)
+    {
+        $category = ContainerCategory::with('customer:customer_id,name,short_name,customer_code')
+            ->withCount('details as containers_count')
+            ->find($id);
+
+        if (!$category) {
+            return redirect()
+                ->route('super.container_categories')
+                ->with('error', 'Data kategori kontainer tidak ditemukan.');
+        }
+
+        $displayName = $category->container_category_name ?: $category->container_category_code;
+
+        return Inertia::render('Super/ContainerCategoryShow', [
+            'title' => "Detail {$displayName} | Kategori Kontainer - Cipta Sinergi Sejahtera",
+            'activeCard' => 'container_categories',
+            'category' => $this->serializeContainerCategory($category),
+        ]);
+    }
+
+    public function container_category_edit($id)
+    {
+        $category = ContainerCategory::with('customer:customer_id,name,short_name,customer_code')
+            ->withCount('details as containers_count')
+            ->find($id);
+
+        if (!$category) {
+            return redirect()
+                ->route('super.container_categories')
+                ->with('error', 'Data kategori kontainer tidak ditemukan.');
+        }
+
+        $displayName = $category->container_category_name ?: $category->container_category_code;
+
+        return Inertia::render('Super/ContainerCategoryEdit', [
+            'title' => "Edit {$displayName} | Kategori Kontainer - Cipta Sinergi Sejahtera",
+            'activeCard' => 'container_categories',
+            'category' => $this->serializeContainerCategory($category),
+            'customers' => $this->getGradeCustomerOptions(),
+        ]);
+    }
+
+    protected function getGradeCustomerOptions(): array
+    {
+        return Customer::query()
+            ->select('customer_id', 'customer_code', 'name', 'short_name')
+            ->orderBy('name')
+            ->get()
+            ->map(fn ($c) => [
+                'customer_id' => (int) $c->customer_id,
+                'customer_code' => $c->customer_code ?? '',
+                'name' => $c->name ?? '',
+                'short_name' => $c->short_name ?? '',
+            ])
+            ->values()
+            ->all();
+    }
+
+    protected function serializeContainerGrade(ContainerGrade $grade): array
+    {
+        $rawName = trim((string) ($grade->getRawOriginal('container_grade_name') ?? ''));
+        $rawSecondName = trim((string) ($grade->getRawOriginal('container_grade_second_name') ?? ''));
+
+        return [
+            'grade_id' => $grade->container_grade_id,
+            'code' => $grade->container_grade_code ?? '',
+            'container_grade_code' => $grade->container_grade_code ?? '',
+            'container_grade_slug' => $grade->container_grade_slug ?? '',
+            'container_grade_name' => $rawName,
+            'container_grade_second_name' => $rawSecondName,
+            'name' => $grade->name ?: ($grade->code ?? ''),
+            'badge_color' => $grade->badge_color ?? 'emerald',
+            'sort_order' => (int) ($grade->sort_order ?? 0),
+            'criteria' => $grade->criteria ?? '',
+            'description' => $grade->description ?? '',
+            'is_active' => (bool) $grade->is_active,
+            'customer_id' => $grade->customer_id !== null ? (int) $grade->customer_id : null,
+            'customer_name' => $grade->customer?->name ?? '-',
+            'containers_count' => (int) ($grade->containers_count ?? 0),
+            'created_at_label' => $grade->created_at
+                ? $grade->created_at->timezone('Asia/Jakarta')->format('d/m/Y H:i')
+                : '-',
+            'updated_at_label' => $grade->updated_at
+                ? $grade->updated_at->timezone('Asia/Jakarta')->format('d/m/Y H:i')
+                : '-',
+        ];
+    }
+
+    public function container_grades()
+    {
+        $grades = ContainerGrade::with('customer:customer_id,name,short_name,customer_code')
+            ->withCount('details as containers_count')
             ->orderBy('sort_order')
             ->orderBy('container_grade_name')
             ->get();
 
-        $customers = Customer::orderBy('name')->get();
-        $customerCategories = \Illuminate\Support\Facades\Schema::hasTable('customer_container_categories')
-            ? CustomerContainerCategory::all()
-            : $categories->filter(fn ($c) => !empty($c->customer_id) && (int) $c->customer_id > 0)->values();
-        $customerGrades = \Illuminate\Support\Facades\Schema::hasTable('customer_container_grades')
-            ? CustomerContainerGrade::all()
-            : $grades->filter(fn ($g) => !empty($g->customer_id) && (int) $g->customer_id > 0)->values();
+        $gradesPayload = $grades
+            ->map(fn (ContainerGrade $grade) => $this->serializeContainerGrade($grade))
+            ->values();
 
-        $configuredCustomerIds = $customerCategories->pluck('customer_id')
-            ->merge($customerGrades->pluck('customer_id'))
-            ->unique()
-            ->filter();
-
-        $categoriesPayload = $categories->map(fn ($cat) => [
-            'category_id' => $cat->container_category_id,
-            'code' => $cat->code ?? $cat->container_category_code ?? '',
-            'name' => $cat->name ?? $cat->container_category_name ?? '',
-            'type' => $cat->type ?? $cat->container_category_type ?? 'general',
-            'color' => $cat->color ?? 'blue',
-            'sort_order' => (int) ($cat->sort_order ?? 1),
-            'description' => $cat->description ?? '',
-            'is_active' => (bool) $cat->is_active,
-            'containers_count' => (int) ($cat->containers_count ?? 0),
-        ])->values();
-
-        $gradesPayload = $grades->map(fn ($grade) => [
-            'grade_id' => $grade->container_grade_id,
-            'code' => $grade->code ?? $grade->container_grade_code ?? '',
-            'name' => $grade->name ?? $grade->container_grade_name ?? '',
-            'badge_color' => $grade->badge_color ?? 'emerald',
-            'sort_order' => (int) ($grade->sort_order ?? 1),
-            'criteria' => $grade->criteria ?? '',
-            'description' => $grade->description ?? '',
-            'is_active' => (bool) $grade->is_active,
-            'containers_count' => (int) ($grade->containers_count ?? 0),
-        ])->values();
-
-        $customersPayload = $customers->map(function ($c) use ($customerCategories, $customerGrades) {
-            $cId = $c->customer_id ?? $c->id;
-            return [
-                'id' => $cId,
-                'customer_code' => $c->customer_code ?? '-',
-                'name' => $c->name ?? '-',
-                'city' => $c->city ?? 'Surabaya',
-                'contract_number' => $c->contract_number ?? 'Contract Active',
-                'custom_categories_count' => $customerCategories->where('customer_id', $cId)->count(),
-                'custom_grades_count' => $customerGrades->where('customer_id', $cId)->count(),
-                'manage_url' => route('super.customer_categories', $cId),
-            ];
-        })->values();
-
-        $stats = [
-            'total_categories' => $categories->count(),
-            'active_categories' => $categories->where('is_active', true)->count(),
-            'total_grades' => $grades->count(),
-            'active_grades' => $grades->where('is_active', true)->count(),
-            'total_customers' => $customers->count(),
-            'configured_customers' => $configuredCustomerIds->count(),
-        ];
-
-        return Inertia::render('Super/ContainerCategories', [
-            'title' => 'Master Kategori & Grade Kontainer | Super Admin - Cipta Sinergi Sejahtera',
-            'activeCard' => 'container_categories',
-            'categories' => $categoriesPayload,
+        return Inertia::render('Super/ContainerGrades', [
+            'title' => 'Daftar Grade Kontainer | Super Admin - Cipta Sinergi Sejahtera',
+            'activeCard' => 'container_grades',
             'grades' => $gradesPayload,
-            'customers' => $customersPayload,
-            'stats' => $stats,
             'urls' => [
-                'dashboard' => route('super.dashboard'),
-                'containers' => route('super.container'),
-                'category_store' => route('super.container_category_store'),
+                'grade_create' => route('super.container_grade_create'),
                 'grade_store' => route('super.container_grade_store'),
             ],
         ]);
     }
 
+    public function container_grade_create()
+    {
+        return Inertia::render('Super/ContainerGradeCreate', [
+            'title' => 'Tambah Grade Kontainer | Super Admin - Cipta Sinergi Sejahtera',
+            'activeCard' => 'container_grades',
+            'customers' => $this->getGradeCustomerOptions(),
+        ]);
+    }
+
+    public function container_grade_show($id)
+    {
+        $grade = ContainerGrade::with('customer:customer_id,name,short_name,customer_code')
+            ->withCount('details as containers_count')
+            ->find($id);
+
+        if (!$grade) {
+            return redirect()
+                ->route('super.container_grades')
+                ->with('error', 'Data grade kontainer tidak ditemukan.');
+        }
+
+        $displayName = $grade->name ?: $grade->code;
+
+        return Inertia::render('Super/ContainerGradeShow', [
+            'title' => "Detail {$displayName} | Grade Kontainer - Cipta Sinergi Sejahtera",
+            'activeCard' => 'container_grades',
+            'grade' => $this->serializeContainerGrade($grade),
+        ]);
+    }
+
+    public function container_grade_edit($id)
+    {
+        $grade = ContainerGrade::with('customer:customer_id,name,short_name,customer_code')
+            ->withCount('details as containers_count')
+            ->find($id);
+
+        if (!$grade) {
+            return redirect()
+                ->route('super.container_grades')
+                ->with('error', 'Data grade kontainer tidak ditemukan.');
+        }
+
+        $displayName = $grade->name ?: $grade->code;
+
+        return Inertia::render('Super/ContainerGradeEdit', [
+            'title' => "Edit {$displayName} | Grade Kontainer - Cipta Sinergi Sejahtera",
+            'activeCard' => 'container_grades',
+            'grade' => $this->serializeContainerGrade($grade),
+            'customers' => $this->getGradeCustomerOptions(),
+        ]);
+    }
+
     public function container_category_store(Request $request)
     {
-        $validated = $request->validate([
-            'code' => 'required|string|max:50|unique:container_categories,container_category_code',
-            'name' => 'required|string|max:100',
-            'type' => 'nullable|string|max:50',
+        $rawCustomerId = $request->input('customer_id');
+        $normalizedCustomerId = ($rawCustomerId === null || $rawCustomerId === '' || (int) $rawCustomerId <= 0)
+            ? 0
+            : (int) $rawCustomerId;
+
+        $rawCode = trim((string) $request->input('container_category_code', $request->input('code', '')));
+
+        $request->merge([
+            'container_category_name' => $request->input('container_category_name', $request->input('name')),
+            'container_category_code' => $rawCode !== '' ? strtoupper($rawCode) : null,
+            'container_category_type' => $request->input('container_category_type', $request->input('type')),
+            'customer_id' => $normalizedCustomerId > 0 ? $normalizedCustomerId : null,
+        ]);
+
+        $rules = [
+            'container_category_name' => 'required|string|max:255',
+            'container_category_second_name' => 'nullable|string|max:255',
+            'container_category_code' => 'nullable|string|max:255|unique:container_categories,container_category_code',
+            'container_category_type' => 'nullable|string|max:50',
             'color' => 'nullable|string|max:50',
-            'sort_order' => 'nullable|integer|min:0',
             'description' => 'nullable|string',
-        ]);
+        ];
 
-        ContainerCategory::create([
-            'container_category_code' => strtoupper(trim($validated['code'])),
-            'container_category_name' => trim($validated['name']),
-            'container_category_type' => $validated['type'] ?? 'general',
-            'color' => $validated['color'] ?? 'blue',
-            'sort_order' => $validated['sort_order'] ?? 1,
-            'description' => $validated['description'] ?? null,
-            'is_active' => true,
-            'customer_id' => 0,
-        ]);
+        if ($normalizedCustomerId > 0) {
+            $rules['customer_id'] = 'integer|exists:customer,customer_id';
+        }
 
-        return redirect()->back()->with('success', 'Kategori kontainer berhasil ditambahkan.');
+        $validated = $request->validate($rules);
+
+        $name = trim((string) $validated['container_category_name']);
+        $secondName = trim((string) ($validated['container_category_second_name'] ?? ''));
+        $code = !empty($validated['container_category_code'])
+            ? strtoupper(trim((string) $validated['container_category_code']))
+            : ContainerCategory::generateUniqueCode($name);
+        $slug = ContainerCategory::generateUniqueSlug($name);
+
+        DB::transaction(function () use ($slug, $code, $name, $secondName, $validated, $normalizedCustomerId) {
+            $category = ContainerCategory::create([
+                'container_category_slug' => $slug,
+                'container_category_code' => $code,
+                'container_category_name' => $name,
+                'container_category_second_name' => $secondName !== '' ? $secondName : null,
+                'container_category_type' => trim((string) ($validated['container_category_type'] ?? '')) ?: 'general',
+                'color' => trim((string) ($validated['color'] ?? '')) ?: 'blue',
+                'description' => trim((string) ($validated['description'] ?? '')) ?: null,
+                'is_active' => true,
+                'sort_order' => 0,
+                'customer_id' => $normalizedCustomerId,
+            ]);
+
+            $category->sort_order = (int) $category->container_category_id;
+            $category->save();
+        });
+
+        return redirect()->route('super.container_categories')->with('success', 'Kategori kontainer berhasil ditambahkan.');
     }
 
     public function container_category_update(Request $request, $id)
     {
         $category = ContainerCategory::findOrFail($id);
 
-        $validated = $request->validate([
-            'code' => 'required|string|max:50|unique:container_categories,container_category_code,' . $category->container_category_id . ',container_category_id',
-            'name' => 'required|string|max:100',
-            'type' => 'nullable|string|max:50',
+        $rawCustomerId = $request->input('customer_id');
+        $normalizedCustomerId = ($rawCustomerId === null || $rawCustomerId === '' || (int) $rawCustomerId <= 0)
+            ? 0
+            : (int) $rawCustomerId;
+
+        $request->merge([
+            'container_category_code' => $request->input('container_category_code', $request->input('code')),
+            'container_category_name' => $request->input('container_category_name', $request->input('name')),
+            'container_category_type' => $request->input('container_category_type', $request->input('type')),
+            'customer_id' => $normalizedCustomerId > 0 ? $normalizedCustomerId : null,
+        ]);
+
+        $rules = [
+            'container_category_code' => 'required|string|max:255|unique:container_categories,container_category_code,' . $category->container_category_id . ',container_category_id',
+            'container_category_name' => 'required|string|max:255',
+            'container_category_second_name' => 'nullable|string|max:255',
+            'container_category_type' => 'nullable|string|max:50',
             'color' => 'nullable|string|max:50',
             'sort_order' => 'nullable|integer|min:0',
+            'is_active' => 'nullable|boolean',
             'description' => 'nullable|string',
-        ]);
+        ];
+
+        if ($normalizedCustomerId > 0) {
+            $rules['customer_id'] = 'integer|exists:customer,customer_id';
+        }
+
+        $validated = $request->validate($rules);
+
+        $name = trim((string) $validated['container_category_name']);
+        $secondName = trim((string) ($validated['container_category_second_name'] ?? ''));
+        $code = strtoupper(trim((string) $validated['container_category_code']));
 
         $category->update([
-            'container_category_code' => strtoupper(trim($validated['code'])),
-            'container_category_name' => trim($validated['name']),
-            'container_category_type' => $validated['type'] ?? $category->container_category_type ?? 'general',
-            'color' => $validated['color'] ?? $category->color ?? 'blue',
-            'sort_order' => $validated['sort_order'] ?? $category->sort_order ?? 1,
-            'description' => $validated['description'] ?? null,
+            'container_category_slug' => ContainerCategory::generateUniqueSlug($name, (int) $category->container_category_id),
+            'container_category_code' => $code,
+            'container_category_name' => $name,
+            'container_category_second_name' => $secondName !== '' ? $secondName : null,
+            'container_category_type' => trim((string) ($validated['container_category_type'] ?? '')) ?: ($category->container_category_type ?? 'general'),
+            'color' => trim((string) ($validated['color'] ?? '')) ?: ($category->color ?? 'blue'),
+            'sort_order' => (int) ($validated['sort_order'] ?? $category->sort_order ?? 0),
+            'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : (bool) $category->is_active,
+            'description' => trim((string) ($validated['description'] ?? '')) ?: null,
+            'customer_id' => $normalizedCustomerId,
         ]);
 
-        return redirect()->back()->with('success', 'Kategori kontainer berhasil diperbarui.');
+        return redirect()->route('super.container_categories')->with('success', 'Kategori kontainer berhasil diperbarui.');
     }
 
     public function container_category_destroy($id)
     {
-        $category = ContainerCategory::findOrFail($id);
-        $category->delete();
+        $raw = DB::table('container_categories')->where('container_category_id', $id)->first();
+        if (!$raw) {
+            return redirect()->back()->with('error', 'Data kategori kontainer tidak ditemukan.');
+        }
 
-        return redirect()->back()->with('success', 'Kategori kontainer berhasil dihapus.');
+        $label = trim((string) ($raw->container_category_name ?? '')) !== ''
+            ? (string) $raw->container_category_name
+            : (string) ($raw->container_category_code ?? "Kategori #{$id}");
+
+        if ($this->schemaHasTable('super_trash_items')) {
+            $detailIds = $this->schemaHasTable('container_detail')
+                ? DB::table('container_detail')
+                    ->where('container_category_id', $id)
+                    ->pluck('container_detail_id')
+                    ->all()
+                : [];
+
+            $nullifiedRefs = !empty($detailIds) ? [[
+                'table' => 'container_detail',
+                'pk' => 'container_detail_id',
+                'fk_col' => 'container_category_id',
+                'fk_val' => (int) $id,
+                'ids' => $detailIds,
+            ]] : [];
+
+            $relatedRecords = [];
+            if ($this->schemaHasTable('customer_container_categories')) {
+                $catRows = DB::table('customer_container_categories')
+                    ->where('category_id', $id)
+                    ->get()
+                    ->map(static fn ($r) => (array) $r)
+                    ->all();
+                if (!empty($catRows)) {
+                    $relatedRecords[] = [
+                        'table' => 'customer_container_categories',
+                        'rows' => $catRows,
+                    ];
+                }
+            }
+
+            \App\Services\TrashService::moveToTrash([
+                'module_key' => 'category',
+                'table_name' => 'container_categories',
+                'primary_key' => 'container_category_id',
+                'record_id' => $id,
+                'record_label' => $label,
+                'summary' => (string) ($raw->container_category_code ?? 'Kategori Kontainer'),
+                'payload' => (array) $raw,
+                'related_records' => $relatedRecords,
+                'nullified_refs' => $nullifiedRefs,
+                'delete_callback' => function () use ($id) {
+                    DB::table('container_categories')->where('container_category_id', $id)->delete();
+                },
+            ]);
+
+            return redirect()->back()->with('success', "Data Kategori Kontainer ({$label}) berhasil dipindahkan ke Sampah (otomatis terhapus permanen dalam 30 hari).");
+        }
+
+        DB::table('container_categories')->where('container_category_id', $id)->delete();
+
+        return redirect()->back()->with('success', "Data Kategori Kontainer ({$label}) berhasil dihapus.");
     }
 
     public function container_category_toggle($id)
@@ -20394,63 +25938,163 @@ class SuperController extends Controller
 
     public function container_grade_store(Request $request)
     {
+        $rawCode = trim((string) $request->input('container_grade_code', ''));
+        $request->merge([
+            'container_grade_name' => $request->input('container_grade_name', $request->input('name')),
+            'container_grade_code' => $rawCode !== '' ? strtoupper($rawCode) : null,
+            'customer_id' => $request->filled('customer_id') ? $request->input('customer_id') : null,
+        ]);
+
         $validated = $request->validate([
-            'code' => 'required|string|max:50|unique:container_grade,container_grade_code',
-            'name' => 'required|string|max:100',
+            'container_grade_name' => 'required|string|max:255',
+            'container_grade_second_name' => 'nullable|string|max:100',
+            'container_grade_code' => 'nullable|string|max:50|unique:container_grade,container_grade_code',
             'badge_color' => 'nullable|string|max:50',
-            'sort_order' => 'nullable|integer|min:0',
             'criteria' => 'nullable|string',
             'description' => 'nullable|string',
-            'customer_id' => 'nullable|integer',
+            'customer_id' => 'nullable|integer|exists:customer,customer_id',
         ]);
 
-        $defaultCustomerId = $validated['customer_id'] ?? (Customer::value('customer_id') ?? 1);
+        $gradeName = trim((string) $validated['container_grade_name']);
+        $secondName = trim((string) ($validated['container_grade_second_name'] ?? ''));
+        $code = !empty($validated['container_grade_code'])
+            ? strtoupper(trim((string) $validated['container_grade_code']))
+            : ContainerGrade::generateUniqueCode($gradeName);
+        $slug = ContainerGrade::generateUniqueSlug($gradeName);
+        $customerId = !empty($validated['customer_id']) ? (int) $validated['customer_id'] : null;
 
-        ContainerGrade::create([
-            'container_grade_code' => strtoupper(trim($validated['code'])),
-            'container_grade_name' => trim($validated['name']),
-            'badge_color' => $validated['badge_color'] ?? 'emerald',
-            'sort_order' => $validated['sort_order'] ?? 1,
-            'criteria' => $validated['criteria'] ?? null,
-            'description' => $validated['description'] ?? null,
-            'customer_id' => $defaultCustomerId,
-            'is_active' => true,
-        ]);
+        DB::transaction(function () use ($slug, $code, $gradeName, $secondName, $validated, $customerId) {
+            $grade = ContainerGrade::create([
+                'container_grade_slug' => $slug,
+                'container_grade_code' => $code,
+                'container_grade_name' => $gradeName,
+                'container_grade_second_name' => $secondName !== '' ? $secondName : null,
+                'badge_color' => trim((string) ($validated['badge_color'] ?? '')) ?: 'emerald',
+                'criteria' => trim((string) ($validated['criteria'] ?? '')) ?: null,
+                'description' => trim((string) ($validated['description'] ?? '')) ?: null,
+                'is_active' => true,
+                'sort_order' => 0,
+                'customer_id' => $customerId,
+            ]);
 
-        return redirect()->back()->with('success', 'Grade kontainer berhasil ditambahkan.');
+            $grade->sort_order = (int) $grade->container_grade_id;
+            $grade->save();
+        });
+
+        return redirect()->route('super.container_grades')->with('success', 'Grade kontainer berhasil ditambahkan.');
     }
 
     public function container_grade_update(Request $request, $id)
     {
         $grade = ContainerGrade::findOrFail($id);
 
+        $request->merge([
+            'container_grade_code' => $request->input('container_grade_code', $request->input('code')),
+            'container_grade_name' => $request->input('container_grade_name', $request->input('name')),
+            'customer_id' => $request->filled('customer_id') ? $request->input('customer_id') : null,
+        ]);
+
         $validated = $request->validate([
-            'code' => 'required|string|max:50|unique:container_grade,container_grade_code,' . $grade->container_grade_id . ',container_grade_id',
-            'name' => 'required|string|max:100',
+            'container_grade_code' => 'required|string|max:50|unique:container_grade,container_grade_code,' . $grade->container_grade_id . ',container_grade_id',
+            'container_grade_name' => 'required_without:container_grade_second_name|nullable|string|max:255',
+            'container_grade_second_name' => 'nullable|string|max:100',
             'badge_color' => 'nullable|string|max:50',
-            'sort_order' => 'nullable|integer|min:0',
             'criteria' => 'nullable|string',
             'description' => 'nullable|string',
+            'is_active' => 'nullable|boolean',
+            'sort_order' => 'nullable|integer|min:0',
+            'customer_id' => 'nullable|integer|exists:customer,customer_id',
         ]);
+
+        $gradeName = trim((string) ($validated['container_grade_name'] ?? ''));
+        $secondName = trim((string) ($validated['container_grade_second_name'] ?? ''));
+        $code = strtoupper(trim((string) $validated['container_grade_code']));
+        $slugSource = $gradeName !== '' ? $gradeName : ($secondName !== '' ? $secondName : $code);
+        $customerId = !empty($validated['customer_id']) ? (int) $validated['customer_id'] : null;
 
         $grade->update([
-            'container_grade_code' => strtoupper(trim($validated['code'])),
-            'container_grade_name' => trim($validated['name']),
-            'badge_color' => $validated['badge_color'] ?? $grade->badge_color ?? 'emerald',
-            'sort_order' => $validated['sort_order'] ?? $grade->sort_order ?? 1,
-            'criteria' => $validated['criteria'] ?? null,
-            'description' => $validated['description'] ?? null,
+            'container_grade_slug' => ContainerGrade::generateUniqueSlug($slugSource, (int) $grade->container_grade_id),
+            'container_grade_code' => $code,
+            'container_grade_name' => $gradeName !== '' ? $gradeName : null,
+            'container_grade_second_name' => $secondName !== '' ? $secondName : null,
+            'badge_color' => trim((string) ($validated['badge_color'] ?? '')) ?: ($grade->badge_color ?? 'emerald'),
+            'criteria' => trim((string) ($validated['criteria'] ?? '')) ?: null,
+            'description' => trim((string) ($validated['description'] ?? '')) ?: null,
+            'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : (bool) $grade->is_active,
+            'sort_order' => (int) ($validated['sort_order'] ?? $grade->sort_order ?? 0),
+            'customer_id' => $customerId,
         ]);
 
-        return redirect()->back()->with('success', 'Grade kontainer berhasil diperbarui.');
+        return redirect()->route('super.container_grades')->with('success', 'Grade kontainer berhasil diperbarui.');
     }
 
     public function container_grade_destroy($id)
     {
-        $grade = ContainerGrade::findOrFail($id);
-        $grade->delete();
+        $raw = DB::table('container_grade')->where('container_grade_id', $id)->first();
+        if (!$raw) {
+            return redirect()->back()->with('error', 'Data grade kontainer tidak ditemukan.');
+        }
 
-        return redirect()->back()->with('success', 'Grade kontainer berhasil dihapus.');
+        $label = trim((string) ($raw->container_grade_name ?? ''));
+        if ($label === '') {
+            $label = trim((string) ($raw->container_grade_second_name ?? ''));
+        }
+        if ($label === '') {
+            $label = (string) ($raw->container_grade_code ?? "Grade #{$id}");
+        }
+
+        if ($this->schemaHasTable('super_trash_items')) {
+            $detailIds = $this->schemaHasTable('container_detail')
+                ? DB::table('container_detail')
+                    ->where('container_grade_id', $id)
+                    ->pluck('container_detail_id')
+                    ->all()
+                : [];
+
+            $nullifiedRefs = !empty($detailIds) ? [[
+                'table' => 'container_detail',
+                'pk' => 'container_detail_id',
+                'fk_col' => 'container_grade_id',
+                'fk_val' => (int) $id,
+                'ids' => $detailIds,
+            ]] : [];
+
+            $relatedRecords = [];
+            if ($this->schemaHasTable('customer_container_grades')) {
+                $gradeRows = DB::table('customer_container_grades')
+                    ->where('grade_id', $id)
+                    ->get()
+                    ->map(static fn ($r) => (array) $r)
+                    ->all();
+                if (!empty($gradeRows)) {
+                    $relatedRecords[] = [
+                        'table' => 'customer_container_grades',
+                        'rows' => $gradeRows,
+                    ];
+                }
+            }
+
+            \App\Services\TrashService::moveToTrash([
+                'module_key' => 'grade',
+                'table_name' => 'container_grade',
+                'primary_key' => 'container_grade_id',
+                'record_id' => $id,
+                'record_label' => $label,
+                'summary' => (string) ($raw->container_grade_code ?? 'Grade Kontainer'),
+                'payload' => (array) $raw,
+                'related_records' => $relatedRecords,
+                'nullified_refs' => $nullifiedRefs,
+                'delete_callback' => function () use ($id) {
+                    DB::table('container_grade')->where('container_grade_id', $id)->delete();
+                },
+            ]);
+
+            return redirect()->back()->with('success', "Data Grade Kontainer ({$label}) berhasil dipindahkan ke Sampah (otomatis terhapus permanen dalam 30 hari).");
+        }
+
+        DB::table('container_grade')->where('container_grade_id', $id)->delete();
+
+        return redirect()->back()->with('success', "Data Grade Kontainer ({$label}) berhasil dihapus.");
     }
 
     public function container_grade_toggle($id)
@@ -20463,175 +26107,336 @@ class SuperController extends Controller
         return redirect()->back()->with('success', "Grade {$grade->container_grade_name} berhasil {$statusLabel}.");
     }
 
+    protected function serializeContainerSize(ContainerType $size): array
+    {
+        return [
+            'size_id' => (int) $size->container_size_id,
+            'code' => trim((string) ($size->code ?? '')),
+            'name' => trim((string) ($size->name ?? '')),
+            'size_category' => trim((string) ($size->size_category ?? '20ft')),
+            'iso_type_code' => trim((string) ($size->iso_type_code ?? '')),
+            'teus' => (float) ($size->teus ?? 0),
+            'length_ft' => trim((string) ($size->length_ft ?? '')),
+            'width_ft' => trim((string) ($size->width_ft ?? '')),
+            'height_ft' => trim((string) ($size->height_ft ?? '')),
+            'external_dimensions' => trim((string) ($size->external_dimensions ?? '')),
+            'internal_dimensions' => trim((string) ($size->internal_dimensions ?? '')),
+            'door_opening' => trim((string) ($size->door_opening ?? '')),
+            'max_gross_weight' => trim((string) ($size->max_gross_weight ?? '')),
+            'tare_weight' => trim((string) ($size->tare_weight ?? '')),
+            'tare_weight_ton' => $size->tare_weight_ton !== null ? (float) $size->tare_weight_ton : null,
+            'max_payload' => trim((string) ($size->max_payload ?? '')),
+            'cubic_capacity_cbm' => trim((string) ($size->cubic_capacity_cbm ?? '')),
+            'cargo_suitability' => trim((string) ($size->cargo_suitability ?? '')),
+            'handling_notes' => trim((string) ($size->handling_notes ?? '')),
+            'description' => trim((string) ($size->description ?? '')),
+            'badge_color' => trim((string) ($size->badge_color ?? 'blue')) ?: 'blue',
+            'icon' => trim((string) ($size->icon ?? 'fa-cube')) ?: 'fa-cube',
+            'is_active' => (bool) $size->is_active,
+            'sort_order' => (int) ($size->sort_order ?? 0),
+            'containers_count' => (int) ($size->containers_count ?? 0),
+            'created_at_label' => $size->created_at
+                ? $size->created_at->timezone('Asia/Jakarta')->format('d/m/Y H:i')
+                : '-',
+            'updated_at_label' => $size->updated_at
+                ? $size->updated_at->timezone('Asia/Jakarta')->format('d/m/Y H:i')
+                : '-',
+        ];
+    }
+
     public function container_sizes(Request $request)
     {
-        $currentSize = $request->input('size', 'all');
-        $search = trim((string) $request->input('q', ''));
+        $sizes = ContainerType::withCount('details as containers_count')
+            ->orderBy('sort_order')
+            ->orderBy('code')
+            ->get();
 
-        $allTypes = ContainerType::orderBy('sort_order')->orderBy('code')->get();
+        $sizesPayload = $sizes
+            ->map(fn (ContainerType $size) => $this->serializeContainerSize($size))
+            ->values();
 
-        $availableSizes = [
-            'all' => $allTypes->count(),
-            '20ft' => $allTypes->where('size_category', '20ft')->count(),
-            '40ft' => $allTypes->where('size_category', '40ft')->count(),
-            '45ft' => $allTypes->where('size_category', '45ft')->count(),
-            '21ft' => $allTypes->where('size_category', '21ft')->count(),
-        ];
+        return Inertia::render('Super/ContainerSizes', [
+            'title' => 'Daftar Size Kontainer | Super Admin - Cipta Sinergi Sejahtera',
+            'activeCard' => 'container_sizes',
+            'sizes' => $sizesPayload,
+            'urls' => [
+                'size_create' => route('super.container_type_create'),
+            ],
+        ]);
+    }
 
-        $types = $allTypes->filter(function ($type) use ($currentSize, $search) {
-            if ($currentSize !== 'all' && $type->size_category !== $currentSize) {
-                return false;
-            }
-            if ($search !== '') {
-                $needle = mb_strtolower($search);
-                $haystack = mb_strtolower(
-                    ($type->code ?? '') . ' ' .
-                    ($type->name ?? '') . ' ' .
-                    ($type->iso_type_code ?? '') . ' ' .
-                    ($type->cargo_suitability ?? '')
-                );
-                return str_contains($haystack, $needle);
-            }
-            return true;
-        })->values();
-
-        $mostUsed = $allTypes->sortByDesc('live_total')->first();
-
-        $kpi = [
-            'total_types' => $allTypes->count(),
-            'active_types' => $allTypes->where('is_active', true)->count(),
-            'total_db_containers' => $allTypes->sum('live_total'),
-            'active_yard_containers' => $allTypes->sum('live_active_yard'),
-            'total_teus' => round($allTypes->sum('live_teus'), 2),
-            'most_used_code' => $mostUsed ? $mostUsed->code : '-',
-            'most_used_count' => $mostUsed ? $mostUsed->live_total : 0,
-        ];
-
-        return inertia_view('super.container_sizes', compact(
-            'types',
-            'kpi',
-            'availableSizes',
-            'currentSize',
-            'search'
-        ));
+    public function container_type_create()
+    {
+        return Inertia::render('Super/ContainerSizeCreate', [
+            'title' => 'Tambah Ukuran Kontainer | Super Admin - Cipta Sinergi Sejahtera',
+            'activeCard' => 'container_sizes',
+        ]);
     }
 
     public function container_type_detail(Request $request, $id)
     {
-        $type = is_numeric($id)
-            ? ContainerType::find($id)
-            : null;
+        $query = ContainerType::withCount('details as containers_count');
+        $type = is_numeric($id) ? (clone $query)->find($id) : null;
 
         if (!$type) {
-            $type = ContainerType::where('code', $id)->firstOrFail();
+            $type = (clone $query)->where('code', $id)->first();
         }
 
-        $containers = $type->getMatchingContainersQuery()
-            ->orderByDesc('container_id')
-            ->limit(200)
-            ->get()
-            ->map(function ($c) {
-                $blockName = $c->block ?? $c->yard_block ?? '-';
-                $customerName = $c->customer_name ?? $c->consignee ?? $c->shipper ?? '-';
-                if (method_exists($c, 'customer') && $c->relationLoaded('customer') && $c->customer) {
-                    $customerName = $c->customer->name ?? $customerName;
-                }
-                return [
-                    'container_number' => $c->container_number ?? '-',
-                    'customer_name' => $customerName,
-                    'status' => $c->status ?? ($c->gate_status ?? 'IN YARD'),
-                    'block' => $blockName,
-                    'row' => $c->row ?? '-',
-                    'tier' => $c->tier ?? '-',
-                    'grade' => $c->grade ?? '-',
-                ];
-            });
-
         if ($request->query('format') === 'json' || $request->expectsJson()) {
+            if (!$type) {
+                return response()->json(['success' => false, 'message' => 'Data ukuran kontainer tidak ditemukan.'], 404);
+            }
+
+            $containers = $type->getMatchingContainersQuery()
+                ->orderByDesc('container_id')
+                ->limit(200)
+                ->get()
+                ->map(function ($c) {
+                    $blockName = $c->block ?? $c->yard_block ?? '-';
+                    $customerName = $c->customer_name ?? $c->consignee ?? $c->shipper ?? '-';
+                    if (method_exists($c, 'customer') && $c->relationLoaded('customer') && $c->customer) {
+                        $customerName = $c->customer->name ?? $customerName;
+                    }
+                    return [
+                        'container_number' => $c->container_number ?? '-',
+                        'customer_name' => $customerName,
+                        'status' => $c->status ?? ($c->gate_status ?? 'IN YARD'),
+                        'block' => $blockName,
+                        'row' => $c->row ?? '-',
+                        'tier' => $c->tier ?? '-',
+                        'grade' => $c->grade ?? '-',
+                    ];
+                });
+
             return response()->json([
                 'success' => true,
                 'type' => $type,
-                'total_containers' => $type->live_total,
+                'total_containers' => (int) ($type->containers_count ?? 0),
                 'containers' => $containers,
             ]);
         }
 
-        return inertia_view('super.container_size_detail', compact('type', 'containers'));
+        if (!$type) {
+            return redirect()
+                ->route('super.container_sizes')
+                ->with('error', 'Data ukuran kontainer tidak ditemukan.');
+        }
+
+        $displayName = $type->code ?: $type->name;
+
+        return Inertia::render('Super/ContainerSizeShow', [
+            'title' => "Detail {$displayName} | Ukuran Kontainer - Cipta Sinergi Sejahtera",
+            'activeCard' => 'container_sizes',
+            'size' => $this->serializeContainerSize($type),
+        ]);
     }
 
     public function container_type_edit($id)
     {
-        $type = is_numeric($id)
-            ? ContainerType::find($id)
-            : null;
+        $query = ContainerType::withCount('details as containers_count');
+        $type = is_numeric($id) ? (clone $query)->find($id) : null;
 
         if (!$type) {
-            $type = ContainerType::where('code', $id)->firstOrFail();
+            $type = (clone $query)->where('code', $id)->first();
         }
 
-        return inertia_view('super.container_size_edit', compact('type'));
+        if (!$type) {
+            return redirect()
+                ->route('super.container_sizes')
+                ->with('error', 'Data ukuran kontainer tidak ditemukan.');
+        }
+
+        $displayName = $type->code ?: $type->name;
+
+        return Inertia::render('Super/ContainerSizeEdit', [
+            'title' => "Edit {$displayName} | Ukuran Kontainer - Cipta Sinergi Sejahtera",
+            'activeCard' => 'container_sizes',
+            'size' => $this->serializeContainerSize($type),
+        ]);
     }
 
     public function container_type_store(Request $request)
     {
-        $validated = $request->validate([
-            'code' => 'required|string|max:50|unique:container_size,code',
-            'name' => 'required|string|max:150',
-            'size_category' => 'required|string|max:30',
-            'iso_type_code' => 'nullable|string|max:30',
-            'teus' => 'required|numeric|min:0',
-            'badge_color' => 'nullable|string|max:30',
-            'external_dimensions' => 'nullable|string|max:150',
-            'internal_dimensions' => 'nullable|string|max:150',
-            'cubic_capacity_cbm' => 'nullable|string|max:50',
-            'max_payload' => 'nullable|string|max:50',
-            'tare_weight' => 'nullable|string|max:50',
-            'cargo_suitability' => 'nullable|string',
-            'handling_notes' => 'nullable|string',
+        $rawCode = trim((string) $request->input('code', ''));
+        $request->merge([
+            'code' => $rawCode !== '' ? strtoupper($rawCode) : null,
+            'tare_weight_ton' => $request->filled('tare_weight_ton') ? $request->input('tare_weight_ton') : null,
         ]);
 
-        $validated['code'] = strtoupper(trim($validated['code']));
-        $validated['is_active'] = true;
-        $validated['sort_order'] = (int) (ContainerType::max('sort_order') ?? 0) + 1;
+        $validated = $request->validate([
+            'code' => 'nullable|string|max:50|unique:container_size,code',
+            'name' => 'required|string|max:100',
+            'size_category' => 'required|string|max:50',
+            'iso_type_code' => 'nullable|string|max:50',
+            'teus' => 'required|numeric|min:0|max:99.99',
+            'length_ft' => 'nullable|string|max:50',
+            'width_ft' => 'nullable|string|max:50',
+            'height_ft' => 'nullable|string|max:50',
+            'external_dimensions' => 'nullable|string|max:150',
+            'internal_dimensions' => 'nullable|string|max:150',
+            'door_opening' => 'nullable|string|max:150',
+            'max_gross_weight' => 'nullable|string|max:50',
+            'tare_weight' => 'nullable|string|max:50',
+            'tare_weight_ton' => 'nullable|numeric|min:0|max:9999.99',
+            'max_payload' => 'nullable|string|max:50',
+            'cubic_capacity_cbm' => 'nullable|string|max:50',
+            'cargo_suitability' => 'nullable|string',
+            'handling_notes' => 'nullable|string',
+            'description' => 'nullable|string',
+            'badge_color' => 'nullable|string|max:50',
+            'icon' => 'nullable|string|max:50',
+        ]);
 
-        ContainerType::create($validated);
+        $name = trim((string) $validated['name']);
+        $code = !empty($validated['code'])
+            ? strtoupper(trim((string) $validated['code']))
+            : ContainerType::generateUniqueCode($name);
 
-        return redirect()->back()->with('success', "Tipe kontainer {$validated['code']} berhasil ditambahkan.");
+        DB::transaction(function () use ($validated, $name, $code) {
+            $type = ContainerType::create([
+                'code' => $code,
+                'name' => $name,
+                'size_category' => trim((string) $validated['size_category']),
+                'iso_type_code' => trim((string) ($validated['iso_type_code'] ?? '')) ?: null,
+                'teus' => (float) $validated['teus'],
+                'length_ft' => trim((string) ($validated['length_ft'] ?? '')) ?: null,
+                'width_ft' => trim((string) ($validated['width_ft'] ?? '')) ?: null,
+                'height_ft' => trim((string) ($validated['height_ft'] ?? '')) ?: null,
+                'external_dimensions' => trim((string) ($validated['external_dimensions'] ?? '')) ?: null,
+                'internal_dimensions' => trim((string) ($validated['internal_dimensions'] ?? '')) ?: null,
+                'door_opening' => trim((string) ($validated['door_opening'] ?? '')) ?: null,
+                'max_gross_weight' => trim((string) ($validated['max_gross_weight'] ?? '')) ?: null,
+                'tare_weight' => trim((string) ($validated['tare_weight'] ?? '')) ?: null,
+                'tare_weight_ton' => $validated['tare_weight_ton'] !== null ? (float) $validated['tare_weight_ton'] : null,
+                'max_payload' => trim((string) ($validated['max_payload'] ?? '')) ?: null,
+                'cubic_capacity_cbm' => trim((string) ($validated['cubic_capacity_cbm'] ?? '')) ?: null,
+                'cargo_suitability' => trim((string) ($validated['cargo_suitability'] ?? '')) ?: null,
+                'handling_notes' => trim((string) ($validated['handling_notes'] ?? '')) ?: null,
+                'description' => trim((string) ($validated['description'] ?? '')) ?: null,
+                'badge_color' => trim((string) ($validated['badge_color'] ?? '')) ?: 'blue',
+                'icon' => trim((string) ($validated['icon'] ?? '')) ?: 'fa-cube',
+                'is_active' => true,
+                'sort_order' => 0,
+            ]);
+
+            $type->sort_order = (int) $type->container_size_id;
+            $type->save();
+        });
+
+        return redirect()->route('super.container_sizes')->with('success', "Ukuran kontainer {$code} berhasil ditambahkan.");
     }
 
     public function container_type_update(Request $request, $id)
     {
         $type = ContainerType::findOrFail($id);
 
-        $validated = $request->validate([
-            'code' => 'required|string|max:50|unique:container_size,code,' . $type->container_size_id . ',container_size_id',
-            'name' => 'required|string|max:150',
-            'size_category' => 'required|string|max:30',
-            'iso_type_code' => 'nullable|string|max:30',
-            'teus' => 'required|numeric|min:0',
-            'badge_color' => 'nullable|string|max:30',
-            'external_dimensions' => 'nullable|string|max:150',
-            'internal_dimensions' => 'nullable|string|max:150',
-            'cubic_capacity_cbm' => 'nullable|string|max:50',
-            'max_payload' => 'nullable|string|max:50',
-            'tare_weight' => 'nullable|string|max:50',
-            'cargo_suitability' => 'nullable|string',
-            'handling_notes' => 'nullable|string',
+        $request->merge([
+            'code' => strtoupper(trim((string) $request->input('code', ''))),
+            'tare_weight_ton' => $request->filled('tare_weight_ton') ? $request->input('tare_weight_ton') : null,
         ]);
 
-        $validated['code'] = strtoupper(trim($validated['code']));
-        $type->update($validated);
+        $validated = $request->validate([
+            'code' => 'required|string|max:50|unique:container_size,code,' . $type->container_size_id . ',container_size_id',
+            'name' => 'required|string|max:100',
+            'size_category' => 'required|string|max:50',
+            'iso_type_code' => 'nullable|string|max:50',
+            'teus' => 'required|numeric|min:0|max:99.99',
+            'length_ft' => 'nullable|string|max:50',
+            'width_ft' => 'nullable|string|max:50',
+            'height_ft' => 'nullable|string|max:50',
+            'external_dimensions' => 'nullable|string|max:150',
+            'internal_dimensions' => 'nullable|string|max:150',
+            'door_opening' => 'nullable|string|max:150',
+            'max_gross_weight' => 'nullable|string|max:50',
+            'tare_weight' => 'nullable|string|max:50',
+            'tare_weight_ton' => 'nullable|numeric|min:0|max:9999.99',
+            'max_payload' => 'nullable|string|max:50',
+            'cubic_capacity_cbm' => 'nullable|string|max:50',
+            'cargo_suitability' => 'nullable|string',
+            'handling_notes' => 'nullable|string',
+            'description' => 'nullable|string',
+            'badge_color' => 'nullable|string|max:50',
+            'icon' => 'nullable|string|max:50',
+            'is_active' => 'nullable|boolean',
+            'sort_order' => 'nullable|integer|min:0',
+        ]);
 
-        return redirect()->route('super.container_sizes')->with('success', "Tipe kontainer {$type->code} berhasil diperbarui.");
+        $type->update([
+            'code' => strtoupper(trim((string) $validated['code'])),
+            'name' => trim((string) $validated['name']),
+            'size_category' => trim((string) $validated['size_category']),
+            'iso_type_code' => trim((string) ($validated['iso_type_code'] ?? '')) ?: null,
+            'teus' => (float) $validated['teus'],
+            'length_ft' => trim((string) ($validated['length_ft'] ?? '')) ?: null,
+            'width_ft' => trim((string) ($validated['width_ft'] ?? '')) ?: null,
+            'height_ft' => trim((string) ($validated['height_ft'] ?? '')) ?: null,
+            'external_dimensions' => trim((string) ($validated['external_dimensions'] ?? '')) ?: null,
+            'internal_dimensions' => trim((string) ($validated['internal_dimensions'] ?? '')) ?: null,
+            'door_opening' => trim((string) ($validated['door_opening'] ?? '')) ?: null,
+            'max_gross_weight' => trim((string) ($validated['max_gross_weight'] ?? '')) ?: null,
+            'tare_weight' => trim((string) ($validated['tare_weight'] ?? '')) ?: null,
+            'tare_weight_ton' => $validated['tare_weight_ton'] !== null ? (float) $validated['tare_weight_ton'] : null,
+            'max_payload' => trim((string) ($validated['max_payload'] ?? '')) ?: null,
+            'cubic_capacity_cbm' => trim((string) ($validated['cubic_capacity_cbm'] ?? '')) ?: null,
+            'cargo_suitability' => trim((string) ($validated['cargo_suitability'] ?? '')) ?: null,
+            'handling_notes' => trim((string) ($validated['handling_notes'] ?? '')) ?: null,
+            'description' => trim((string) ($validated['description'] ?? '')) ?: null,
+            'badge_color' => trim((string) ($validated['badge_color'] ?? '')) ?: ($type->badge_color ?? 'blue'),
+            'icon' => trim((string) ($validated['icon'] ?? '')) ?: ($type->icon ?? 'fa-cube'),
+            'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : (bool) $type->is_active,
+            'sort_order' => (int) ($validated['sort_order'] ?? $type->sort_order ?? 0),
+        ]);
+
+        return redirect()->route('super.container_sizes')->with('success', "Ukuran kontainer {$type->code} berhasil diperbarui.");
     }
 
     public function container_type_destroy($id)
     {
-        $type = ContainerType::findOrFail($id);
-        $code = $type->code;
-        $type->delete();
+        $raw = DB::table('container_size')->where('container_size_id', $id)->first();
+        if (!$raw) {
+            return redirect()->back()->with('error', 'Data size kontainer tidak ditemukan.');
+        }
 
-        return redirect()->back()->with('success', "Tipe kontainer {$code} berhasil dihapus.");
+        $code = (string) ($raw->code ?? "Size #{$id}");
+
+        if ($this->schemaHasTable('super_trash_items')) {
+            $detailIds = $this->schemaHasTable('container_detail')
+                ? DB::table('container_detail')
+                    ->where('container_size_id', $id)
+                    ->pluck('container_detail_id')
+                    ->all()
+                : [];
+
+            $nullifiedRefs = !empty($detailIds) ? [[
+                'table' => 'container_detail',
+                'pk' => 'container_detail_id',
+                'fk_col' => 'container_size_id',
+                'fk_val' => (int) $id,
+                'ids' => $detailIds,
+            ]] : [];
+
+            \App\Services\TrashService::moveToTrash([
+                'module_key' => 'size',
+                'table_name' => 'container_size',
+                'primary_key' => 'container_size_id',
+                'record_id' => $id,
+                'record_label' => $code,
+                'summary' => trim((string) ($raw->name ?? '')) !== ''
+                    ? (string) $raw->name
+                    : (string) ($raw->size_category ?? 'Size Kontainer'),
+                'payload' => (array) $raw,
+                'nullified_refs' => $nullifiedRefs,
+                'delete_callback' => function () use ($id) {
+                    DB::table('container_size')->where('container_size_id', $id)->delete();
+                },
+            ]);
+
+            return redirect()->back()->with('success', "Data Size Kontainer ({$code}) berhasil dipindahkan ke Sampah (otomatis terhapus permanen dalam 30 hari).");
+        }
+
+        DB::table('container_size')->where('container_size_id', $id)->delete();
+
+        return redirect()->back()->with('success', "Data Size Kontainer ({$code}) berhasil dihapus.");
     }
 
     public function container_type_toggle($id)
@@ -20981,6 +26786,131 @@ class SuperController extends Controller
         ]);
     }
 
+    // =========================================================================
+    // SUPERADMIN TRASH (SAMPAH - TEMPORARY DELETE, RESTORE & PERMANENT DELETE)
+    // =========================================================================
+
+    public function trash_data(Request $request)
+    {
+        $validated = $request->validate([
+            'module' => 'required|string|in:' . implode(',', array_keys(\App\Services\TrashService::MODULES)),
+            'search' => 'nullable|string|max:120',
+            'per_page' => 'nullable|integer|min:5|max:100',
+            'page' => 'nullable|integer|min:1',
+        ]);
+
+        $result = \App\Services\TrashService::listByModule(
+            $validated['module'],
+            (string) ($validated['search'] ?? ''),
+            (int) ($validated['per_page'] ?? 10),
+            (int) ($validated['page'] ?? 1),
+        );
+
+        return response()->json($result);
+    }
+
+    public function trash_restore(Request $request, $id)
+    {
+        $result = \App\Services\TrashService::restore((int) $id);
+        $status = $result['ok'] ? 200 : 422;
+
+        return response()->json($result, $status);
+    }
+
+    public function trash_force_delete(Request $request, $id)
+    {
+        $result = \App\Services\TrashService::forceDelete((int) $id);
+        $status = $result['ok'] ? 200 : 404;
+
+        return response()->json($result, $status);
+    }
+
+    public function trash_empty(Request $request)
+    {
+        $validated = $request->validate([
+            'module' => 'required|string|in:' . implode(',', array_keys(\App\Services\TrashService::MODULES)),
+        ]);
+
+        $count = \App\Services\TrashService::emptyModule($validated['module']);
+
+        return response()->json([
+            'ok' => true,
+            'deleted_count' => $count,
+            'message' => $count > 0
+                ? "{$count} data di Sampah berhasil dihapus permanen."
+                : 'Sampah sudah kosong.',
+        ]);
+    }
+
+    // =========================================================================
+    // GATE EDIT / DELETE APPROVAL MANAGEMENT (SINGLE-USE PER DATA)
+    // =========================================================================
+
+    public function gate_approvals()
+    {
+        $payload = \App\Services\GateApprovalService::listApprovals(null, 'pending', '', 10, 1);
+
+        return Inertia::render('Super/GateApprovals', [
+            'title' => 'Approval Admin Gate | Super Admin - Cipta Sinergi Sejahtera',
+            'initialRecords' => $payload['records'],
+            'initialCounts' => $payload['counts'],
+        ]);
+    }
+
+    public function gate_approvals_data(Request $request)
+    {
+        $validated = $request->validate([
+            'status' => 'nullable|string|in:all,pending,approved,rejected,used',
+            'search' => 'nullable|string|max:120',
+            'per_page' => 'nullable|integer|min:5|max:100',
+            'page' => 'nullable|integer|min:1',
+        ]);
+
+        $payload = \App\Services\GateApprovalService::listApprovals(
+            null,
+            (string) ($validated['status'] ?? 'pending'),
+            (string) ($validated['search'] ?? ''),
+            (int) ($validated['per_page'] ?? 10),
+            (int) ($validated['page'] ?? 1),
+        );
+
+        return response()->json($payload);
+    }
+
+    public function gate_approval_approve(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'note' => 'nullable|string|max:500',
+        ]);
+
+        $user = \Illuminate\Support\Facades\Auth::user();
+        $result = \App\Services\GateApprovalService::approve(
+            (int) $id,
+            (int) ($user?->user_id ?? $user?->id ?? 0),
+            (string) ($user?->name ?? 'Super Admin'),
+            $validated['note'] ?? null,
+        );
+
+        return response()->json($result, $result['ok'] ? 200 : 422);
+    }
+
+    public function gate_approval_reject(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'note' => 'nullable|string|max:500',
+        ]);
+
+        $user = \Illuminate\Support\Facades\Auth::user();
+        $result = \App\Services\GateApprovalService::reject(
+            (int) $id,
+            (int) ($user?->user_id ?? $user?->id ?? 0),
+            (string) ($user?->name ?? 'Super Admin'),
+            $validated['note'] ?? null,
+        );
+
+        return response()->json($result, $result['ok'] ? 200 : 422);
+    }
+
     public function settings()
     {
         $dbConnected = false;
@@ -21027,6 +26957,266 @@ class SuperController extends Controller
             'financeSummary' => $financeSummary,
             'stats' => $stats,
         ]);
+    }
+
+    // =========================================================================
+    // ACTIVITY NOTIFICATIONS (SUPERADMIN)
+    // =========================================================================
+    private function queryNotifications(Request $request): array
+    {
+        $tab = strtolower(trim((string) $request->input('tab', 'all')));
+        $search = trim((string) $request->input('search', ''));
+        $role = trim((string) $request->input('role', ''));
+        $module = trim((string) $request->input('module', ''));
+        $period = strtolower(trim((string) $request->input('period', 'all')));
+        $perPage = (int) $request->input('per_page', 15);
+        if (!in_array($perPage, [15, 25, 50, 100], true)) {
+            $perPage = 15;
+        }
+        $page = max(1, (int) $request->input('page', 1));
+
+        $empty = [
+            'records' => [
+                'data' => [],
+                'current_page' => 1,
+                'last_page' => 1,
+                'per_page' => $perPage,
+                'total' => 0,
+                'from' => 0,
+                'to' => 0,
+            ],
+            'counts' => [
+                'all' => 0,
+                'unread' => 0,
+                'insert' => 0,
+                'update' => 0,
+                'delete' => 0,
+                'other' => 0,
+            ],
+            'roles' => [],
+            'modules' => [],
+            'filters' => [
+                'tab' => $tab,
+                'search' => $search,
+                'role' => $role,
+                'module' => $module,
+                'period' => $period,
+                'per_page' => $perPage,
+            ],
+        ];
+
+        if (!$this->isDatabaseConnected() || !\App\Services\ActivityNotificationService::tableExists()) {
+            return $empty;
+        }
+
+        $baseQuery = \App\Models\ActivityNotification::query();
+
+        $counts = [
+            'all' => (int) (clone $baseQuery)->count(),
+            'unread' => (int) (clone $baseQuery)->where('is_read', false)->count(),
+            'insert' => (int) (clone $baseQuery)->where('action', 'insert')->count(),
+            'update' => (int) (clone $baseQuery)->where('action', 'update')->count(),
+            'delete' => (int) (clone $baseQuery)->where('action', 'delete')->count(),
+            'other' => (int) (clone $baseQuery)->whereNotIn('action', ['insert', 'update', 'delete'])->count(),
+        ];
+
+        $roles = \App\Models\ActivityNotification::query()
+            ->whereNotNull('actor_role')
+            ->where('actor_role', '!=', '')
+            ->distinct()
+            ->orderBy('actor_role')
+            ->pluck('actor_role')
+            ->values()
+            ->all();
+
+        $modules = \App\Models\ActivityNotification::query()
+            ->whereNotNull('module')
+            ->where('module', '!=', '')
+            ->distinct()
+            ->orderBy('module')
+            ->pluck('module')
+            ->values()
+            ->all();
+
+        $query = (clone $baseQuery);
+
+        if ($tab === 'unread') {
+            $query->where('is_read', false);
+        } elseif (in_array($tab, ['insert', 'update', 'delete'], true)) {
+            $query->where('action', $tab);
+        } elseif ($tab === 'other') {
+            $query->whereNotIn('action', ['insert', 'update', 'delete']);
+        }
+
+        if ($role !== '') {
+            $query->where('actor_role', $role);
+        }
+
+        if ($module !== '') {
+            $query->where('module', $module);
+        }
+
+        if ($period === 'today') {
+            $query->where('created_at', '>=', \Carbon\Carbon::today());
+        } elseif ($period === '7d') {
+            $query->where('created_at', '>=', \Carbon\Carbon::now()->subDays(7));
+        } elseif ($period === '30d') {
+            $query->where('created_at', '>=', \Carbon\Carbon::now()->subDays(30));
+        }
+
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $query->where(function ($q) use ($like) {
+                $q->where('actor_name', 'like', $like)
+                    ->orWhere('actor_email', 'like', $like)
+                    ->orWhere('actor_role', 'like', $like)
+                    ->orWhere('module', 'like', $like)
+                    ->orWhere('title', 'like', $like)
+                    ->orWhere('description', 'like', $like)
+                    ->orWhere('subject_label', 'like', $like)
+                    ->orWhere('route_name', 'like', $like)
+                    ->orWhere('ip_address', 'like', $like);
+            });
+        }
+
+        $paginator = $query->orderByDesc('id')->paginate($perPage, ['*'], 'page', $page);
+        $items = collect($paginator->items())
+            ->map(fn (\App\Models\ActivityNotification $n) => $n->toArrayForFrontend())
+            ->values()
+            ->all();
+
+        return [
+            'records' => [
+                'data' => $items,
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'from' => $paginator->firstItem() ?? 0,
+                'to' => $paginator->lastItem() ?? 0,
+            ],
+            'counts' => $counts,
+            'roles' => $roles,
+            'modules' => $modules,
+            'filters' => [
+                'tab' => $tab,
+                'search' => $search,
+                'role' => $role,
+                'module' => $module,
+                'period' => $period,
+                'per_page' => $perPage,
+            ],
+        ];
+    }
+
+    public function notifications(Request $request)
+    {
+        $payload = $this->queryNotifications($request);
+
+        return \Inertia\Inertia::render('Super/Notifications', array_merge($payload, [
+            'title' => 'Notifikasi Aktivitas | Super Admin - Cipta Sinergi Sejahtera',
+        ]));
+    }
+
+    public function notifications_data(Request $request)
+    {
+        return response()->json($this->queryNotifications($request));
+    }
+
+    public function notifications_summary()
+    {
+        return response()->json(\App\Services\ActivityNotificationService::recentSummary(6));
+    }
+
+    public function notifications_mark_read(Request $request, $id)
+    {
+        if (!\App\Services\ActivityNotificationService::tableExists()) {
+            return $request->expectsJson()
+                ? response()->json(['ok' => false, 'unread_count' => 0], 404)
+                : redirect()->back();
+        }
+
+        $notif = \App\Models\ActivityNotification::findOrFail($id);
+        $markAsRead = $request->has('is_read') ? (bool) $request->boolean('is_read') : true;
+        $notif->update([
+            'is_read' => $markAsRead,
+            'read_at' => $markAsRead ? now() : null,
+            'read_by' => $markAsRead ? (auth()->user()?->user_id ?? auth()->id()) : null,
+        ]);
+
+        $unread = \App\Services\ActivityNotificationService::unreadCount();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'is_read' => $markAsRead,
+                'unread_count' => $unread,
+            ]);
+        }
+
+        return redirect()->back()->with('success', $markAsRead ? 'Notifikasi ditandai sudah dibaca.' : 'Notifikasi ditandai belum dibaca.');
+    }
+
+    public function notifications_mark_all_read(Request $request)
+    {
+        if (\App\Services\ActivityNotificationService::tableExists()) {
+            \App\Models\ActivityNotification::where('is_read', false)->update([
+                'is_read' => true,
+                'read_at' => now(),
+                'read_by' => auth()->user()?->user_id ?? auth()->id(),
+            ]);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'unread_count' => 0,
+                'message' => 'Semua notifikasi ditandai sudah dibaca.',
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'Semua notifikasi ditandai sudah dibaca.');
+    }
+
+    public function notifications_destroy(Request $request, $id)
+    {
+        if (\App\Services\ActivityNotificationService::tableExists()) {
+            $notif = \App\Models\ActivityNotification::findOrFail($id);
+            $notif->delete();
+        }
+
+        $unread = \App\Services\ActivityNotificationService::unreadCount();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'unread_count' => $unread,
+                'message' => 'Notifikasi berhasil dihapus.',
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'Notifikasi berhasil dihapus.');
+    }
+
+    public function notifications_clear_read(Request $request)
+    {
+        $deleted = 0;
+        if (\App\Services\ActivityNotificationService::tableExists()) {
+            $deleted = (int) \App\Models\ActivityNotification::where('is_read', true)->delete();
+        }
+
+        $unread = \App\Services\ActivityNotificationService::unreadCount();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'deleted' => $deleted,
+                'unread_count' => $unread,
+                'message' => $deleted > 0 ? "{$deleted} notifikasi yang sudah dibaca berhasil dihapus." : 'Tidak ada notifikasi yang sudah dibaca untuk dihapus.',
+            ]);
+        }
+
+        return redirect()->back()->with('success', $deleted > 0 ? "{$deleted} notifikasi yang sudah dibaca berhasil dihapus." : 'Tidak ada notifikasi yang sudah dibaca.');
     }
 
 }

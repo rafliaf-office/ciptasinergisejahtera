@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
@@ -695,13 +696,27 @@ class Container extends Model
         return $this->hasOne(ContainerTracking::class, 'container_id', 'container_id')->latestOfMany('tracked_at');
     }
 
-    public function lolo(): HasMany
+    public function lolo(): HasManyThrough
     {
-        return $this->hasMany(ContainerLolo::class, 'container_id', 'container_id');
+        return $this->hasManyThrough(
+            ContainerLolo::class,
+            ContainerLoloDetail::class,
+            'container_id',
+            'lolo_id',
+            'container_id',
+            'lolo_id'
+        );
     }
 
-    public function receivings(): HasMany
+    public function receivings(): HasManyThrough
     {
-        return $this->hasMany(ContainerReceiving::class, 'container_id', 'container_id');
+        return $this->hasManyThrough(
+            ContainerReceiving::class,
+            ContainerLoloDetail::class,
+            'container_id',
+            'lolo_id',
+            'container_id',
+            'lolo_id'
+        );
     }
 }

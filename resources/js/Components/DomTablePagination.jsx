@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import TablePagination from './TablePagination';
 
 function buildPageNumbers(currentPage, totalPages) {
     if (totalPages <= 7) {
@@ -99,47 +100,11 @@ export default function DomTablePagination({ tableEl, searchInputId = 'report-ta
             </div>
 
             {totalPages > 1 && (
-                <div className="d-flex align-items-center gap-1 flex-wrap">
-                    <button
-                        type="button"
-                        disabled={safePage <= 1}
-                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                        className="btn btn-sm btn-outline-secondary cursor-pointer"
-                    >
-                        <i className="fa-solid fa-chevron-left fs-2xs" aria-hidden="true"></i>
-                    </button>
-
-                    {pageNumbers.map((item, idx) =>
-                        item === '...' ? (
-                            <span key={`ellipsis-${idx}`} className="px-2 py-1 text-body-secondary">
-                                ...
-                            </span>
-                        ) : (
-                            <button
-                                key={`page-${item}`}
-                                type="button"
-                                onClick={() => setCurrentPage(item)}
-                                style={{ minWidth: '2rem' }}
-                                className={`btn btn-sm fw-semibold cursor-pointer ${
-                                    item === safePage
-                                        ? 'btn-indigo shadow-sm'
-                                        : 'btn-outline-secondary'
-                                }`}
-                            >
-                                {item}
-                            </button>
-                        )
-                    )}
-
-                    <button
-                        type="button"
-                        disabled={safePage >= totalPages}
-                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                        className="btn btn-sm btn-outline-secondary cursor-pointer"
-                    >
-                        <i className="fa-solid fa-chevron-right fs-2xs" aria-hidden="true"></i>
-                    </button>
-                </div>
+                <TablePagination
+                    currentPage={safePage}
+                    totalPages={totalPages}
+                    onPageChange={setCurrentPage}
+                />
             )}
         </div>
     );

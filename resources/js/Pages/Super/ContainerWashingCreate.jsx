@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Link, useForm, usePage } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
 import { SelectedFilesPreview } from '../../Components/WashingFileManager';
 
@@ -393,12 +393,13 @@ export function ContainerWashingFormContent({
                 )}
 
                 <div className="d-flex align-items-center justify-content-end gap-3 pt-3 border-top border-secondary-subtle">
-                    <Link
-                        href="/super/container/washing"
+                    <button
+                        type="button"
+                        onClick={() => router.visit('/super/container/washing')}
                         className="px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body border border-secondary-subtle rounded-3"
                     >
                         Batal
-                    </Link>
+                    </button>
                     <button
                         type="submit"
                         disabled={form.processing || !form.data.container_id}

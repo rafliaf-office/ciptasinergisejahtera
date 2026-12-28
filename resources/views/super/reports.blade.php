@@ -479,7 +479,7 @@
                             <div class="fs-2xs text-body-secondary">{{ $c['created_at'] ?? ($c['tanggal'] ?? '-') }}</div>
                         </td>
                         <td class="px-3 py-3 text-center">
-                            <a href="{{ route('super.container_detail', $c['id'] ?? 1) }}" class="d-inline-flex align-items-center justify-content-center w-7 h-7 rounded-3 bg-body-tertiary text-body-secondary" title="Lihat Passport Kontainer">
+                            <a href="{{ route('super.master_data.container.detail', $c['id'] ?? 1) }}" class="d-inline-flex align-items-center justify-content-center w-7 h-7 rounded-3 bg-body-tertiary text-body-secondary" title="Lihat Passport Kontainer">
                                 <i class="fa-solid fa-arrow-up-right-from-square fs-xs"></i>
                             </a>
                         </td>

@@ -40,10 +40,10 @@
 
         <!-- Action Controls -->
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('news') }}" target="_blank" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-medium text-body-secondary bg-body-tertiary border border-secondary-subtle rounded-3">
+            <button type="button" data-href="{{ route('news') }}" data-target="_blank" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-medium text-body-secondary bg-body-tertiary border border-secondary-subtle rounded-3">
                 <i class="fa-solid fa-arrow-up-right-from-square fs-xs text-body-secondary"></i>
                 <span>Lihat Halaman Publik</span>
-            </a>
+            </button>
 
             <button type="button" onclick="openCreateNewsModal()" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-white btn-indigo rounded-3 shadow-sm shadow-indigo-200 cursor-pointer">
                 <i class="fa-solid fa-plus fs-sm"></i>
@@ -260,9 +260,9 @@
                             <td class="py-3 px-3 text-nowrap text-end">
                                 <div class="d-flex align-items-center justify-content-end gap-2">
                                     <!-- Preview Link -->
-                                    <a href="{{ route('news.detail', $item->slug) }}" target="_blank" class="w-8 h-8 rounded-3 bg-body-tertiary text-body-secondary border border-secondary-subtle d-flex align-items-center justify-content-center" title="Lihat di Web">
+                                    <button type="button" data-href="{{ route('news.detail', $item->slug) }}" data-target="_blank" class="w-8 h-8 rounded-3 bg-body-tertiary text-body-secondary border border-secondary-subtle d-flex align-items-center justify-content-center" title="Lihat di Web">
                                         <i class="fa-solid fa-arrow-up-right-from-square fs-xs"></i>
-                                    </a>
+                                    </button>
 
                                     <!-- Edit Button -->
                                     <button type="button" onclick="openEditNewsModal({{ json_encode($item) }})" class="w-8 h-8 rounded-3 surface-soft-indigo text-indigo d-flex align-items-center justify-content-center cursor-pointer" title="Edit Berita">

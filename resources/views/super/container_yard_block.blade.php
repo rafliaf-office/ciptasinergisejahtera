@@ -29,27 +29,11 @@
         $depoName = $isDepoA ? 'Depo A' : 'Depo B';
         $isFullCategory = ($currentBlock['category_type'] ?? '') === 'FULL';
         $colorTheme = $isFullCategory ? 'blue' : 'amber';
-        $activePlot = $blockModel->activePlot ?? ($currentBlock['active_plot'] ?? null);
-        $allPlots = $blockModel->plots ?? ($currentBlock['plots'] ?? collect([]));
-        $completedPlots = collect($allPlots)->filter(fn($p) => ($p->plot_status ?? '') === 'Completed');
-        $hasOldPlotAlert = $completedPlots->isNotEmpty() && collect($blockContainers ?? [])->isNotEmpty();
-        $curBlockKey = strtoupper($blockKey);
-        $isThisFifoPrior = ($fifoQueue['priority_block_code'] ?? null) === $curBlockKey;
-        $isThisFifoLocked = (!$isThisFifoPrior && ($fifoQueue['priority_remaining_count'] ?? 0) > 0 && ($currentBlock['category_type'] ?? '') === 'EMPTY');
-    @endphp
+        @endphp
 
-    <!-- 1. Header Page Title & Breadcrumb -->
+    <!-- 1. Header Page Title -->
     <div class="d-flex flex-column gap-3">
         <div>
-            <div class="d-flex align-items-center gap-2 fs-xs fw-medium text-body-secondary mb-2">
-                <a href="{{ route('super.dashboard') }}" class="">Dashboard</a>
-                <i class="fa-solid fa-chevron-right fs-2xs text-body-secondary"></i>
-                <a href="{{ route('super.container') }}" class="">Kontainer</a>
-                <i class="fa-solid fa-chevron-right fs-2xs text-body-secondary"></i>
-                <a href="{{ route('super.container_yard') }}" class="">Container Yard</a>
-                <i class="fa-solid fa-chevron-right fs-2xs text-body-secondary"></i>
-                <span class="text-body fw-semibold">{{ $currentBlock['code'] }} ({{ $depoName }})</span>
-            </div>
             <div class="d-flex align-items-start align-items-sm-center gap-3">
                 <div class="w-12 h-12 rounded-4 bg-{{ $colorTheme }}-50 border border-{{ $colorTheme }}-200 d-flex align-items-center justify-content-center text-{{ $colorTheme }}-700 fw-bold fs-4 shadow-sm flex-shrink-0">
                     {{ $currentBlock['key'] }}
@@ -66,16 +50,7 @@
                         <span class="d-inline-flex align-items-center px-2 py-1 rounded-pill fs-xs fw-bold bg-{{ $colorTheme }}-50 text-{{ $colorTheme }}-700 border border-{{ $colorTheme }}-200">
                             {{ $occupancyPct }}% Terisi
                         </span>
-                        @if($isThisFifoPrior)
-                            <span class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill fs-xs fw-bold btn-amber text-body animate-pulse shadow-sm">
-                                <i class="fa-solid fa-star fs-2xs"></i> PRIORITAS FIFO (HABISKAN DULU)
-                            </span>
-                        @elseif($isThisFifoLocked)
-                            <span class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill fs-xs fw-bold bg-body-secondary text-body">
-                                <i class="fa-solid fa-lock fs-2xs"></i> TERKUNCI FIFO (MENUNGGU SISA BLOK {{ $fifoQueue['priority_block_code'] ?? 'LAMA' }})
-                            </span>
-                        @endif
-                    </div>
+                                            </div>
                     <p class="fs-sm text-body-secondary mt-1">{{ $currentBlock['desc'] }}</p>
                 </div>
             </div>
@@ -84,12 +59,12 @@
         <!-- Quick Actions & Controls (Ditaruh di Bawah, Diurutkan dari Tombol Kembali Dulu) -->
         <div class="d-flex flex-wrap align-items-center gap-2 pt-1">
             <!-- 1. Tombol Kembali (Urutan Pertama) -->
-            <a href="{{ route('super.container_yard') }}" 
+            <button type="button" data-href="{{ route('super.container_yard') }}" 
                class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-body-secondary bg-body border-secondary-subtle rounded-3 shadow-sm cursor-pointer"
                title="Kembali ke Container Yard">
                 <i class="fa-solid fa-arrow-left fs-xs"></i>
                 <span>Kembali</span>
-            </a>
+            </button>
             
             <!-- 2. Tempatkan Kontainer ke Blok Trigger -->
             <button type="button" 
@@ -99,59 +74,14 @@
                 <span>Tempatkan Kontainer</span>
             </button>
 
-            <!-- 3. Plot Bongkaran Kapal Trigger -->
+            <!-- 3. Atur Parameter Blok Trigger -->
             <button type="button" 
-                    onclick="openShipmentPlotModal({{ json_encode($currentBlock) }})"
-                    class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-white btn-indigo rounded-3 shadow-sm cursor-pointer">
-                <i class="fa-solid fa-ship fs-xs"></i>
-                <span>Plot Bongkaran Kapal</span>
-            </button>
-
-            <!-- 4. Atur Parameter Blok Trigger -->
-            <button type="button" 
-                    onclick="openBlockSettingsModal({{ json_encode($currentBlock) }})"
-                    class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-body-secondary bg-body border-secondary-subtle rounded-3 shadow-sm cursor-pointer">
+                    onclick='openBlockSettingsModal(@json($currentBlock))'
+                    class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-body-secondary bg-body border border-secondary-subtle rounded-3 shadow-sm cursor-pointer">
                 <i class="fa-solid fa-sliders text-warning fs-xs"></i>
                 <span>Atur Blok (Tier {{ $maxTier }})</span>
             </button>
-
-            <!-- 5. Setelan FIFO Blok Trigger -->
-            <button type="button" 
-                    onclick="openFifoSettingsModal({{ json_encode($currentBlock) }})"
-                    class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-success surface-soft-emerald border-success-subtle rounded-3 shadow-sm cursor-pointer">
-                <i class="fa-solid fa-sliders text-success fs-xs"></i>
-                <span>Setelan FIFO</span>
-            </button>
-
-            <!-- 6. Denah 2D -->
-            <a href="{{ $currentBlock['route_link'] }}" target="_blank" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-white bg-{{ $colorTheme }}-600 rounded-3 shadow-sm cursor-pointer">
-                <i class="fa-solid fa-map-location-dot fs-xs"></i>
-                <span>Denah 2D</span>
-            </a>
         </div>
-    </div>
-
-    <!-- 2. Interactive Block Navigation Switcher Bar (A s/d J) -->
-    <div class="bg-body p-2 rounded-4 border-secondary-subtle shadow-sm d-flex align-items-center gap-2 overflow-x-auto">
-        <span class="fs-xs fw-bold text-body-secondary text-uppercase ps-3 pe-1 flex-shrink-0">Pilih Blok:</span>
-        @foreach($allBlocks as $k => $blk)
-            @php
-                $isCurrent = $k === $blockKey;
-                $isBlkDepoA = $k <= 'E';
-                $bColor = ($blk['category_type'] ?? '') === 'FULL' ? 'blue' : 'amber';
-            @endphp
-            <a href="{{ route('super.container_yard_block', $k) }}" 
-               class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 fs-xs fw-bold flex-shrink-0 cursor-pointer {{ $isCurrent ? 'bg-' . $bColor . '-600 text-white shadow-sm' : 'bg-body-tertiary text-body-secondary border-secondary-subtle' }}">
-                <span class="w-5 h-5 rounded-2 d-flex align-items-center justify-content-center fs-2xs fw-bold {{ $isCurrent ? 'bg-body text-white' : 'bg-' . $bColor . '-100 text-' . $bColor . '-700' }}">
-                    {{ $k }}
-                </span>
-                <span>{{ $blk['code'] }}</span>
-                <span class="fs-2xs opacity-70">({{ $isBlkDepoA ? 'Depo A' : 'Depo B' }})</span>
-                @if($isCurrent)
-                    <span class="w-1.5 h-1.5 rounded-pill bg-body animate-pulse"></span>
-                @endif
-            </a>
-        @endforeach
     </div>
 
     <!-- 3. Key Metrics Cards for this Block -->
@@ -285,486 +215,6 @@
 
     </div>
 
-    <!-- 4. DEDICATED SECTION: PLOTTING SHIPMENT BONGKARAN KAPAL -->
-    <div class="rounded-4 p-3 text-white shadow-lg position-relative overflow-hidden">
-        <div class="position-absolute -right-8 -bottom-8 text-white pe-none">
-            <i class="fa-solid fa-ship text-9xl"></i>
-        </div>
-        
-        <div class="position-relative z-10 d-flex flex-column flex-lg-row align-items-lg-center justify-content-lg-between gap-3 pb-3 border-bottom border-primary-subtle">
-            <div>
-                <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill btn-indigo border-primary-subtle text-indigo fs-xs fw-bold mb-2">
-                    <i class="fa-solid fa-anchor"></i>
-                    <span>SISTEM ALOKASI SHIPMENT BONGKARAN KAPAL</span>
-                </div>
-                <h3 class="fs-4 fw-bold">Plotting Penumpukan per Shipment Bongkaran Kapal</h3>
-                <p class="fs-xs text-indigo mt-1 max-w-2xl lh-lg">
-                    Pengendalian tumpukan kargo di {{ $currentBlock['name'] }} untuk memastikan <strong>bongkaran lama tidak tertumpuk dengan bongkaran baru</strong>, sehingga proses pengeluaran kontainer (Delivery/Stripping) berjalan efisien tanpa perlu shifting/bongkar tumpukan berlebih.
-                </p>
-            </div>
-
-            <div class="d-flex align-items-center gap-3 flex-shrink-0">
-                <button type="button" 
-                        onclick="openShipmentPlotModal({{ json_encode($currentBlock) }})"
-                        class="px-3 py-2 rounded-3 btn-amber text-body fw-bold fs-xs shadow-lg d-flex align-items-center gap-2 cursor-pointer">
-                    <i class="fa-solid fa-plus-circle"></i>
-                    <span>Plot Shipment Baru ke Blok Ini</span>
-                </button>
-            </div>
-        </div>
-
-        @if($isThisFifoPrior)
-        <div class="mt-3 p-3 rounded-4 btn-amber border-warning-subtle d-flex align-items-center justify-content-between gap-3 fs-xs text-warning">
-            <div class="d-flex align-items-center gap-2">
-                <span class="w-7 h-7 rounded-3 btn-amber text-body d-flex align-items-center justify-content-center fw-bold">
-                    <i class="fa-solid fa-star fs-xs"></i>
-                </span>
-                <div>
-                    <strong class="text-white fw-bold d-block">Status FIFO: Blok Prioritas Pengambilan Empty</strong>
-                    <span>Kontainer empty di blok ini adalah prioritas pengeluaran pertama (bongkaran kapal lama). Pengambilan dari blok kapal lain terkunci sampai blok ini habis.</span>
-                </div>
-            </div>
-            <span class="px-2 py-1 rounded-pill fs-2xs fw-bold btn-amber text-body flex-shrink-0">
-                ⭐ Prioritas Aktif
-            </span>
-        </div>
-        @elseif($isThisFifoLocked)
-        <div class="mt-3 p-3 rounded-4 bg-danger text-white border-danger-subtle d-flex align-items-center justify-content-between gap-3 fs-xs text-danger">
-            <div class="d-flex align-items-center gap-2">
-                <span class="w-7 h-7 rounded-3 bg-danger text-white d-flex align-items-center justify-content-center fw-bold">
-                    <i class="fa-solid fa-lock fs-xs"></i>
-                </span>
-                <div>
-                    <strong class="text-white fw-bold d-block">Status FIFO: Terkunci (Bongkaran Kapal Baru)</strong>
-                    <span>Pengambilan kontainer empty dari {{ $currentBlock['name'] }} tidak diizinkan sampai tumpukan kapal lama di {{ $fifoQueue['priority_block'] ?? 'Blok Lama' }} habis (sisa {{ $fifoQueue['priority_remaining_count'] ?? 0 }} box).</span>
-                </div>
-            </div>
-            <a href="{{ route('super.container_yard_block', $fifoQueue['priority_block_code'] ?? 'A') }}" class="px-2 py-1 rounded-pill fs-2xs fw-bold bg-body text-white flex-shrink-0">
-                Buka {{ $fifoQueue['priority_block'] ?? 'Blok Prioritas' }} &rarr;
-            </a>
-        </div>
-        @endif
-
-        <div class="d-grid bs-cols-1 bs-md-cols-2 gap-3 mt-3 position-relative z-10">
-            
-            <!-- Active Plot Card -->
-            <div class="bg-body backdrop-blur-md rounded-4 p-3 border border-white/15 d-flex flex-column justify-content-between">
-                <div>
-                    <div class="d-flex align-items-center justify-content-between pb-3 border-bottom border-white/10">
-                        <span class="fs-xs fw-bold text-uppercase text-indigo d-flex align-items-center gap-2">
-                            <span class="w-2.5 h-2.5 rounded-pill bg-emerald-400 animate-ping"></span>
-                            <span>Plotting Aktif (Bongkaran Baru)</span>
-                        </span>
-                        @if($activePlot)
-                            <span class="px-2 py-1 rounded-pill fs-2xs fw-bold bg-emerald-400 text-success">
-                                {{ $activePlot->plot_status }}
-                            </span>
-                        @else
-                            <span class="px-2 py-1 rounded-pill fs-2xs fw-medium bg-body text-indigo">
-                                Kosong / Belum Ada Plot
-                            </span>
-                        @endif
-                    </div>
-
-                    @if($activePlot)
-                        <div class="mt-3 bs-stack-3 fs-xs">
-                            <div class="d-flex align-items-baseline justify-content-between">
-                                <span class="text-indigo">Nama Kapal (Vessel):</span>
-                                <strong class="fs-6 fw-bold text-white d-flex align-items-center gap-2">
-                                    <i class="fa-solid fa-ship text-warning fs-sm"></i>
-                                    <span>{{ $activePlot->vessel_name }}</span>
-                                </strong>
-                            </div>
-                            <div class="d-grid bs-cols-2 gap-2 p-3 app-modal-backdrop rounded-3">
-                                <div>
-                                    <span class="text-indigo d-block fs-2xs text-uppercase fw-semibold">Nomor Voyage</span>
-                                    <strong class="text-white font-monospace fw-bold">{{ $activePlot->voyage_number }}</strong>
-                                </div>
-                                <div>
-                                    <span class="text-indigo d-block fs-2xs text-uppercase fw-semibold">Nomor B/L / Shipment</span>
-                                    <strong class="text-white font-monospace fw-bold">{{ $activePlot->shipment_number ?? '-' }}</strong>
-                                </div>
-                                <div>
-                                    <span class="text-indigo d-block fs-2xs text-uppercase fw-semibold">Tanggal Bongkaran</span>
-                                    <strong class="text-success fw-bold">
-                                        {{ $activePlot->discharge_date ? \Carbon\Carbon::parse($activePlot->discharge_date)->format('d F Y') : '-' }}
-                                    </strong>
-                                </div>
-                                <div>
-                                    <span class="text-indigo d-block fs-2xs text-uppercase fw-semibold">Alokasi Penumpukan</span>
-                                    <strong class="text-warning fw-bold">{{ $activePlot->assigned_slots }}</strong>
-                                </div>
-                            </div>
-                            <div class="p-3 bg-body rounded-3 border border-white/10">
-                                <span class="text-indigo d-block fs-2xs fw-semibold text-uppercase mb-1">Instruksi Lapangan:</span>
-                                <p class="text-indigo lh-lg fs-2xs fst-italic">
-                                    "{{ $activePlot->notes ?? 'Alokasi plot bongkaran kapal baru.' }}"
-                                </p>
-                            </div>
-                        </div>
-                    @else
-                        <div class="py-3 text-center text-indigo">
-                            <i class="fa-solid fa-ship fs-2 opacity-40 mb-2 d-block"></i>
-                            <p class="fs-xs">Blok ini belum dialokasikan untuk shipment bongkaran tertentu.</p>
-                            <button type="button" 
-                                    onclick="openShipmentPlotModal({{ json_encode($currentBlock) }})" 
-                                    class="mt-3 px-3 py-2 rounded-3 bg-body text-white fw-semibold fs-xs cursor-pointer">
-                                + Plot Kapal Sekarang
-                            </button>
-                        </div>
-                    @endif
-                </div>
-
-                @if($activePlot)
-                <div class="mt-3 pt-3 border-top border-white/10 d-flex align-items-center justify-content-between fs-xs">
-                    <form action="{{ route('super.container_yard_plot_status', $activePlot->id) }}" method="POST">
-                        @csrf
-                        <input type="hidden" name="plot_status" value="Completed">
-                        <button type="submit" class="text-indigo d-flex align-items-center gap-2 cursor-pointer">
-                            <i class="fa-solid fa-check-double text-success"></i>
-                            <span>Tandai Bongkaran Selesai</span>
-                        </button>
-                    </form>
-                    <div class="d-flex align-items-center gap-3">
-                        <button type="button" onclick='openEditPlotModal(@json($activePlot))' class="text-warning fw-semibold cursor-pointer d-flex align-items-center gap-1">
-                            <i class="fa-solid fa-pen-to-square"></i> Edit Plot
-                        </button>
-                        <span class="text-white">|</span>
-                        <button type="button" onclick='openDeletePlotModal(@json($activePlot))' class="text-danger fw-semibold cursor-pointer d-flex align-items-center gap-1" title="Hapus alokasi plot kapal jika tidak jadi bongkaran">
-                            <i class="fa-solid fa-trash-can"></i> Hapus Plot
-                        </button>
-                    </div>
-                </div>
-                @endif
-            </div>
-
-            <!-- Historical / Protection Status Card -->
-            <div class="bg-body backdrop-blur-md rounded-4 p-3 border border-white/15 d-flex flex-column justify-content-between">
-                <div>
-                    <div class="d-flex align-items-center justify-content-between pb-3 border-bottom border-white/10">
-                        <span class="fs-xs fw-bold text-uppercase text-indigo d-flex align-items-center gap-2">
-                            <i class="fa-solid fa-clock-rotate-left"></i>
-                            <span>Riwayat Bongkaran Terdahulu (Anti-Tumpukan)</span>
-                        </span>
-                        <span class="fs-2xs text-indigo">
-                            {{ count($completedPlots) }} Riwayat
-                        </span>
-                    </div>
-
-                    @if($completedPlots->isNotEmpty())
-                        <div class="mt-3 bs-stack-2 max-h-48 overflow-y-auto pe-1">
-                            @foreach($completedPlots as $cp)
-                                <div class="p-3 app-modal-backdrop rounded-3 border border-white/10 d-flex align-items-start justify-content-between fs-xs">
-                                    <div>
-                                        <div class="fw-bold text-white d-flex align-items-center gap-2">
-                                            <span>{{ $cp->vessel_name }}</span>
-                                            <span class="text-indigo font-monospace fs-2xs">({{ $cp->voyage_number }})</span>
-                                        </div>
-                                        <div class="fs-2xs text-indigo mt-1">
-                                            Bongkaran: {{ $cp->discharge_date ? \Carbon\Carbon::parse($cp->discharge_date)->format('d M Y') : '-' }} • {{ $cp->assigned_slots }}
-                                        </div>
-                                        @if($cp->notes)
-                                            <p class="fs-2xs text-amber-200/90 mt-1 line-clamp-1 fst-italic">{{ $cp->notes }}</p>
-                                        @endif
-                                    </div>
-                                    <span class="px-2 py-1 rounded-2 fs-2xs fw-bold bg-body text-indigo flex-shrink-0">
-                                        Arsip
-                                    </span>
-                                </div>
-                            @endforeach
-                        </div>
-
-                        @if($hasOldPlotAlert)
-                        <!-- Protective Warning Callout -->
-                        <div class="mt-3 p-3 btn-amber border-warning-subtle rounded-3 text-warning fs-xs d-flex align-items-start gap-2">
-                            <i class="fa-solid fa-triangle-exclamation text-warning mt-1 fs-sm flex-shrink-0"></i>
-                            <div class="lh-lg fs-2xs">
-                                <strong>Peringatan Penumpukan Lapangan:</strong> Masih terdapat alokasi kargo lama. Pastikan operator crane menempatkan kontainer bongkaran kapal baru pada deret slot yang terpisah, agar saat delivery kontainer lama tidak tertutup kontainer baru.
-                            </div>
-                        </div>
-                        @endif
-                    @else
-                        <div class="py-3 text-center text-indigo">
-                            <i class="fa-solid fa-shield-halved fs-2 opacity-40 mb-2 d-block"></i>
-                            <p class="fs-xs">Tidak ada konflik bongkaran lama. Seluruh slot di blok ini siap dimanfaatkan bebas.</p>
-                        </div>
-                    @endif
-                </div>
-
-                <div class="mt-3 pt-3 border-top border-white/10 fs-2xs text-indigo d-flex align-items-center justify-content-between">
-                    <span>Stacking Policy: <strong>Tier 1 s/d Tier {{ $maxTier }}</strong></span>
-                    <span>Metode: <strong>Separated Slot/Row Segregation</strong></span>
-                </div>
-            </div>
-
-        </div>
-    </div>
-
-    <!-- DEDICATED SECTION: ATURAN FIFO & RIWAYAT RECORD PLOT KAPAL BLOK INI -->
-    <div class="d-grid bs-cols-1 bs-lg-cols-12 gap-3">
-        
-        <!-- Left: FIFO Settings Card for this Block -->
-        <div class="bs-lg-col-span-4 bg-body rounded-4 border-secondary-subtle p-3 shadow-sm d-flex flex-column justify-content-between">
-            <div>
-                <div class="d-flex align-items-center justify-content-between pb-3 border-bottom border-secondary-subtle">
-                    <div class="d-flex align-items-center gap-2">
-                        <div class="w-8 h-8 rounded-3 surface-soft-emerald text-success d-flex align-items-center justify-content-center fw-bold">
-                            <i class="fa-solid fa-sliders fs-sm"></i>
-                        </div>
-                        <div>
-                            <h4 class="fs-xs fw-bold text-uppercase text-body">Aturan FIFO {{ $currentBlock['code'] }}</h4>
-                            <span class="fs-2xs text-body-secondary">Konfigurasi Pengeluaran Empty</span>
-                        </div>
-                    </div>
-                    <form action="{{ route('super.container_yard_block_fifo_toggle', $currentBlock['id'] ?? ($blockModel->id ?? 1)) }}" method="POST" class="d-inline">
-                        @csrf
-                        @php
-                            $isFifoAct = (bool)($currentBlock['is_fifo_active'] ?? true);
-                        @endphp
-                        <button type="submit" 
-                                title="{{ $isFifoAct ? 'Nonaktifkan FIFO di blok ini' : 'Aktifkan FIFO di blok ini' }}"
-                                class="px-2 py-1 rounded-pill fs-2xs fw-bold border cursor-pointer {{ $isFifoAct ? 'border surface-soft-emerald text-success border-success-subtle' : 'border bg-body-tertiary text-body-secondary border-secondary-subtle' }}">
-                            {{ $isFifoAct ? 'FIFO AKTIF' : 'NONAKTIF' }}
-                        </button>
-                    </form>
-                </div>
-
-                <div class="mt-3 bs-stack-3 fs-xs">
-                    <div class="d-flex align-items-center justify-content-between py-1 border-bottom border-secondary-subtle">
-                        <span class="text-body-secondary fw-medium">Mode Aturan:</span>
-                        @php
-                            $blkMode = $currentBlock['fifo_rule_mode'] ?? 'DISCHARGE_DATE';
-                        @endphp
-                        <strong class="fw-bold text-body fs-2xs">
-                            @if($blkMode === 'DISCHARGE_DATE' || $blkMode === 'STRICT_FIFO')
-                                Strict FIFO Kapal (Bongkaran)
-                            @elseif($blkMode === 'MANUAL_PRIORITY')
-                                Manual Priority Level
-                            @elseif($blkMode === 'RECEIVING_DATE' || $blkMode === 'HYBRID_TIER_FIFO')
-                                Hybrid Tier / Gate-In
-                            @elseif($blkMode === 'RESERVATION_FIFO')
-                                Customer Booking
-                            @else
-                                Balanced Turnover
-                            @endif
-                        </strong>
-                    </div>
-
-                    <div class="d-flex align-items-center justify-content-between py-1 border-bottom border-secondary-subtle">
-                        <span class="text-body-secondary fw-medium">Prioritas Antrean:</span>
-                        <span class="d-inline-flex align-items-center gap-1 px-2 py-1 rounded-2 fs-2xs fw-bold surface-soft-amber text-warning border-warning-subtle">
-                            <i class="fa-solid fa-star fs-2xs text-warning"></i>
-                            <span>Level {{ $currentBlock['fifo_priority_level'] ?? 1 }}</span>
-                        </span>
-                    </div>
-
-                    <div class="d-flex align-items-center justify-content-between py-1 border-bottom border-secondary-subtle">
-                        <span class="text-body-secondary fw-medium">Strictness:</span>
-                        @if(($currentBlock['fifo_strictness'] ?? 'STRICT') === 'STRICT')
-                            <span class="px-2 py-1 rounded-2 fs-2xs fw-bold text-uppercase surface-soft-rose text-danger border-danger-subtle">
-                                STRICT LOCK
-                            </span>
-                        @else
-                            <span class="px-2 py-1 rounded-2 fs-2xs fw-bold text-uppercase surface-soft-amber text-warning border-warning-subtle">
-                                WARNING ONLY
-                            </span>
-                        @endif
-                    </div>
-
-                    <div class="d-flex align-items-center justify-content-between py-1 border-bottom border-secondary-subtle">
-                        <span class="text-body-secondary fw-medium">Buffer Toleransi:</span>
-                        <strong class="text-body font-monospace fw-bold">{{ $currentBlock['fifo_buffer_tolerance'] ?? 5 }} Box</strong>
-                    </div>
-
-                    <div class="p-3 bg-body-tertiary rounded-3 border-secondary-subtle">
-                        <span class="text-body-secondary d-block fs-2xs fw-semibold text-uppercase mb-1">Catatan SOP:</span>
-                        <p class="text-body-secondary fs-2xs lh-lg fst-italic">
-                            "{{ $currentBlock['fifo_notes'] ?: 'Standar operasional FIFO untuk blok ini.' }}"
-                        </p>
-                    </div>
-
-                    <div class="p-3 surface-soft-indigo rounded-3 border-primary-subtle">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <span class="text-indigo fs-2xs fw-bold text-uppercase d-flex align-items-center gap-1">
-                                <i class="fa-solid fa-ship fs-2xs"></i>
-                                <span>Kapal FIFO Blok Ini</span>
-                            </span>
-                            <a href="{{ route('super.container_yard') }}" class="fs-2xs fw-bold text-indigo">
-                                Kelola di FIFO Yard →
-                            </a>
-                        </div>
-                        @if(isset($blockFifoVessels) && $blockFifoVessels->isNotEmpty())
-                            <div class="bs-stack-1">
-                                @foreach($blockFifoVessels as $bfv)
-                                    <div class="d-flex align-items-center justify-content-between fs-2xs bg-body px-2 py-1 rounded-3 border-primary-subtle">
-                                        <div class="d-flex align-items-center gap-2 text-truncate">
-                                            <span class="font-monospace fw-bold text-warning">#{{ $bfv->fifo_order }}</span>
-                                            <span class="fw-bold text-body text-truncate">{{ $bfv->vessel_name }}</span>
-                                            @if($bfv->voyage_number)
-                                                <span class="fs-2xs text-body-secondary font-monospace">({{ $bfv->voyage_number }})</span>
-                                            @endif
-                                        </div>
-                                        <span class="px-2 py-1 rounded-2 fs-2xs fw-bold {{ $bfv->is_active ? 'surface-soft-emerald text-success' : 'bg-body-tertiary text-body-secondary' }}">
-                                            {{ $bfv->is_active ? $bfv->strictness : 'OFF' }}
-                                        </span>
-                                    </div>
-                                @endforeach
-                            </div>
-                        @else
-                            <p class="fs-2xs text-body-secondary fst-italic">Belum ada kapal FIFO diatur pada blok ini.</p>
-                        @endif
-                    </div>
-                </div>
-            </div>
-
-            <div class="mt-3 pt-3 border-top border-secondary-subtle">
-                <button type="button" 
-                        onclick="openFifoSettingsModal({{ json_encode($currentBlock) }})"
-                        class="w-100 py-2 rounded-3 bg-success text-white fw-bold fs-xs shadow-sm d-flex align-items-center justify-content-center gap-2 cursor-pointer">
-                    <i class="fa-solid fa-sliders"></i>
-                    <span>Ubah Setelan Aturan FIFO</span>
-                </button>
-            </div>
-        </div>
-
-        <!-- Right: Comprehensive Table of Plot Records for this Block -->
-        <div class="bs-lg-col-span-8 bg-body rounded-4 border-secondary-subtle shadow-sm overflow-hidden d-flex flex-column justify-content-between">
-            <div>
-                <div class="p-3 border-bottom border-secondary-subtle d-flex align-items-center justify-content-between bg-body-tertiary">
-                    <div>
-                        <h4 class="fs-xs fw-bold text-uppercase text-body d-flex align-items-center gap-2">
-                            <i class="fa-solid fa-ship text-indigo"></i>
-                            <span>Record Plot Bongkaran Kapal di {{ $currentBlock['code'] }}</span>
-                        </h4>
-                        <span class="fs-2xs text-body-secondary">Seluruh riwayat segregasi kargo kapal sandar</span>
-                    </div>
-                    <button type="button" 
-                            onclick="openShipmentPlotModal({{ json_encode($currentBlock) }})" 
-                            class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 fs-xs fw-bold text-white btn-indigo shadow-sm cursor-pointer">
-                        <i class="fa-solid fa-plus"></i>
-                        <span>+ Plot Kapal</span>
-                    </button>
-                </div>
-
-                <div class="overflow-x-auto">
-                    <table class="w-100 text-start fs-xs border-collapse">
-                        <thead>
-                            <tr class="bg-body-tertiary border-bottom border-secondary-subtle text-body-secondary fw-bold text-uppercase fs-2xs">
-                                <th class="py-2 px-3">Kapal & Voyage</th>
-                                <th class="py-2 px-3">Tgl Bongkaran</th>
-                                <th class="py-2 px-3">Alokasi Slot</th>
-                                <th class="py-2 px-3">Realisasi Kuota</th>
-                                <th class="py-2 px-3 text-center">Status</th>
-                                <th class="py-2 px-3 text-center">Aksi (CRUD)</th>
-                            </tr>
-                        </thead>
-                        <tbody class="bs-divide-y">
-                            @forelse($blockPlots as $plot)
-                                @php
-                                    $pct = $plot->target_teus > 0 ? min(100, round(($plot->current_teus / $plot->target_teus) * 100)) : 0;
-                                @endphp
-                                <tr class="">
-                                    <td class="py-3 px-3">
-                                        <div class="fw-bold text-body d-flex align-items-center gap-2">
-                                            <i class="fa-solid fa-ship text-indigo fs-xs"></i>
-                                            <span>{{ $plot->vessel_name }}</span>
-                                        </div>
-                                        <div class="fs-2xs text-body-secondary font-monospace">
-                                            {{ $plot->voyage_number }} • {{ $plot->shipment_number ?? '-' }}
-                                        </div>
-                                    </td>
-
-                                    <td class="py-3 px-3 text-nowrap">
-                                        <div class="fw-semibold text-body">
-                                            {{ $plot->discharge_date ? \Carbon\Carbon::parse($plot->discharge_date)->translatedFormat('d M Y') : '-' }}
-                                        </div>
-                                        <div class="fs-2xs text-body-secondary">
-                                            {{ $plot->discharge_date ? \Carbon\Carbon::parse($plot->discharge_date)->diffForHumans() : '' }}
-                                        </div>
-                                    </td>
-
-                                    <td class="py-3 px-3 fw-medium text-body-secondary">
-                                        {{ $plot->assigned_slots ?: 'Semua Slot' }}
-                                    </td>
-
-                                    <td class="py-3 px-3 min-w-[120px]">
-                                        <div class="d-flex align-items-center justify-content-between fs-2xs fw-bold mb-1">
-                                            <span class="font-monospace text-body">{{ $plot->current_teus }}/{{ $plot->target_teus }} Box</span>
-                                            <span class="text-indigo">{{ $pct }}%</span>
-                                        </div>
-                                        <div class="w-100 bg-body-tertiary rounded-pill h-1.5 overflow-hidden">
-                                            <div class="btn-indigo h-1.5 rounded-pill" style="width: {{ $pct }}%"></div>
-                                        </div>
-                                    </td>
-
-                                    <td class="py-3 px-3 text-center text-nowrap">
-                                        @if($plot->plot_status === 'Active')
-                                            <span class="d-inline-flex align-items-center gap-1 px-2 py-1 rounded-pill fs-2xs fw-bold surface-soft-emerald text-success border-success-subtle">
-                                                <span class="w-1.5 h-1.5 rounded-pill bg-success text-white"></span>
-                                                <span>Active</span>
-                                            </span>
-                                        @elseif($plot->plot_status === 'Planning')
-                                            <span class="d-inline-flex align-items-center px-2 py-1 rounded-pill fs-2xs fw-bold surface-soft-amber text-warning border-warning-subtle">
-                                                Planning
-                                            </span>
-                                        @else
-                                            <span class="d-inline-flex align-items-center px-2 py-1 rounded-pill fs-2xs fw-bold bg-body-tertiary text-body-secondary border-secondary-subtle">
-                                                Completed
-                                            </span>
-                                        @endif
-                                    </td>
-
-                                    <td class="py-3 px-3 text-center text-nowrap">
-                                        <div class="d-flex align-items-center justify-content-center gap-1">
-                                            <!-- Quick Status Toggle -->
-                                            <form action="{{ route('super.container_yard_plot_status', $plot->id) }}" method="POST" class="d-inline">
-                                                @csrf
-                                                <input type="hidden" name="status" value="{{ $plot->plot_status === 'Active' ? 'Completed' : 'Active' }}">
-                                                <button type="submit" 
-                                                        title="{{ $plot->plot_status === 'Active' ? 'Tandai Selesai' : 'Aktifkan' }}"
-                                                        class="w-6 h-6 rounded-2 {{ $plot->plot_status === 'Active' ? 'bg-body-tertiary text-body-secondary' : 'surface-soft-emerald text-success' }} d-flex align-items-center justify-content-center fs-2xs cursor-pointer">
-                                                    <i class="fa-solid {{ $plot->plot_status === 'Active' ? 'fa-check' : 'fa-play' }}"></i>
-                                                </button>
-                                            </form>
-
-                                            <!-- Edit Plot -->
-                                            <button type="button" 
-                                                    onclick='openEditPlotModal(@json($plot))'
-                                                    title="Edit Plot"
-                                                    class="w-6 h-6 rounded-2 surface-soft-indigo text-indigo d-flex align-items-center justify-content-center fs-2xs cursor-pointer">
-                                                <i class="fa-solid fa-pen-to-square"></i>
-                                            </button>
-
-                                            <!-- Delete Plot -->
-                                            <button type="button" 
-                                                    onclick='openDeletePlotModal(@json($plot))'
-                                                    title="Hapus Plot"
-                                                    class="w-6 h-6 rounded-2 surface-soft-rose text-danger d-flex align-items-center justify-content-center fs-2xs cursor-pointer">
-                                                <i class="fa-solid fa-trash-can"></i>
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="6" class="py-3 text-center text-body-secondary">
-                                        Belum ada record plot kapal di blok ini.
-                                    </td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <div class="p-3 border-top border-secondary-subtle bg-body-tertiary fs-2xs text-body-secondary d-flex align-items-center justify-content-between">
-                <span>Total: <strong>{{ count($blockPlots ?? []) }}</strong> record alokasi kapal di {{ $currentBlock['code'] }}</span>
-                <span>Audit trail aktif</span>
-            </div>
-        </div>
-
-    </div>
-
     <!-- 5. Visualisasi Grid Stacking N-Tier (Full Width Seukuran Card dengan Navtabs Sesuai Database) -->
     <div class="bg-body rounded-4 shadow-sm border-secondary-subtle overflow-hidden">
         <!-- Card Header with Title and Dimensions -->
@@ -859,19 +309,31 @@
                                     @for($s = 1; $s <= $slots; $s++)
                                         @php
                                             $cell = $tData['grid'][$r][$s] ?? null;
+                                            if (!empty($cell['is_span_continuation'])) {
+                                                continue;
+                                            }
                                             $isOccupied = $cell['is_occupied'] ?? false;
                                             $cBox = $cell['container'] ?? null;
+                                            $cellSpan = (int) ($cell['slot_span'] ?? 1);
+                                            $cellSlotEnd = (int) ($cell['slot_end'] ?? $s);
+                                            $coordBadge = ($isOccupied && $cellSpan === 2 && $cellSlotEnd > $s)
+                                                ? "R{$r}•S{$s}–S{$cellSlotEnd}"
+                                                : "R{$r}•S{$s}";
                                         @endphp
                                         @if($isOccupied)
-                                            <!-- Occupied Cell (Red) -->
+                                            <!-- Occupied Cell (spans 2 columns for 40ft+) -->
                                             <div onclick='openCellDetailModal(@json($cBox), {{ $s }}, {{ $r }}, {{ $t }})'
-                                                 title="Row {{ $r }}, Slot {{ $s }}, Tier {{ $t }} - {{ $cBox['container_number'] ?? 'TERISI' }} (Klik untuk detail / pindah / keluarkan)"
-                                                 class="w-100 min-h-[72px] min-h-[82px] text-white rounded-3 border-danger-subtle shadow-sm p-2 p-sm-2 d-flex flex-column justify-content-between cursor-pointer user-select-none group position-relative overflow-hidden">
+                                                 title="Row {{ $r }}, {{ $cellSpan === 2 ? "Slot {$s}–{$cellSlotEnd} (2 Slot 20ft)" : "Slot {$s}" }}, Tier {{ $t }} - {{ $cBox['container_number'] ?? 'TERISI' }} (Klik untuk detail / pindah / keluarkan)"
+                                                 @if($cellSpan === 2 && $cellSlotEnd > $s) style="grid-column: span 2;" @endif
+                                                 class="w-100 min-h-[72px] min-h-[82px] bg-danger text-white rounded-3 border-danger-subtle shadow-sm p-2 p-sm-2 d-flex flex-column justify-content-between cursor-pointer user-select-none group position-relative overflow-hidden">
                                                 
                                                 <!-- Top Info -->
                                                 <div class="d-flex align-items-center justify-content-between fs-2xs fw-semibold text-white">
-                                                    <span class="app-modal-backdrop px-2 py-1 rounded-2 font-monospace fw-bold">R{{ $r }}•S{{ $s }}</span>
+                                                    <span class="bg-dark bg-opacity-25 px-2 py-1 rounded-2 font-monospace fw-bold">{{ $coordBadge }}</span>
                                                     <span class="d-flex align-items-center gap-1 fw-bold">
+                                                        @if($cellSpan === 2)
+                                                            <span class="badge bg-warning text-dark fs-2xs">2 Slot</span>
+                                                        @endif
                                                         <i class="fa-solid fa-lock fs-2xs"></i>
                                                         <span class="d-none d-sm-inline">Tier {{ $t }}</span>
                                                     </span>
@@ -897,11 +359,11 @@
                                             <!-- Empty / Available Cell (Green) -->
                                             <div onclick="openAddBlockDetailModal({{ $s }}, {{ $r }}, {{ $t }})"
                                                  title="Row {{ $r }}, Slot {{ $s }}, Tier {{ $t }} - Tersedia / Kosong (Klik untuk isi slot)"
-                                                 class="w-100 min-h-[72px] min-h-[82px] text-white rounded-3 border-success-subtle shadow-sm p-2 p-sm-2 d-flex flex-column justify-content-between cursor-pointer user-select-none group position-relative overflow-hidden">
+                                                 class="w-100 min-h-[72px] min-h-[82px] bg-success text-white rounded-3 border-success-subtle shadow-sm p-2 p-sm-2 d-flex flex-column justify-content-between cursor-pointer user-select-none group position-relative overflow-hidden">
                                                 
                                                 <!-- Top Info -->
                                                 <div class="d-flex align-items-center justify-content-between fs-2xs fw-semibold text-white">
-                                                    <span class="app-modal-backdrop px-2 py-1 rounded-2 font-monospace fw-bold">R{{ $r }}•S{{ $s }}</span>
+                                                    <span class="bg-dark bg-opacity-25 px-2 py-1 rounded-2 font-monospace fw-bold">R{{ $r }}•S{{ $s }}</span>
                                                     <span class="opacity-75 fs-2xs">Tier {{ $t }}</span>
                                                 </div>
 
@@ -993,11 +455,7 @@
                     <i class="fa-solid fa-trash-can fs-2xs"></i>
                     <span>Batch Hapus</span>
                 </button>
-                <div class="fs-xs text-body-secondary d-none d-lg-flex align-items-center gap-2 ms-1">
-                    <span class="w-2 h-2 rounded-pill bg-success text-white animate-pulse"></span>
-                    <span>Realtime Block Index (Tier 1 s/d Tier {{ $maxTier }})</span>
-                </div>
-            </div>
+                            </div>
         </div>
 
         <!-- Filter & Search Toolbar Lengkap -->
@@ -1369,418 +827,6 @@
 </div>
 
 <!-- ============================================================== -->
-<!-- MODAL 2: PLOTTING SHIPMENT BONGKARAN KAPAL (PENCEGAH TERTUMPUK) -->
-<!-- ============================================================== -->
-<div id="modal-shipment-plot" class="position-fixed inset-0 z-top d-none overflow-y-auto app-modal-backdrop backdrop-blur-xs p-3 p-sm-4 p-md-5" onclick="if(event.target === this) closeShipmentPlotModal()">
-    <div class="d-flex min-vh-100 align-items-center justify-content-center">
-        <div class="position-relative bg-body rounded-4 max-w-4xl w-100 shadow-lg border-secondary-subtle overflow-hidden d-flex flex-column max-h-[calc(100vh-2rem)] max-h-[calc(100vh-4rem)] my-auto" onclick="event.stopPropagation()">
-            <form id="form-shipment-plot" method="POST" action="" class="d-flex flex-column h-100 min-h-0">
-                @csrf
-                
-                <!-- Modal Header -->
-                <div class="px-3 py-3 px-sm-5 py-sm-4 border-bottom border-secondary-subtle d-flex align-items-center justify-content-between flex-shrink-0">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="w-12 h-12 rounded-4 bg-gradient-indigo text-white fw-bold d-flex align-items-center justify-content-center fs-4 shadow-sm border-primary-subtle flex-shrink-0">
-                            <i class="fa-solid fa-ship"></i>
-                        </div>
-                        <div>
-                            <div class="d-flex flex-wrap align-items-center gap-2">
-                                <h3 class="fs-4 fw-bold text-body" id="modal-plot-title">Plotting Bongkaran Kapal - {{ $currentBlock['code'] }}</h3>
-                                <span class="d-inline-flex align-items-center px-2 py-1 rounded-2 fs-2xs fw-bold text-uppercase surface-soft-indigo text-indigo border-primary-subtle">
-                                    Shipment Segregation
-                                </span>
-                            </div>
-                            <p class="fs-xs text-body-secondary mt-1">Alokasikan shipment bongkaran kapal per blok lapangan agar muatan kargo baru tidak tertumpuk kargo lama.</p>
-                        </div>
-                    </div>
-                    <button type="button" onclick="closeShipmentPlotModal()" class="w-9 h-9 rounded-3 text-body-secondary d-flex align-items-center justify-content-center cursor-pointer" title="Tutup Modal (Esc)">
-                        <i class="fa-solid fa-xmark fs-6"></i>
-                    </button>
-                </div>
-
-                <!-- Modal Body (Scrollable & Wide) -->
-                <div class="px-3 py-3 px-sm-5 py-sm-4 overflow-y-auto bs-stack-4 fs-xs flex-grow-1 custom-modal-scrollbar">
-                    
-                    <!-- Section 1: Identitas Vessel & Dokumen Pengapalan (3 Kolom Rapi) -->
-                    <div class="bg-body-tertiary p-3 p-sm-4 rounded-4 border-secondary-subtle">
-                        <h4 class="fs-xs fw-bold text-uppercase text-body-secondary d-flex align-items-center gap-2 mb-3 pb-2 border-bottom border-secondary-subtle">
-                            <i class="fa-solid fa-anchor text-indigo"></i>
-                            <span>1. Identitas Vessel & Dokumen Pengapalan (Blok {{ $currentBlock['code'] }})</span>
-                        </h4>
-
-                        <div class="d-grid bs-cols-1 bs-md-cols-3 gap-3">
-                            <!-- Nama Kapal / Vessel -->
-                            <div>
-                                <label class="d-block fs-xs fw-bold text-body mb-2">Nama Kapal (Vessel) <span class="text-danger">*</span></label>
-                                <div class="position-relative">
-                                    <input type="text" name="vessel_name" id="plot-vessel-name" list="vessels-datalist" required placeholder="Contoh: KM ICON Corintus" class="w-100 ps-3 pe-3 py-2 bg-body border-secondary-subtle rounded-3 fs-xs fw-semibold text-body shadow-sm">
-                                    <div class="position-absolute inset-y-0 start-0 ps-3 d-flex align-items-center pe-none text-indigo">
-                                        <i class="fa-solid fa-ship fs-xs"></i>
-                                    </div>
-                                    <datalist id="vessels-datalist">
-                                        @foreach($vesselsList as $v)
-                                            <option value="{{ $v->vessel_name }}"></option>
-                                        @endforeach
-                                        <option value="KM ICON Corintus"></option>
-                                        <option value="KM ICON Bravo"></option>
-                                        <option value="MV Sinar Kudus V.90"></option>
-                                        <option value="MV Sinar Praya V.150"></option>
-                                        <option value="KM Meratus Minahasa"></option>
-                                    </datalist>
-                                </div>
-                                <span class="fs-2xs text-body-secondary mt-1 d-block">Pilih dari database atau ketik nama kapal baru.</span>
-                            </div>
-
-                            <!-- Nomor Voyage -->
-                            <div>
-                                <label class="d-block fs-xs fw-bold text-body mb-2">Nomor Voyage</label>
-                                <div class="position-relative">
-                                    <input type="text" name="voyage_number" id="plot-voyage-number" placeholder="Contoh: VOY.2608" class="w-100 ps-3 pe-3 py-2 bg-body border-secondary-subtle rounded-3 fs-xs font-monospace text-body shadow-sm">
-                                    <div class="position-absolute inset-y-0 start-0 ps-3 d-flex align-items-center pe-none text-body-secondary">
-                                        <i class="fa-solid fa-route fs-xs"></i>
-                                    </div>
-                                </div>
-                                <span class="fs-2xs text-body-secondary mt-1 d-block">Kode trip pelayaran kapal.</span>
-                            </div>
-
-                            <!-- Nomor Shipment / B/L -->
-                            <div>
-                                <label class="d-block fs-xs fw-bold text-body mb-2">Nomor Shipment / B/L</label>
-                                <div class="position-relative">
-                                    <input type="text" name="shipment_number" id="plot-shipment-number" placeholder="Contoh: SHP/2026/10/081" class="w-100 ps-3 pe-3 py-2 bg-body border-secondary-subtle rounded-3 fs-xs font-monospace text-body shadow-sm">
-                                    <div class="position-absolute inset-y-0 start-0 ps-3 d-flex align-items-center pe-none text-body-secondary">
-                                        <i class="fa-solid fa-file-invoice fs-xs"></i>
-                                    </div>
-                                </div>
-                                <span class="fs-2xs text-body-secondary mt-1 d-block">Nomor dokumen Bill of Lading.</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Section 2: Jadwal Sandar & Rencana Alokasi Slot Lapangan (4 Kolom Rapi) -->
-                    <div class="p-3 p-sm-4 rounded-4 border-secondary-subtle">
-                        <h4 class="fs-xs fw-bold text-uppercase text-body-secondary d-flex align-items-center gap-2 mb-3 pb-2 border-bottom border-secondary-subtle">
-                            <i class="fa-solid fa-calendar-days text-indigo"></i>
-                            <span>2. Jadwal Sandar & Rencana Alokasi Slot Lapangan</span>
-                        </h4>
-
-                        <div class="d-grid bs-cols-1 bs-sm-cols-2 bs-lg-cols-4 gap-3">
-                            <div>
-                                <label class="d-block fs-xs fw-bold text-body mb-2">Tanggal Bongkaran</label>
-                                <input type="date" name="discharge_date" id="plot-discharge-date" value="{{ date('Y-m-d') }}" class="w-100 px-3 py-2 bg-body border-secondary-subtle rounded-3 fs-xs fw-semibold text-body shadow-sm cursor-pointer">
-                                <span class="fs-2xs text-body-secondary mt-1 d-block">Tanggal sandar / mulai bongkar.</span>
-                            </div>
-
-                            <div>
-                                <label class="d-block fs-xs fw-bold text-body mb-2">Alokasi Slot / Row</label>
-                                <input type="text" name="assigned_slots" id="plot-assigned-slots" placeholder="Contoh: Slot 1-4 atau Semua Slot" class="w-100 px-3 py-2 bg-body border-secondary-subtle rounded-3 fs-xs fw-semibold text-body shadow-sm">
-                                <span class="fs-2xs text-body-secondary mt-1 d-block">Deret slot khusus muatan kapal ini.</span>
-                            </div>
-
-                            <div>
-                                <label class="d-block fs-xs fw-bold text-body mb-2">Target Kuota (Box)</label>
-                                <div class="position-relative">
-                                    <input type="number" min="1" name="target_teus" id="plot-target-teus" value="40" class="w-100 ps-3 pe-3 py-2 bg-body border-secondary-subtle rounded-3 fs-xs font-monospace fw-bold text-body shadow-sm">
-                                    <span class="position-absolute inset-y-0 right-3 d-flex align-items-center fs-xs text-body-secondary pe-none fw-medium">Box</span>
-                                </div>
-                                <span class="fs-2xs text-body-secondary mt-1 d-block">Estimasi total kontainer dibongkar.</span>
-                            </div>
-
-                            <div>
-                                <label class="d-block fs-xs fw-bold text-body mb-2">Realisasi Saat Ini (Box)</label>
-                                <div class="position-relative">
-                                    <input type="number" min="0" name="current_teus" id="plot-current-teus" value="0" class="w-100 ps-3 pe-3 py-2 bg-body border-secondary-subtle rounded-3 fs-xs font-monospace fw-bold text-body shadow-sm">
-                                    <span class="position-absolute inset-y-0 right-3 d-flex align-items-center fs-xs text-body-secondary pe-none fw-medium">Box</span>
-                                </div>
-                                <span class="fs-2xs text-body-secondary mt-1 d-block">Jumlah box sudah ditumpuk di blok.</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Section 3: Status Plot & Proteksi Anti-Tumpukan -->
-                    <div class="d-grid bs-cols-1 bs-lg-cols-12 gap-3">
-                        <div class="bs-lg-col-span-5 bg-body-tertiary p-3 p-sm-4 rounded-4 border-secondary-subtle">
-                            <h4 class="fs-xs fw-bold text-uppercase text-body-secondary d-flex align-items-center gap-2 mb-3 pb-2 border-bottom border-secondary-subtle">
-                                <i class="fa-solid fa-circle-dot text-indigo"></i>
-                                <span>3. Status Plotting Bongkaran</span>
-                            </h4>
-                            <select name="plot_status" id="plot-status" class="w-100 px-3 py-2 bg-body border-secondary-subtle rounded-3 fs-xs fw-bold text-body shadow-sm cursor-pointer">
-                                <option value="Active" selected>🟢 Active (Bongkaran Baru Berlangsung)</option>
-                                <option value="Planning">🟡 Planning (Rencana Kapal Sandar)</option>
-                                <option value="Completed">⚪ Completed (Bongkaran Selesai)</option>
-                            </select>
-                            <span class="fs-2xs text-body-secondary mt-2 d-block lh-lg">
-                                Status <strong>Active</strong> langsung tampil sebagai penanda alokasi aktif di matrix lapangan.
-                            </span>
-                        </div>
-
-                        <!-- Protective Anti-Tumpukan Checkbox Banner -->
-                        <div class="bs-lg-col-span-7 p-3 p-sm-4 surface-soft-indigo rounded-4 border-primary-subtle d-flex align-items-start gap-3" id="plot-archive-container">
-                            <input type="checkbox" name="archive_old_plot" id="plot-archive-old" value="1" checked class="mt-1 w-5 h-5 rounded-2 text-indigo cursor-pointer flex-shrink-0">
-                            <label for="plot-archive-old" class="cursor-pointer user-select-none">
-                                <div class="d-flex align-items-center gap-2">
-                                    <strong class="text-body fw-bold fs-xs">Proteksi Anti-Tumpukan (FIFO Stacking Protection)</strong>
-                                    <span class="d-inline-flex align-items-center px-2 py-1 rounded-2 fs-2xs fw-bold bg-indigo-200 text-indigo">Rekomendasi</span>
-                                </div>
-                                <span class="fs-xs text-body-secondary d-block mt-2 lh-lg">
-                                    Otomatis tandai plot terdahulu di blok ini sebagai <em>'Completed'</em> agar operator crane memisahkan lajur slot dan kargo lama tidak tertumpuk kargo baru.
-                                </span>
-                            </label>
-                        </div>
-                    </div>
-
-                    <!-- Section 4: Catatan Instruksi Operasional Lapangan -->
-                    <div class="bg-body-tertiary p-3 p-sm-4 rounded-4 border-secondary-subtle">
-                        <label class="d-block fs-xs fw-bold text-body mb-2 d-flex align-items-center gap-2">
-                            <i class="fa-solid fa-clipboard-list text-indigo"></i>
-                            <span>4. Catatan & Instruksi Khusus Operasional Lapangan</span>
-                        </label>
-                        <textarea name="notes" id="plot-notes" rows="2" class="w-100 px-3 py-2 bg-body border-secondary-subtle rounded-3 fs-xs text-body shadow-sm" placeholder="Instruksi khusus operator crane, pemisahan slot, perlakuan muatan khusus..."></textarea>
-                    </div>
-
-                </div>
-
-                <!-- Modal Footer -->
-                <div class="px-3 py-3 px-sm-5 py-sm-4 border-top border-secondary-subtle bg-body-tertiary d-flex align-items-center justify-content-between gap-3 flex-shrink-0">
-                    <div class="fs-2xs text-body-secondary d-none d-sm-flex align-items-center gap-2">
-                        <i class="fa-solid fa-circle-check text-success fs-sm"></i>
-                        <span>Data plot ini otomatis terintegrasi ke sistem tracking yard, gate-in, dan gate-out FIFO.</span>
-                    </div>
-                    <div class="d-flex align-items-center gap-2 ms-auto">
-                        <div id="plot-delete-btn-wrap" class="d-none">
-                            <button type="button" onclick="closeShipmentPlotModal(); if(window.currentEditingPlot) openDeletePlotModal(window.currentEditingPlot);" class="d-inline-flex align-items-center gap-2 px-3 py-2 py-sm-2 rounded-3 fs-xs fw-bold text-danger surface-soft-rose border-danger-subtle cursor-pointer" title="Hapus plot jika bongkaran kapal batal">
-                                <i class="fa-solid fa-trash-can"></i>
-                                <span>Hapus Plot</span>
-                            </button>
-                        </div>
-                        <button type="button" onclick="closeShipmentPlotModal()" class="px-3 py-2 px-sm-4 py-sm-2 rounded-3 fs-xs fw-semibold text-body-secondary border-secondary-subtle cursor-pointer">
-                            Batal
-                        </button>
-                        <button type="submit" id="plot-submit-btn" class="d-inline-flex align-items-center gap-2 px-3 py-2 px-sm-4 py-sm-2 rounded-3 fs-xs fw-bold text-white btn-indigo shadow-sm cursor-pointer">
-                            <i class="fa-solid fa-ship"></i>
-                            <span id="plot-submit-text">Simpan Alokasi Plot Bongkaran</span>
-                        </button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- ============================================================== -->
-<!-- MODAL 3: PENGATURAN ATURAN FIFO TIAP BLOK DEPO                 -->
-<!-- ============================================================== -->
-<div id="modal-fifo-settings" class="position-fixed inset-0 z-top d-none overflow-y-auto app-modal-backdrop backdrop-blur-xs p-3 p-sm-4 p-md-5" onclick="if(event.target === this) closeFifoSettingsModal()">
-    <div class="d-flex min-vh-100 align-items-center justify-content-center">
-        <div class="position-relative bg-body rounded-4 max-w-4xl w-100 shadow-lg border-secondary-subtle overflow-hidden d-flex flex-column max-h-[calc(100vh-2rem)] max-h-[calc(100vh-4rem)] my-auto" onclick="event.stopPropagation()">
-            <form id="form-fifo-settings" method="POST" action="" class="d-flex flex-column h-100 min-h-0">
-                @csrf
-                <input type="hidden" name="fifo_form_submitted" value="1">
-                
-                <!-- Modal Header -->
-                <div class="px-3 py-3 px-sm-5 py-sm-4 border-bottom border-secondary-subtle d-flex align-items-center justify-content-between flex-shrink-0">
-                    <div class="d-flex align-items-center gap-3">
-                        <div id="fifo-modal-badge" class="w-12 h-12 rounded-4 bg-gradient-emerald text-white fw-bold d-flex align-items-center justify-content-center fs-4 shadow-sm border-success-subtle flex-shrink-0">
-                            {{ $currentBlock['key'] ?? 'A' }}
-                        </div>
-                        <div>
-                            <div class="d-flex align-items-center gap-2">
-                                <h3 class="fs-4 fw-bold text-body" id="modal-fifo-title">Setelan Aturan FIFO & Prioritas Antrean {{ $currentBlock['code'] }}</h3>
-                                <span class="d-inline-flex align-items-center px-2 py-1 rounded-2 fs-2xs fw-bold text-uppercase surface-soft-emerald text-success border-success-subtle">
-                                    SOP Yard
-                                </span>
-                            </div>
-                            <p class="fs-xs text-body-secondary mt-1">Konfigurasi urutan antrean pengeluaran kontainer empty agar kargo lama terpakai tuntas sebelum kargo baru dibuka.</p>
-                        </div>
-                    </div>
-                    <button type="button" onclick="closeFifoSettingsModal()" class="w-9 h-9 rounded-3 text-body-secondary d-flex align-items-center justify-content-center cursor-pointer" title="Tutup Modal (Esc)">
-                        <i class="fa-solid fa-xmark fs-6"></i>
-                    </button>
-                </div>
-
-                <!-- Modal Body (Scrollable & Wide) -->
-                <div class="px-3 py-3 px-sm-5 py-sm-4 overflow-y-auto bs-stack-4 fs-xs flex-grow-1 custom-modal-scrollbar">
-                    
-                    <!-- Section 1: Aktivasi & Mode Operasional FIFO (Grid 2 Kolom Lega) -->
-                    <div class="d-grid bs-cols-1 bs-md-cols-2 gap-3">
-                        <!-- Card 1: Status Aturan FIFO (Toggle Card) -->
-                        <div class="bg-body-tertiary p-3 p-sm-4 rounded-4 border-secondary-subtle d-flex flex-column justify-content-between">
-                            <div>
-                                <div class="d-flex align-items-center justify-content-between mb-2">
-                                    <label class="d-block fs-xs fw-bold text-body d-flex align-items-center gap-2">
-                                        <i class="fa-solid fa-power-off text-success"></i>
-                                        <span>Status Aturan FIFO Blok</span>
-                                    </label>
-                                    <span id="fifo-status-badge" class="px-2 py-1 rounded-pill fs-2xs fw-bold text-uppercase surface-soft-emerald text-success border-success-subtle">
-                                        AKTIF
-                                    </span>
-                                </div>
-                                <p class="fs-2xs text-body-secondary lh-lg">
-                                    Aktifkan validasi sistem FIFO saat gate-out. Pengeluaran kontainer empty dari blok ini wajib mengikuti prioritas bongkaran kapal lama.
-                                </p>
-                            </div>
-                            <div class="mt-3 pt-3 border-top border-secondary-subtle d-flex align-items-center justify-content-between">
-                                <span class="fs-xs fw-semibold text-body-secondary" id="fifo-toggle-label">Ganti Status FIFO:</span>
-                                <label class="position-relative d-inline-flex align-items-center cursor-pointer">
-                                    <input type="checkbox" name="is_fifo_active" id="fifo-is-active" value="1" onchange="updateFifoStatusUI(this.checked)" class="visually-hidden">
-                                    <div class="w-12 h-6.5 bg-body-secondary rounded-pill shadow-sm"></div>
-                                </label>
-                            </div>
-                        </div>
-
-                        <!-- Card 2: Mode Aturan FIFO -->
-                        <div class="bg-body-tertiary p-3 p-sm-4 rounded-4 border-secondary-subtle d-flex flex-column justify-content-between">
-                            <div>
-                                <label class="d-block fs-xs fw-bold text-body mb-2 d-flex align-items-center gap-2">
-                                    <i class="fa-solid fa-arrows-split-up-and-left text-success"></i>
-                                    <span>Mode Aturan Antrean FIFO <span class="text-danger">*</span></span>
-                                </label>
-                                <select name="fifo_rule_mode" id="fifo-rule-mode" class="w-100 px-3 py-2 bg-body border-secondary-subtle rounded-3 fs-xs fw-bold text-body shadow-sm cursor-pointer">
-                                    <option value="DISCHARGE_DATE">Strict FIFO Kapal (Tanggal Bongkaran Terlama - SOP Standar)</option>
-                                    <option value="MANUAL_PRIORITY">Manual Priority Level (Sesuai Urutan Level Blok 1 s/d 5)</option>
-                                    <option value="RECEIVING_DATE">FIFO Gate-In (Berdasarkan Tanggal Masuk Depo)</option>
-                                    <option value="HYBRID_TIER_FIFO">Hybrid Tier FIFO (Prioritas Tier Teratas Crane)</option>
-                                    <option value="RESERVATION_FIFO">Reservation FIFO (Alokasi Customer Booking)</option>
-                                    <option value="BALANCED_TURNOVER">Balanced Turnover (Perputaran Merata Antar Blok)</option>
-                                    <option value="STRICT_FIFO">Strict FIFO Kapal (Vessel Strict Sequence)</option>
-                                </select>
-                                <span class="fs-2xs text-body-secondary mt-2 d-block lh-lg">
-                                    Metode algoritma sistem dalam menentukan urutan pengeluaran box dari lapangan.
-                                </span>
-                            </div>
-                            <div class="mt-3 p-2 surface-soft-emerald rounded-3 border-success-subtle d-flex align-items-center gap-2 fs-2xs text-success">
-                                <i class="fa-solid fa-circle-info text-success flex-shrink-0 fs-xs"></i>
-                                <span>Rekomendasi SOP: <strong>Strict FIFO Kapal (Bongkaran Terlama)</strong></span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Section 2: Parameter Prioritas, Strictness & Buffer (Grid 3 Kolom) -->
-                    <div class="p-3 p-sm-4 rounded-4 border-secondary-subtle">
-                        <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom border-secondary-subtle">
-                            <h4 class="fs-xs fw-bold text-uppercase text-body-secondary d-flex align-items-center gap-2">
-                                <i class="fa-solid fa-sliders text-success"></i>
-                                <span>Tingkat Prioritas, Kebijakan Ketegasan & Buffer</span>
-                            </h4>
-                            <span class="fs-2xs fw-medium text-success surface-soft-emerald px-2 py-1 rounded-2">
-                                Parameter Dispatching
-                            </span>
-                        </div>
-
-                        <div class="d-grid bs-cols-1 bs-sm-cols-2 bs-lg-cols-3 gap-3">
-                            <!-- Col 1: Tingkat Prioritas Antrean -->
-                            <div>
-                                <label class="d-block fs-xs fw-bold text-body mb-2 d-flex align-items-center gap-2">
-                                    <i class="fa-solid fa-star text-warning"></i>
-                                    <span>Tingkat Prioritas (1 - 5)</span>
-                                </label>
-                                <select name="fifo_priority_level" id="fifo-priority-level" class="w-100 px-3 py-2 bg-body border-secondary-subtle rounded-3 fs-xs fw-bold text-body shadow-sm cursor-pointer">
-                                    <option value="1">Level 1 - Prioritas Utama (Segera Dihabiskan)</option>
-                                    <option value="2">Level 2 - Prioritas Tinggi</option>
-                                    <option value="3">Level 3 - Normal / Standar</option>
-                                    <option value="4">Level 4 - Prioritas Rendah</option>
-                                    <option value="5">Level 5 - Paling Akhir</option>
-                                </select>
-                                <span class="fs-2xs text-body-secondary mt-1 d-block">Level 1 paling wajib dihabiskan dulu.</span>
-                            </div>
-
-                            <!-- Col 2: Strictness -->
-                            <div>
-                                <label class="d-block fs-xs fw-bold text-body mb-2 d-flex align-items-center gap-2">
-                                    <i class="fa-solid fa-shield-halved text-danger"></i>
-                                    <span>Tingkat Ketegasan (Strictness)</span>
-                                </label>
-                                <select name="fifo_strictness" id="fifo-strictness" class="w-100 px-3 py-2 bg-body border-secondary-subtle rounded-3 fs-xs fw-bold text-body shadow-sm cursor-pointer">
-                                    <option value="STRICT">STRICT (Kunci & Tolak Pengeluaran)</option>
-                                    <option value="WARNING">WARNING (Peringatan Alert, Bisa Lanjut)</option>
-                                </select>
-                                <span class="fs-2xs text-body-secondary mt-1 d-block">STRICT menolak pengeluaran jika ada blok lebih tua.</span>
-                            </div>
-
-                            <!-- Col 3: Buffer Sisa Box -->
-                            <div>
-                                <label class="d-block fs-xs fw-bold text-body mb-2 d-flex align-items-center gap-2">
-                                    <i class="fa-solid fa-boxes-stacked text-success"></i>
-                                    <span>Buffer Toleransi Sisa Box</span>
-                                </label>
-                                <div class="position-relative">
-                                    <input type="number" min="0" max="100" name="fifo_buffer_tolerance" id="fifo-buffer-tolerance" value="0" class="w-100 ps-3 pe-3 py-2 bg-body border-secondary-subtle rounded-3 fs-xs font-monospace fw-bold text-body shadow-sm">
-                                    <span class="position-absolute inset-y-0 right-3 d-flex align-items-center fs-xs text-body-secondary pe-none fw-medium">Box</span>
-                                </div>
-                                <span class="fs-2xs text-body-secondary mt-1 d-block">Batas sisa box sebelum blok lain boleh dibuka.</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Section 3: Catatan SOP & Instruksi Operasional Lapangan -->
-                    <div class="bg-body-tertiary p-3 p-sm-4 rounded-4 border-secondary-subtle">
-                        <label class="d-block fs-xs fw-bold text-body mb-2 d-flex align-items-center gap-2">
-                            <i class="fa-solid fa-clipboard-check text-body-secondary"></i>
-                            <span>Catatan & Instruksi Khusus SOP FIFO Lapangan</span>
-                        </label>
-                        <textarea name="fifo_notes" id="fifo-notes" rows="2" class="w-100 px-3 py-2 bg-body border-secondary-subtle rounded-3 fs-xs text-body shadow-sm" placeholder="Instruksi dispatch untuk operator reach stacker atau tally mengenai penanganan kontainer pada blok ini..."></textarea>
-                        <span class="fs-2xs text-body-secondary mt-1 d-block">Instruksi ini akan tampil pada panel monitoring yard dan detail blok terkait.</span>
-                    </div>
-
-                </div>
-
-                <!-- Modal Footer -->
-                <div class="px-3 py-3 px-sm-5 py-sm-4 border-top border-secondary-subtle bg-body-tertiary d-flex align-items-center justify-content-between gap-3 flex-shrink-0">
-                    <div class="fs-2xs text-body-secondary d-none d-sm-flex align-items-center gap-2">
-                        <i class="fa-solid fa-shield-check text-success fs-sm"></i>
-                        <span>Perubahan setelan FIFO akan langsung diterapkan ke validasi Gate-Out dan tercatat di audit trail.</span>
-                    </div>
-                    <div class="d-flex align-items-center gap-2 ms-auto">
-                        <button type="button" onclick="closeFifoSettingsModal()" class="px-3 py-2 px-sm-4 py-sm-2 rounded-3 fs-xs fw-semibold text-body-secondary border-secondary-subtle cursor-pointer">
-                            Batal
-                        </button>
-                        <button type="submit" class="d-inline-flex align-items-center gap-2 px-3 py-2 px-sm-4 py-sm-2 rounded-3 fs-xs fw-bold text-white bg-success shadow-sm cursor-pointer">
-                            <i class="fa-solid fa-floppy-disk"></i>
-                            <span>Simpan Setelan Aturan FIFO</span>
-                        </button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- ============================================================== -->
-<!-- MODAL 4: KONFIRMASI HAPUS PLOT KAPAL (DELETE RECORD)           -->
-<!-- ============================================================== -->
-<div id="modal-delete-plot" class="position-fixed inset-0 z-top d-none overflow-y-auto app-modal-backdrop backdrop-blur-xs p-3 p-sm-4 p-md-5" onclick="if(event.target === this) closeDeletePlotModal()">
-    <div class="d-flex min-vh-100 align-items-center justify-content-center">
-        <div class="position-relative bg-body rounded-4 max-w-md w-100 shadow-lg border-secondary-subtle overflow-hidden p-3 text-center" onclick="event.stopPropagation()">
-            <form id="form-delete-plot" method="POST" action="">
-                @csrf
-                <div class="w-14 h-14 rounded-4 surface-soft-rose text-danger d-flex align-items-center justify-content-center fs-3 mx-auto mb-3 border-danger-subtle">
-                    <i class="fa-solid fa-triangle-exclamation"></i>
-                </div>
-                
-                <h3 class="fs-5 fw-bold text-body mb-1">Hapus Record Plotting Kapal?</h3>
-                <p class="fs-xs text-body-secondary mb-3 lh-lg">
-                    Anda akan menghapus alokasi plot untuk kapal <strong id="delete-plot-vessel" class="text-body"></strong> (<span id="delete-plot-voyage" class="font-monospace"></span>) di <strong id="delete-plot-block" class="text-indigo"></strong>.
-                </p>
-
-                <div class="p-3 surface-soft-amber border-warning-subtle rounded-3 fs-2xs text-warning text-start mb-3 d-flex align-items-start gap-2">
-                    <i class="fa-solid fa-circle-info text-warning mt-1 flex-shrink-0"></i>
-                    <span>Tindakan ini akan menghapus plotting alokasi. Seluruh catatan aktivitas kontainer yang pernah terjadi tetap tersimpan di riwayat audit log.</span>
-                </div>
-
-                <div class="d-flex align-items-center justify-content-center gap-3">
-                    <button type="button" onclick="closeDeletePlotModal()" class="w-50 py-2 rounded-3 fs-xs fw-semibold text-body-secondary bg-body-tertiary cursor-pointer">
-                        Batal
-                    </button>
-                    <button type="submit" class="w-50 py-2 rounded-3 fs-xs fw-bold text-white bg-danger shadow-sm cursor-pointer">
-                        Ya, Hapus Plot
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- ============================================================== -->
 <!-- MODAL 5: TEMPATKAN KONTAINER (INSERT CONTAINER_BLOCK_DETAIL)   -->
 <!-- ============================================================== -->
 <div id="modal-add-block-detail" class="position-fixed inset-0 z-top d-none overflow-y-auto app-modal-backdrop backdrop-blur-xs p-3 p-sm-4 p-md-5" onclick="if(event.target === this) closeAddBlockDetailModal()">
@@ -1934,6 +980,10 @@
                                 <input type="number" name="tier" id="add-detail-tier" min="1" max="{{ $maxTier }}" required class="w-100 px-3 py-2 bg-body border-secondary-subtle rounded-3 fs-sm fw-bold text-body shadow-sm text-center" value="1">
                                 <span class="fs-2xs text-body-secondary mt-1 d-block text-center">1 s/d {{ $maxTier }}</span>
                             </div>
+                        </div>
+                        <div class="mt-2 p-2 rounded-3 surface-soft-amber border border-warning-subtle fs-2xs text-warning-emphasis d-flex align-items-center gap-2">
+                            <i class="fa-solid fa-circle-info flex-shrink-0"></i>
+                            <span>Kontainer berukuran <strong>40ft ke atas</strong> (40_GP, 40_HC, 41_HIGH_CUBE, 45_HC, dst.) otomatis memakai <strong>2 slot 20ft berurutan</strong> (Slot N &amp; Slot N+1).</span>
                         </div>
                     </div>
 
@@ -2201,10 +1251,10 @@
                     <i class="fa-solid fa-arrow-right-from-bracket fs-xs"></i>
                     <span>Keluarkan Box</span>
                 </button>
-                <a id="btn-cell-detail" href="#" target="_blank" class="w-100 w-sm-auto py-2 px-3 rounded-3 fs-xs fw-bold text-indigo surface-soft-indigo border-primary-subtle cursor-pointer d-flex align-items-center justify-content-center gap-2">
+                <button type="button" id="btn-cell-detail" data-href="#" data-target="_blank" class="w-100 w-sm-auto py-2 px-3 rounded-3 fs-xs fw-bold text-indigo surface-soft-indigo border-primary-subtle cursor-pointer d-flex align-items-center justify-content-center gap-2">
                     <i class="fa-solid fa-arrow-up-right-from-square fs-xs"></i>
                     <span>Detail</span>
-                </a>
+                </button>
             </div>
         </div>
     </div>
@@ -2346,8 +1396,8 @@
         jam_in_out: item.jam_in_out || item.created_at || '-',
         is_from_block_detail: Boolean(item.is_from_block_detail || item.container_block_detail_id),
         edit_yard_url: `/super/container/${item.hash_id || item.encrypted_id || item.id || item.container_id}/edit-yard`,
-        edit_url: `/super/container/${item.hash_id || item.encrypted_id || item.id || item.container_id}/edit`,
-        detail_url: `/super/container/${item.hash_id || item.encrypted_id || item.id || item.container_id}/detail`,
+        edit_url: `/super/master-data/container/${item.hash_id || item.encrypted_id || item.id || item.container_id}/edit`,
+        detail_url: `/super/master-data/container/${item.hash_id || item.encrypted_id || item.id || item.container_id}/detail`,
     }));
 
     const dtBlockEngine = {
@@ -2664,16 +1714,16 @@
                                                 title="Alokasikan ke container_block_detail">
                                             <i class="fa-solid fa-plus fs-xs"></i>
                                         </button>
-                                        <a href="${item.edit_yard_url}" class="p-2 text-warning rounded-3" title="Pindahkan Posisi Stacking">
+                                        <button type="button" data-href="${item.edit_yard_url}" class="border-0 bg-transparent p-2 text-warning rounded-3" title="Pindahkan Posisi Stacking">
                                             <i class="fa-solid fa-location-crosshairs fs-xs"></i>
-                                        </a>
+                                        </button>
                                     `}
-                                    <a href="${item.detail_url}" class="p-2 text-indigo rounded-3" title="Lihat Detail Kontainer">
+                                    <button type="button" data-href="${item.detail_url}" class="border-0 bg-transparent p-2 text-indigo rounded-3" title="Lihat Detail Kontainer">
                                         <i class="fa-solid fa-eye fs-xs"></i>
-                                    </a>
-                                    <a href="${item.edit_url}" class="p-2 text-primary rounded-3" title="Edit Kontainer">
+                                    </button>
+                                    <button type="button" data-href="${item.edit_url}" class="border-0 bg-transparent p-2 text-primary rounded-3" title="Edit Kontainer">
                                         <i class="fa-solid fa-pen-to-square fs-xs"></i>
-                                    </a>
+                                    </button>
                                 </div>
                             </td>
                         </tr>
@@ -2737,18 +1787,13 @@
         }
     };
 
-    // Modal Scroll Locking Helper
+    // Modal Scroll Locking Helper (delegated to global app.js wheel/touchmove lock)
     function setModalScrollLock(locked) {
-        document.body.classList.toggle('overflow-hidden', locked);
-        document.documentElement.classList.toggle('overflow-hidden', locked);
-        const mainEl = document.querySelector('main');
-        if (mainEl) {
-            mainEl.classList.toggle('overflow-hidden', locked);
-        }
+        // Intentionally no-op: avoids adding overflow-hidden that jumps scroll or sticks after SPA nav.
     }
 
     function syncModalScrollLock() {
-        const modalIds = ['modal-block-settings', 'modal-shipment-plot', 'modal-fifo-settings', 'modal-delete-plot'];
+        const modalIds = ['modal-block-settings', 'modal-add-block-detail', 'modal-batch-block-detail', 'modal-batch-edit-block-detail', 'modal-batch-delete-block-detail', 'modal-cell-detail', 'modal-edit-block-detail', 'modal-delete-block-detail'];
         const anyOpen = modalIds.some(id => {
             const el = document.getElementById(id);
             return el && !el.classList.contains('d-none');
@@ -2770,6 +1815,7 @@
         calculateCapPreview();
 
         if (modal.parentElement !== document.body) {
+            modal.setAttribute('data-detached-modal', 'true');
             document.body.appendChild(modal);
         }
         modal.classList.remove('d-none');
@@ -2809,192 +1855,6 @@
         if (formulaEl) {
             formulaEl.innerHTML = `Dimensi: <strong>${slots} Slot × ${rows} Row = ${ground} Box (Lantai Dasar)</strong>. Dengan penumpukan hingga <strong>Tier ${maxTier}</strong>, batas maksimal daya tampung blok adalah <strong>${total} Box Kontainer</strong>.`;
         }
-    }
-
-    // ============================================
-    // MODAL HANDLERS: PLOTTING BONGKARAN KAPAL
-    // ============================================
-    function openShipmentPlotModal(block) {
-        const modal = document.getElementById('modal-shipment-plot');
-        const form = document.getElementById('form-shipment-plot');
-        const title = document.getElementById('modal-plot-title');
-        const submitText = document.getElementById('plot-submit-text');
-        const archiveContainer = document.getElementById('plot-archive-container');
-        const id = (block && (block.id || block.key)) || '{{ $blockModel->id ?? $blockKey }}';
-
-        if (!modal || !form) return;
-
-        form.action = `/super/container/yard/block/${id}/plot`;
-        if (title) title.innerText = `Plotting Bongkaran Kapal Baru - {{ $currentBlock['code'] }}`;
-        if (submitText) submitText.innerText = 'Simpan Alokasi Plot Bongkaran';
-
-        document.getElementById('plot-vessel-name').value = '';
-        document.getElementById('plot-voyage-number').value = '';
-        document.getElementById('plot-shipment-number').value = '';
-        document.getElementById('plot-discharge-date').value = new Date().toISOString().split('T')[0];
-        document.getElementById('plot-assigned-slots').value = 'Semua Slot / Row';
-        document.getElementById('plot-target-teus').value = 40;
-        document.getElementById('plot-current-teus').value = 0;
-        document.getElementById('plot-status').value = 'Active';
-        document.getElementById('plot-notes').value = 'Alokasi plot bongkaran kapal baru agar tidak tertumpuk dengan kargo lama.';
-
-        const archiveCheck = document.getElementById('plot-archive-old');
-        if (archiveCheck) archiveCheck.checked = true;
-        if (archiveContainer) archiveContainer.style.display = 'flex';
-
-        window.currentEditingPlot = null;
-        const deleteWrap = document.getElementById('plot-delete-btn-wrap');
-        if (deleteWrap) deleteWrap.classList.add('d-none');
-
-        if (modal.parentElement !== document.body) {
-            document.body.appendChild(modal);
-        }
-        modal.classList.remove('d-none');
-        const scrollContainer = modal.querySelector('.custom-modal-scrollbar');
-        if (scrollContainer) scrollContainer.scrollTop = 0;
-        setModalScrollLock(true);
-    }
-
-    function openEditPlotModal(plot) {
-        const modal = document.getElementById('modal-shipment-plot');
-        const form = document.getElementById('form-shipment-plot');
-        const title = document.getElementById('modal-plot-title');
-        const submitText = document.getElementById('plot-submit-text');
-        const archiveContainer = document.getElementById('plot-archive-container');
-
-        if (!modal || !form) return;
-
-        form.action = `/super/container/yard/plot/${plot.id}/update`;
-
-        window.currentEditingPlot = plot;
-        const deleteWrap = document.getElementById('plot-delete-btn-wrap');
-        if (deleteWrap) deleteWrap.classList.remove('d-none');
-
-        if (title) title.innerText = `Edit Plotting Kapal - ${plot.vessel_name}`;
-        if (submitText) submitText.innerText = 'Simpan Perubahan Plot Kapal';
-
-        document.getElementById('plot-vessel-name').value = plot.vessel_name || '';
-        document.getElementById('plot-voyage-number').value = plot.voyage_number || '';
-        document.getElementById('plot-shipment-number').value = plot.shipment_number || '';
-        if (plot.discharge_date) {
-            document.getElementById('plot-discharge-date').value = plot.discharge_date.substring(0, 10);
-        }
-        document.getElementById('plot-assigned-slots').value = plot.assigned_slots || 'Semua Slot';
-        document.getElementById('plot-target-teus').value = plot.target_teus || 40;
-        document.getElementById('plot-current-teus').value = plot.current_teus || 0;
-        document.getElementById('plot-status').value = plot.plot_status || 'Active';
-        document.getElementById('plot-notes').value = plot.notes || '';
-
-        const archiveCheck = document.getElementById('plot-archive-old');
-        if (archiveCheck) archiveCheck.checked = false;
-        if (archiveContainer) archiveContainer.style.display = 'none';
-
-        if (modal.parentElement !== document.body) {
-            document.body.appendChild(modal);
-        }
-        modal.classList.remove('d-none');
-        const scrollContainer = modal.querySelector('.custom-modal-scrollbar');
-        if (scrollContainer) scrollContainer.scrollTop = 0;
-        setModalScrollLock(true);
-    }
-
-    function closeShipmentPlotModal() {
-        const modal = document.getElementById('modal-shipment-plot');
-        if (modal) modal.classList.add('d-none');
-        syncModalScrollLock();
-    }
-
-    // ============================================
-    // MODAL HANDLERS: DELETE PLOT KAPAL
-    // ============================================
-    function openDeletePlotModal(plot) {
-        const modal = document.getElementById('modal-delete-plot');
-        const form = document.getElementById('form-delete-plot');
-        if (!modal || !form || !plot) return;
-
-        form.action = `/super/container/yard/plot/${plot.id}/delete`;
-
-        document.getElementById('delete-plot-vessel').innerText = plot.vessel_name || 'Vessel';
-        document.getElementById('delete-plot-voyage').innerText = plot.voyage_number || '-';
-        document.getElementById('delete-plot-block').innerText = '{{ $currentBlock['code'] }}';
-
-        if (modal.parentElement !== document.body) {
-            document.body.appendChild(modal);
-        }
-        modal.classList.remove('d-none');
-        setModalScrollLock(true);
-    }
-
-    function closeDeletePlotModal() {
-        const modal = document.getElementById('modal-delete-plot');
-        if (modal) modal.classList.add('d-none');
-        syncModalScrollLock();
-    }
-
-    // ============================================
-    // MODAL HANDLERS: SETELAN ATURAN FIFO BLOK
-    // ============================================
-    function updateFifoStatusUI(isActive) {
-        const badge = document.getElementById('fifo-status-badge');
-        const toggleLabel = document.getElementById('fifo-toggle-label');
-        if (badge) {
-            if (isActive) {
-                badge.className = 'px-2 py-1 rounded-pill fs-2xs fw-bold text-uppercase surface-soft-emerald text-success border-success-subtle';
-                badge.innerText = 'AKTIF';
-            } else {
-                badge.className = 'px-2 py-1 rounded-pill fs-2xs fw-bold text-uppercase bg-body-tertiary text-body-secondary border-secondary-subtle';
-                badge.innerText = 'NONAKTIF';
-            }
-        }
-        if (toggleLabel) {
-            toggleLabel.innerText = isActive ? 'Status Saat Ini: Aktif' : 'Status Saat Ini: Nonaktif';
-        }
-    }
-
-    function openFifoSettingsModal(block) {
-        const modal = document.getElementById('modal-fifo-settings');
-        const form = document.getElementById('form-fifo-settings');
-        const title = document.getElementById('modal-fifo-title');
-        const badge = document.getElementById('fifo-modal-badge');
-        const id = (block && (block.id || block.key || block.block_code)) || '{{ $blockModel->id ?? $blockKey }}';
-
-        if (!modal || !form) return;
-
-        form.action = `/super/container/yard/block/${id}/fifo`;
-        if (title) title.innerText = `Setelan Aturan FIFO & Prioritas Antrean - ${block.code || block.name || ('Blok ' + id)}`;
-        if (badge) badge.innerText = block.key || block.block_code || '{{ $currentBlock['key'] ?? 'A' }}';
-
-        const isActive = block.is_fifo_active !== undefined ? Boolean(block.is_fifo_active) : true;
-        document.getElementById('fifo-is-active').checked = isActive;
-        updateFifoStatusUI(isActive);
-
-        const modeVal = block.fifo_rule_mode || 'DISCHARGE_DATE';
-        const ruleSelect = document.getElementById('fifo-rule-mode');
-        if (ruleSelect) {
-            ruleSelect.value = modeVal;
-            if (!ruleSelect.value) {
-                ruleSelect.value = 'DISCHARGE_DATE';
-            }
-        }
-
-        document.getElementById('fifo-priority-level').value = block.fifo_priority_level || 1;
-        document.getElementById('fifo-strictness').value = block.fifo_strictness || 'STRICT';
-        document.getElementById('fifo-buffer-tolerance').value = block.fifo_buffer_tolerance !== undefined ? block.fifo_buffer_tolerance : 0;
-        document.getElementById('fifo-notes').value = block.fifo_notes || '';
-
-        if (modal.parentElement !== document.body) {
-            document.body.appendChild(modal);
-        }
-        modal.classList.remove('d-none');
-        const scrollContainer = modal.querySelector('.custom-modal-scrollbar');
-        if (scrollContainer) scrollContainer.scrollTop = 0;
-        setModalScrollLock(true);
-    }
-
-    function closeFifoSettingsModal() {
-        const modal = document.getElementById('modal-fifo-settings');
-        if (modal) modal.classList.add('d-none');
-        syncModalScrollLock();
     }
 
     // Helper to escape HTML in JS strings
@@ -3076,6 +1936,7 @@
         onPlacementContainerInput('');
 
         if (modal.parentElement !== document.body) {
+            modal.setAttribute('data-detached-modal', 'true');
             document.body.appendChild(modal);
         }
         modal.classList.remove('d-none');
@@ -3095,6 +1956,7 @@
         if (searchEl) searchEl.value = '';
         filterBatchContainerList('');
         if (modal.parentElement !== document.body) {
+            modal.setAttribute('data-detached-modal', 'true');
             document.body.appendChild(modal);
         }
         modal.classList.remove('d-none');
@@ -3164,7 +2026,10 @@
             }).join('');
         }
 
-        if (modal.parentElement !== document.body) document.body.appendChild(modal);
+        if (modal.parentElement !== document.body) {
+            modal.setAttribute('data-detached-modal', 'true');
+            document.body.appendChild(modal);
+        }
         modal.classList.remove('d-none');
         setModalScrollLock(true);
     }
@@ -3197,7 +2062,10 @@
             `).join('');
         }
 
-        if (modal.parentElement !== document.body) document.body.appendChild(modal);
+        if (modal.parentElement !== document.body) {
+            modal.setAttribute('data-detached-modal', 'true');
+            document.body.appendChild(modal);
+        }
         modal.classList.remove('d-none');
         setModalScrollLock(true);
     }
@@ -3236,7 +2104,7 @@
 
         const detailLink = document.getElementById('btn-cell-detail');
         if (detailLink) {
-            detailLink.href = cBox.detail_url || `/super/container/${cBox.hash_id || cBox.id}/detail`;
+            detailLink.dataset.href = cBox.detail_url || `/super/master-data/container/${cBox.hash_id || cBox.id}/detail`;
         }
 
         const btnMove = document.getElementById('btn-cell-move');
@@ -3268,6 +2136,7 @@
         }
 
         if (modal.parentElement !== document.body) {
+            modal.setAttribute('data-detached-modal', 'true');
             document.body.appendChild(modal);
         }
         modal.classList.remove('d-none');
@@ -3303,6 +2172,7 @@
         if (elTier) elTier.value = tier || 1;
 
         if (modal.parentElement !== document.body) {
+            modal.setAttribute('data-detached-modal', 'true');
             document.body.appendChild(modal);
         }
         modal.classList.remove('d-none');
@@ -3332,6 +2202,7 @@
         if (elCoord) elCoord.innerText = `Slot ${slot}, Row ${row}, Tier ${tier}`;
 
         if (modal.parentElement !== document.body) {
+            modal.setAttribute('data-detached-modal', 'true');
             document.body.appendChild(modal);
         }
         modal.classList.remove('d-none');
@@ -3348,9 +2219,6 @@
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
             closeBlockSettingsModal();
-            closeShipmentPlotModal();
-            closeDeletePlotModal();
-            closeFifoSettingsModal();
             closeAddBlockDetailModal();
             closeBatchBlockDetailModal();
             closeBatchEditModal();

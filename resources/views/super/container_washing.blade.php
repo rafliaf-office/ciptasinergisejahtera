@@ -44,10 +44,10 @@
         </div>
 
         <div class="w-100 d-flex flex-wrap align-items-center gap-2 pt-3 border-top border-secondary-subtle">
-            <a href="{{ route('super.container_washing_create') }}" class="d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 fs-xs fw-semibold text-white btn-indigo rounded-3 shadow-sm cursor-pointer">
+            <button type="button" data-href="{{ route('super.container_washing_create') }}" class="d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 fs-xs fw-semibold text-white btn-indigo rounded-3 shadow-sm cursor-pointer">
                 <i class="fa-solid fa-plus fs-xs"></i>
                 <span>Tambah Container Washing</span>
-            </a>
+            </button>
             {{-- ReactJS Export Menu dengan Datepicker Range --}}
             <div id="cw-export-menu-anchor"
                 data-excel-url="{{ route('super.container_washing_export_excel') }}"
@@ -57,6 +57,16 @@
         </div>
     </div>
 
+    {{-- Tab Switcher: Daftar Washing | Sampah --}}
+    <div id="super-trash-switcher-anchor"
+        data-module="washing"
+        data-module-label="Container Washing"
+        data-active-label="Daftar Washing"
+        data-active-icon="fa-solid fa-soap"
+        data-active-target="cw-active-section"
+        data-csrf="{{ csrf_token() }}"></div>
+
+    <div id="cw-active-section" class="bs-stack-4">
     {{-- KPI Summary Cards (Realtime Updated) --}}
     <div class="d-grid bs-cols-1 bs-sm-cols-2 bs-lg-cols-4 gap-3">
         <div class="bg-body rounded-4 p-3 border border-secondary-subtle shadow-sm">
@@ -106,10 +116,10 @@
 
     {{-- Realtime Filter & Data Table Card --}}
     <div class="bg-body rounded-4 border border-secondary-subtle shadow-sm">
-        <div class="p-3 p-sm-4 border-bottom border-secondary-subtle d-flex flex-column flex-xl-row align-items-xl-center justify-content-xl-between gap-3">
-            <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
+        <div class="p-3 p-sm-4 border-bottom border-secondary-subtle cw-filter-bar-wrap">
+            <div class="cw-filter-bar">
                 {{-- Live Search Input --}}
-                <div class="position-relative flex-grow-1 min-w-[220px] max-w-sm">
+                <div class="cw-filter-search position-relative">
                     <i class="fa-solid fa-magnifying-glass position-absolute left-3.5 top-1/2 fs-xs text-body-secondary"></i>
                     <input
                         type="text"
@@ -125,21 +135,21 @@
                 </div>
 
                 {{-- Filter Tipe Washing --}}
-                <select id="cw-filter-washing" class="px-3 py-2 fs-xs fw-semibold bg-body border border-secondary-subtle rounded-3 text-body-secondary cursor-pointer">
+                <select id="cw-filter-washing" class="cw-filter-select px-3 py-2 fs-xs fw-semibold bg-body border border-secondary-subtle rounded-3 text-body-secondary cursor-pointer">
                     <option value="all" {{ ($washingFilter ?? 'all') === 'all' ? 'selected' : '' }}>Semua Tipe Washing</option>
                     <option value="on chassis" {{ ($washingFilter ?? '') === 'on chassis' ? 'selected' : '' }}>On Chassis</option>
                     <option value="on container yard" {{ ($washingFilter ?? '') === 'on container yard' ? 'selected' : '' }}>On Container Yard</option>
                 </select>
 
                 {{-- Filter Tipe Cleaning --}}
-                <select id="cw-filter-cleaning" class="px-3 py-2 fs-xs fw-semibold bg-body border border-secondary-subtle rounded-3 text-body-secondary cursor-pointer">
+                <select id="cw-filter-cleaning" class="cw-filter-select px-3 py-2 fs-xs fw-semibold bg-body border border-secondary-subtle rounded-3 text-body-secondary cursor-pointer">
                     <option value="all" {{ ($cleaningFilter ?? 'all') === 'all' ? 'selected' : '' }}>Semua Tipe Cleaning</option>
                     <option value="sapu" {{ ($cleaningFilter ?? '') === 'sapu' ? 'selected' : '' }}>Sapu</option>
                     <option value="cuci" {{ ($cleaningFilter ?? '') === 'cuci' ? 'selected' : '' }}>Cuci</option>
                 </select>
 
                 {{-- Filter PIC Washing --}}
-                <select id="cw-filter-pic" class="px-3 py-2 fs-xs fw-semibold bg-body border border-secondary-subtle rounded-3 text-body-secondary cursor-pointer">
+                <select id="cw-filter-pic" class="cw-filter-select px-3 py-2 fs-xs fw-semibold bg-body border border-secondary-subtle rounded-3 text-body-secondary cursor-pointer">
                     <option value="all" {{ ($picFilter ?? 'all') === 'all' ? 'selected' : '' }}>Semua PIC Washing</option>
                     @foreach($picOptions as $pic)
                         <option value="{{ $pic['user_washing_id'] }}" {{ (string) ($picFilter ?? 'all') === (string) $pic['user_washing_id'] ? 'selected' : '' }}>{{ $pic['name'] }}</option>
@@ -148,20 +158,14 @@
 
                 {{-- Filter Datepicker Range (ReactJS - Default Bulan Ini) --}}
                 <div id="cw-date-range-filter-anchor"
+                    class="cw-filter-date"
                     data-default-start="{{ $defaultStartDate ?? date('Y-m-01') }}"
                     data-default-end="{{ $defaultEndDate ?? date('Y-m-t') }}"></div>
 
-                <button type="button" id="cw-reset-btn" onclick="cwEngine.resetFilters()" class="d-none px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary rounded-3 cursor-pointer d-inline-flex align-items-center gap-2">
+                <button type="button" id="cw-reset-btn" onclick="cwEngine.resetFilters()" class="cw-filter-reset d-none px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary border border-secondary-subtle rounded-3 cursor-pointer d-inline-flex align-items-center gap-2">
                     <i class="fa-solid fa-rotate-left fs-2xs"></i>
                     <span>Reset</span>
                 </button>
-            </div>
-
-            <div class="d-flex align-items-center justify-content-end gap-3 fs-xs">
-                <span class="d-inline-flex align-items-center gap-2 px-2 py-1 rounded-pill fs-2xs fw-bold surface-soft-emerald text-success border border-success-subtle">
-                    <span class="w-1.5 h-1.5 rounded-pill bg-success text-white animate-pulse"></span>
-                    <span>Realtime</span>
-                </span>
             </div>
         </div>
 
@@ -210,6 +214,7 @@
             </div>
         </div>
     </div>
+    </div>
 </div>
 
 {{-- ReactJS Mount Anchor: Modal Upload, Preview, Edit & Hapus File Container Washing --}}
@@ -228,9 +233,9 @@
                     <div class="w-12 h-12 mx-auto rounded-4 surface-soft-rose border border-danger-subtle text-danger d-flex align-items-center justify-content-center fs-4">
                         <i class="fa-solid fa-trash-can"></i>
                     </div>
-                    <h3 class="fs-5 fw-bold text-body">Hapus Data Container Washing?</h3>
+                    <h3 class="fs-5 fw-bold text-body">Pindahkan ke Sampah?</h3>
                     <p class="fs-xs text-body-secondary">
-                        Anda akan menghapus riwayat washing untuk <strong id="delete-washing-name" class="text-body">kontainer ini</strong> dari tabel `container_washing`.
+                        Riwayat washing untuk <strong id="delete-washing-name" class="text-body">kontainer ini</strong> beserta file dokumentasinya akan dipindahkan ke tab <strong>Sampah</strong> dan otomatis terhapus permanen dalam 30 hari.
                     </p>
                 </div>
                 <div class="px-3 py-3 bg-body-tertiary border-top border-secondary-subtle d-flex align-items-center justify-content-end gap-2">
@@ -602,22 +607,22 @@
                                     <i class="fa-solid ${Number(item.files_count || 0) > 0 ? 'fa-images' : 'fa-cloud-arrow-up'}"></i>
                                     ${Number(item.files_count || 0) > 0 ? '<span class="position-absolute -top-1 -right-1 w-2.5 h-2.5 rounded-pill bg-success text-white"></span>' : ''}
                                 </button>
-                                <a
-                                    href="${containerWashingBaseUrl}/${encodeURIComponent(item.container_washing_id)}"
+                                <button type="button"
+                                    data-href="${containerWashingBaseUrl}/${encodeURIComponent(item.container_washing_id)}"
                                     class="w-8 h-8 rounded-3 surface-soft-indigo text-indigo border border-primary-subtle fs-xs d-inline-flex align-items-center justify-content-center cursor-pointer"
                                     title="Detail Container Washing"
                                     aria-label="Detail Container Washing"
                                 >
                                     <i class="fa-solid fa-eye"></i>
-                                </a>
-                                <a
-                                    href="${containerWashingBaseUrl}/${encodeURIComponent(item.container_washing_id)}/edit"
+                                </button>
+                                <button type="button"
+                                    data-href="${containerWashingBaseUrl}/${encodeURIComponent(item.container_washing_id)}/edit"
                                     class="w-8 h-8 rounded-3 surface-soft-amber text-warning border border-warning-subtle fs-xs d-inline-flex align-items-center justify-content-center cursor-pointer"
                                     title="Edit Container Washing"
                                     aria-label="Edit Container Washing"
                                 >
                                     <i class="fa-solid fa-pen-to-square"></i>
-                                </a>
+                                </button>
                                 <button
                                     type="button"
                                     onclick="openDeleteWashingModal(${item.container_washing_id}, '${escapeHtmlStr(item.container_number).replace(/'/g, "\\'")}')"

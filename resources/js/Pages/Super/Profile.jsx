@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
 
 export function ProfileContent({
@@ -57,13 +57,14 @@ export function ProfileContent({
                     </div>
                 </div>
 
-                <Link
-                    href={changePasswordUrl}
+                <button
+                    type="button"
+                    onClick={() => router.visit(changePasswordUrl)}
                     className="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 border border-primary-subtle surface-soft-indigo fs-xs fw-semibold text-indigo flex-shrink-0"
                 >
                     <i className="fa-solid fa-key fs-xs" aria-hidden="true"></i>
                     <span>Ganti Password</span>
-                </Link>
+                </button>
             </div>
 
             <div className="d-grid bs-cols-1 bs-sm-cols-2 bs-lg-cols-4 gap-3">
@@ -91,13 +92,14 @@ export function ProfileContent({
                                 className="d-none"
                             />
                         </label>
-                        <Link
-                            href={changePasswordUrl}
+                        <button
+                            type="button"
+                            onClick={() => router.visit(changePasswordUrl)}
                             className="d-block w-100 px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary border border-secondary-subtle rounded-3"
                         >
                             <i className="fa-solid fa-key me-2 text-indigo" aria-hidden="true"></i>
                             Halaman Ganti Password
-                        </Link>
+                        </button>
                     </div>
                 </div>
 

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Link, useForm, usePage } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
 
 export default function UserEdit({
@@ -219,12 +219,13 @@ export default function UserEdit({
                     </div>
 
                     <div className="d-flex align-items-center justify-content-end gap-3 pt-3 border-top border-secondary-subtle">
-                        <Link
-                            href="/super/user"
+                        <button
+                            type="button"
+                            onClick={() => router.visit('/super/user')}
                             className="px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body border border-secondary-subtle rounded-3"
                         >
                             Batal
-                        </Link>
+                        </button>
                         <button
                             type="submit"
                             disabled={form.processing}

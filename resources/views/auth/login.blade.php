@@ -15,12 +15,12 @@
         <div class="bg-danger text-white rounded-1 px-3 py-2 mb-3 fs-sm">{{ session('failed') }}</div>
         @endif
         <h2 class="mb-2 text-center text-2xl/9 fw-bold text-body">Log in</h2>
-        <form action="/login" method="POST" class="bs-stack-4">
+        <form action="/login" method="POST" autocomplete="off" class="bs-stack-4">
             @csrf
             <div>
                 <label for="email" class="d-block text-sm/6 fw-medium text-body">Email</label>
                 <div class="mt-2">
-                    <input id="email" type="email" name="email" autocomplete="username" required placeholder="Enter Email" value="{{ @old('email') }}" class="d-block w-100 rounded-2 bg-body px-3 py-2 fs-6 text-body -outline-offset-1 text-sm/6" />
+                    <input id="email" type="email" name="email" autocomplete="off" required placeholder="Enter Email" value="{{ @old('email') }}" class="d-block w-100 rounded-2 bg-body px-3 py-2 fs-6 text-body -outline-offset-1 text-sm/6" />
                 </div>
                 @error('email')
                 <small class="text-danger">{{ $message }}</small>
@@ -34,7 +34,7 @@
                     </div>
                 </div>
                 <div class="position-relative w-100 mt-2">
-                    <input id="current-password" type="password" name="password" autocomplete="current-password" required placeholder="Enter password" value="{{ @old('password') }}" class="w-100 rounded-2 bg-body py-2 pe-3 ps-3 fs-6 text-body -outline-offset-1 text-sm/6" />
+                    <input id="current-password" type="password" name="password" autocomplete="off" required placeholder="Enter password" value="{{ @old('password') }}" class="w-100 rounded-2 bg-body py-2 pe-3 ps-3 fs-6 text-body -outline-offset-1 text-sm/6" />
                     <button type="button" id="togglePassword" data-toggle-password="current-password" aria-pressed="false" aria-label="Show password" class="position-absolute inset-y-0 end-0 d-flex align-items-center pe-3 text-body-secondary cursor-pointer">
                         <svg class="icon-eye-open size-5" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />

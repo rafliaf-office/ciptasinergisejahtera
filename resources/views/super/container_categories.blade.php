@@ -8,7 +8,7 @@
             <div class="d-flex align-items-center gap-2 fs-xs fw-semibold text-body-secondary mb-1">
                 <a href="{{ route('super.dashboard') }}" class="">Dashboard</a>
                 <i class="fa-solid fa-chevron-right fs-2xs"></i>
-                <a href="{{ route('super.container') }}" class="">Kontainer</a>
+                <a href="{{ route('super.master_data.container') }}" class="">Kontainer</a>
                 <i class="fa-solid fa-chevron-right fs-2xs"></i>
                 <span class="text-indigo">Kategori & Grade</span>
             </div>

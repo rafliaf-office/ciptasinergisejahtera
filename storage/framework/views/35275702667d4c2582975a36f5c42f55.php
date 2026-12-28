@@ -342,7 +342,7 @@
 
           
           <?php
-            $isContainerActive = Route::is('super.container*');
+            $isContainerActive = Route::is('super.master_data.container*');
           ?>
           <div class="position-relative sidebar-dropdown-group" id="container-dropdown-container">
             
@@ -356,8 +356,8 @@
 
             
             <div id="container-accordion-menu" class="sidebar-accordion-menu flex-column gap-1 ps-3 pe-1 pt-1 overflow-hidden <?php echo e($isContainerActive ? 'd-flex' : 'd-none', false); ?>">
-              <a href="<?php echo e(route('super.container'), false); ?>" class="app-nav-link py-2 px-3 fs-xs <?php echo e(Route::is('super.container') && !request()->routeIs('super.container_stock') && !request()->routeIs('super.container_receiving*') && !request()->routeIs('super.container_delivery*') && !request()->routeIs('super.container_report*') && !request()->routeIs('super.container_yard*') && !request()->routeIs('super.container_categories*') && !request()->routeIs('super.container_sizes*') && !request()->routeIs('super.container_types*') && !request()->routeIs('super.container_teus*') && !request()->routeIs('super.container_washing*') ? 'active' : '', false); ?>">
-                <span class="sidebar-dot <?php echo e(Route::is('super.container') && !request()->routeIs('super.container_stock') && !request()->routeIs('super.container_receiving*') && !request()->routeIs('super.container_delivery*') && !request()->routeIs('super.container_report*') && !request()->routeIs('super.container_yard*') && !request()->routeIs('super.container_categories*') && !request()->routeIs('super.container_sizes*') && !request()->routeIs('super.container_types*') && !request()->routeIs('super.container_teus*') && !request()->routeIs('super.container_washing*') ? 'active' : '', false); ?>"></span>
+              <a href="<?php echo e(route('super.master_data.container'), false); ?>" class="app-nav-link py-2 px-3 fs-xs <?php echo e(Route::is('super.master_data.container') && !request()->routeIs('super.container_stock') && !request()->routeIs('super.container_receiving*') && !request()->routeIs('super.container_delivery*') && !request()->routeIs('super.transaction.lolo.report*') && !request()->routeIs('super.container_yard*') && !request()->routeIs('super.container_categories*') && !request()->routeIs('super.container_sizes*') && !request()->routeIs('super.container_types*') && !request()->routeIs('super.container_teus*') && !request()->routeIs('super.container_washing*') ? 'active' : '', false); ?>">
+                <span class="sidebar-dot <?php echo e(Route::is('super.master_data.container') && !request()->routeIs('super.container_stock') && !request()->routeIs('super.container_receiving*') && !request()->routeIs('super.container_delivery*') && !request()->routeIs('super.transaction.lolo.report*') && !request()->routeIs('super.container_yard*') && !request()->routeIs('super.container_categories*') && !request()->routeIs('super.container_sizes*') && !request()->routeIs('super.container_types*') && !request()->routeIs('super.container_teus*') && !request()->routeIs('super.container_washing*') ? 'active' : '', false); ?>"></span>
                 <span>Ringkasan Kontainer</span>
               </a>
               <a href="<?php echo e(route('super.container_sizes'), false); ?>" class="app-nav-link py-2 px-3 fs-xs <?php echo e(Route::is('super.container_sizes*') || Route::is('super.container_types*') ? 'active' : '', false); ?>">
@@ -380,8 +380,8 @@
                 <span class="sidebar-dot <?php echo e(Route::is('super.container_delivery*') ? 'active' : '', false); ?>"></span>
                 <span>Delivery (Gate-Out)</span>
               </a>
-              <a href="<?php echo e(route('super.container_report'), false); ?>" class="app-nav-link py-2 px-3 fs-xs <?php echo e(Route::is('super.container_report*') ? 'active' : '', false); ?>">
-                <span class="sidebar-dot <?php echo e(Route::is('super.container_report*') ? 'active' : '', false); ?>"></span>
+              <a href="<?php echo e(route('super.transaction.lolo.report'), false); ?>" class="app-nav-link py-2 px-3 fs-xs <?php echo e(Route::is('super.transaction.lolo.report*') ? 'active' : '', false); ?>">
+                <span class="sidebar-dot <?php echo e(Route::is('super.transaction.lolo.report*') ? 'active' : '', false); ?>"></span>
                 <span>Report Harian (Shift)</span>
               </a>
               <a href="<?php echo e(route('super.container_yard'), false); ?>" class="app-nav-link py-2 px-3 fs-xs <?php echo e(Route::is('super.container_yard*') ? 'active' : '', false); ?>">
@@ -412,7 +412,7 @@
                 <span class="badge rounded-pill badge-soft-indigo fs-2xs">Sub-menu</span>
               </div>
               <div class="d-flex flex-column gap-1 overflow-y-auto custom-scrollbar flex-grow-1 pe-1">
-                <a href="<?php echo e(route('super.container'), false); ?>" class="app-nav-link py-2 px-3 fs-xs <?php echo e(Route::is('super.container') && !request()->routeIs('super.container_stock') && !request()->routeIs('super.container_receiving*') && !request()->routeIs('super.container_delivery*') && !request()->routeIs('super.container_report*') && !request()->routeIs('super.container_yard*') && !request()->routeIs('super.container_categories*') && !request()->routeIs('super.container_sizes*') && !request()->routeIs('super.container_types*') && !request()->routeIs('super.container_teus*') && !request()->routeIs('super.container_washing*') ? 'active' : '', false); ?>">
+                <a href="<?php echo e(route('super.master_data.container'), false); ?>" class="app-nav-link py-2 px-3 fs-xs <?php echo e(Route::is('super.master_data.container') && !request()->routeIs('super.container_stock') && !request()->routeIs('super.container_receiving*') && !request()->routeIs('super.container_delivery*') && !request()->routeIs('super.transaction.lolo.report*') && !request()->routeIs('super.container_yard*') && !request()->routeIs('super.container_categories*') && !request()->routeIs('super.container_sizes*') && !request()->routeIs('super.container_types*') && !request()->routeIs('super.container_teus*') && !request()->routeIs('super.container_washing*') ? 'active' : '', false); ?>">
                   <i class="fa-solid fa-list-check text-center" style="width: 1rem;"></i>
                   <span>Ringkasan Kontainer</span>
                 </a>
@@ -436,7 +436,7 @@
                   <i class="fa-solid fa-truck-arrow-right text-center" style="width: 1rem;"></i>
                   <span>Delivery (Gate-Out)</span>
                 </a>
-                <a href="<?php echo e(route('super.container_report'), false); ?>" class="app-nav-link py-2 px-3 fs-xs <?php echo e(Route::is('super.container_report*') ? 'active' : '', false); ?>">
+                <a href="<?php echo e(route('super.transaction.lolo.report'), false); ?>" class="app-nav-link py-2 px-3 fs-xs <?php echo e(Route::is('super.transaction.lolo.report*') ? 'active' : '', false); ?>">
                   <i class="fa-solid fa-table-list text-center" style="width: 1rem;"></i>
                   <span>Report Harian (Shift)</span>
                 </a>

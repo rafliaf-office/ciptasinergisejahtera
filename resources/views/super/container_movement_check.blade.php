@@ -14,11 +14,11 @@
         'missing_fields' => 0,
     ];
     $allCheckedRows = $hasBatch ? ($analysis['all_checked_rows'] ?? []) : [];
-    $redirectRoute = $meta['redirect_route'] ?? 'super.container';
+    $redirectRoute = $meta['redirect_route'] ?? 'super.master_data.container';
     $defaultMovement = $meta['default_movement'] ?? 'auto';
     $duplicateHandling = $meta['duplicate_handling'] ?? 'real_data';
 
-    $backUrl = route('super.container');
+    $backUrl = route('super.master_data.container');
     $backLabel = 'Master Kontainer';
     if ($redirectRoute === 'super.container_receiving') {
         $backUrl = route('super.container_receiving');

@@ -74,15 +74,9 @@
                     <h6 class="dropdown-header fs-2xs text-uppercase fw-bold text-body-secondary">Import Data Excel</h6>
                 </li>
                 <li>
-                    <a href="{{ route('super.container_import_page') }}" class="dropdown-item d-flex align-items-center gap-2 py-2 fs-sm fw-medium">
+                    <a href="{{ route('super.master_data.container.import') }}" class="dropdown-item d-flex align-items-center gap-2 py-2 fs-sm fw-medium">
                         <i class="fa-solid fa-box-archive text-warning" style="width: 18px; text-align: center;"></i>
                         <span>Import Data Container</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('super.container_import_update_page') }}" class="dropdown-item d-flex align-items-center gap-2 py-2 fs-sm fw-medium">
-                        <i class="fa-solid fa-file-pen text-success" style="width: 18px; text-align: center;"></i>
-                        <span>Import Update Master</span>
                     </a>
                 </li>
                 <li>
@@ -98,15 +92,9 @@
                     <h6 class="dropdown-header fs-2xs text-uppercase fw-bold text-body-secondary">Unduh Template Excel</h6>
                 </li>
                 <li>
-                    <a href="{{ route('super.container_template') }}" class="dropdown-item d-flex align-items-center gap-2 py-2 fs-sm fw-medium" title="Download Format Excel Master Kontainer">
+                    <a href="{{ route('super.master_data.container.template') }}" class="dropdown-item d-flex align-items-center gap-2 py-2 fs-sm fw-medium" title="Download Format Excel Master Kontainer">
                         <i class="fa-solid fa-download text-warning" style="width: 18px; text-align: center;"></i>
                         <span>Template Master</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('super.container_template_update') }}" class="dropdown-item d-flex align-items-center gap-2 py-2 fs-sm fw-medium" title="Download Format Excel Update Master (5 Kolom)">
-                        <i class="fa-solid fa-file-arrow-down text-success" style="width: 18px; text-align: center;"></i>
-                        <span>Template Update Master (5 Kolom)</span>
                     </a>
                 </li>
                 <li>
@@ -117,324 +105,163 @@
                 </li>
             </ul>
         </div>
-
-        <!-- Export Master Excel -->
-        <a href="{{ route('super.container_export') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border-secondary-subtle rounded-3 shadow-sm cursor-pointer">
-            <i class="fa-solid fa-file-excel text-success"></i>
-            <span>Export Excel</span>
-        </a>
     </div>
 
-    <!-- 2. KPI Metrics Summary Cards -->
-    @include('super._container_kpi_cards')
-
-    <!-- 3. Status Filter Quick Badges -->
+    <!-- Simple Table dari Tabel container -->
     @php
-        $coll = collect($masterContainers ?? []);
-        $activeCyCount = $coll->filter(fn($c) => ($c['cy'] ?? '') === 'active')->count();
-        $inactiveCyCount = $coll->filter(fn($c) => ($c['cy'] ?? '') === 'inactive')->count();
-        $loadedCount = $coll->filter(fn($c) => in_array($c['status'] ?? '', ['Full / Loaded', 'stuffing', 'Full', 'full', 'Muatan', 'Loaded']))->count();
-        $emptyCount = $coll->filter(fn($c) => in_array($c['status'] ?? '', ['Empty', 'stripping', 'empty', 'Kosong']))->count();
-        $repairCount = $coll->filter(fn($c) => in_array($c['status'] ?? '', ['Under Repair', 'repair', 'Rusak', 'Perbaikan']))->count();
+        $tSearch = $tableFilters['search'] ?? '';
+        $tCy = $tableFilters['cy'] ?? '';
+        $tPerPage = (int) ($tableFilters['per_page'] ?? 25);
+        $hasActiveFilter = $tSearch !== '' || $tCy !== '';
     @endphp
-    <div class="d-grid bs-cols-1 bs-sm-cols-2 bs-md-cols-3 bs-lg-cols-5 gap-3">
-        <div onclick="dtEngine.filterByStatus('Aktif')" class="bg-body p-3 rounded-3 border-success-subtle shadow-sm cursor-pointer group">
-            <div class="d-flex align-items-center justify-content-between">
-                <span class="fs-xs fw-semibold text-success">CY Aktif (Di Yard)</span>
-                <span class="w-2 h-2 rounded-pill bg-success text-white"></span>
-            </div>
-            <div class="mt-2 d-flex align-items-baseline gap-2">
-                <span class="fs-4 fw-bold text-body">{{ $activeCyCount }}</span>
-                <span class="fs-xs text-body-secondary">Unit</span>
-            </div>
-        </div>
-        <div onclick="dtEngine.filterByStatus('Tidak Aktif')" class="bg-body p-3 rounded-3 border-secondary-subtle shadow-sm cursor-pointer group">
-            <div class="d-flex align-items-center justify-content-between">
-                <span class="fs-xs fw-semibold text-body-secondary">CY Tidak Aktif (Out)</span>
-                <span class="w-2 h-2 rounded-pill bg-secondary"></span>
-            </div>
-            <div class="mt-2 d-flex align-items-baseline gap-2">
-                <span class="fs-4 fw-bold text-body">{{ $inactiveCyCount }}</span>
-                <span class="fs-xs text-body-secondary">Unit</span>
-            </div>
-        </div>
-        <div onclick="dtEngine.filterByStatus('Full / Loaded')" class="bg-body p-3 rounded-3 border-info-subtle shadow-sm cursor-pointer group">
-            <div class="d-flex align-items-center justify-content-between">
-                <span class="fs-xs fw-semibold text-primary">Full / Loaded (Muatan)</span>
-                <span class="w-2 h-2 rounded-pill bg-primary text-white"></span>
-            </div>
-            <div class="mt-2 d-flex align-items-baseline gap-2">
-                <span class="fs-4 fw-bold text-body">{{ $loadedCount }}</span>
-                <span class="fs-xs text-body-secondary">Unit</span>
-            </div>
-        </div>
-        <div onclick="dtEngine.filterByStatus('Empty')" class="bg-body p-3 rounded-3 border-secondary-subtle shadow-sm cursor-pointer group">
-            <div class="d-flex align-items-center justify-content-between">
-                <span class="fs-xs fw-semibold text-body-secondary">Empty (Kosong)</span>
-                <span class="w-2 h-2 rounded-pill bg-secondary"></span>
-            </div>
-            <div class="mt-2 d-flex align-items-baseline gap-2">
-                <span class="fs-4 fw-bold text-body">{{ $emptyCount }}</span>
-                <span class="fs-xs text-body-secondary">Unit</span>
-            </div>
-        </div>
-        <div onclick="dtEngine.filterByStatus('Under Repair')" class="bg-body p-3 rounded-3 border-danger-subtle shadow-sm cursor-pointer group">
-            <div class="d-flex align-items-center justify-content-between">
-                <span class="fs-xs fw-semibold text-danger">Under Repair (Perbaikan)</span>
-                <span class="w-2 h-2 rounded-pill bg-danger text-white"></span>
-            </div>
-            <div class="mt-2 d-flex align-items-baseline gap-2">
-                <span class="fs-4 fw-bold text-body">{{ $repairCount }}</span>
-                <span class="fs-xs text-body-secondary">Unit</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- 4. Main Data Table Card Container -->
-    <div id="main-datatable-card" class="bg-body rounded-3 border-secondary-subtle shadow-sm overflow-hidden scroll-mt-6">
-        
-        <!-- Tab Bar / Card Header: Realtime Tabs & Header Actions -->
-        <div class="border-bottom border-secondary-subtle px-3 pt-3 d-flex flex-wrap align-items-center justify-content-between gap-3 bg-body">
-            <div class="d-flex align-items-center gap-2 gap-sm-4 -mb-px">
-                <button type="button" 
-                        id="tab-btn-all" 
-                        onclick="switchContainerTab('all')" 
-                        class="pb-3 px-2 border-b-2 border-warning-subtle fw-bold fs-sm text-warning d-flex align-items-center gap-2 cursor-pointer">
-                    <span>Semua Kontainer</span>
-                    <span id="dt-tab-badge-all" class="px-2 py-1 fs-xs rounded-pill surface-soft-amber text-warning fw-semibold font-monospace">
-                        {{ count($masterContainers ?? []) }}
-                    </span>
-                </button>
-                <button type="button" 
-                        id="tab-btn-active" 
-                        onclick="switchContainerTab('active')" 
-                        class="pb-3 px-2 border-b-2 border-transparent fw-semibold fs-sm text-body-secondary d-flex align-items-center gap-2 cursor-pointer">
-                    <span class="d-flex align-items-center gap-2">
-                        <span class="w-2 h-2 rounded-pill bg-success text-white animate-pulse"></span>
-                        Stok Aktif Yard
-                    </span>
-                    <span id="dt-tab-badge-active" class="px-2 py-1 fs-xs rounded-pill surface-soft-emerald text-success fw-semibold font-monospace">
-                        {{ $activeCyCount }}
-                    </span>
-                </button>
-                <button type="button" 
-                        id="tab-btn-inactive" 
-                        onclick="switchContainerTab('inactive')" 
-                        class="pb-3 px-2 border-b-2 border-transparent fw-semibold fs-sm text-body-secondary d-flex align-items-center gap-2 cursor-pointer">
-                    <span>Delivery (Out)</span>
-                    <span id="dt-tab-badge-inactive" class="px-2 py-1 fs-xs rounded-pill bg-body-tertiary text-body-secondary fw-semibold font-monospace">
-                        {{ $inactiveCyCount }}
-                    </span>
-                </button>
-            </div>
-            
-            <div class="d-flex align-items-center gap-3 pb-3">
-                <!-- Tombol Edit Batch -->
-                <button type="button" onclick="triggerBatchEdit()" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-warning surface-soft-amber border-warning-subtle rounded-3 shadow-sm cursor-pointer" title="Edit Data Kontainer Terpilih Secara Massal">
-                    <i class="fa-solid fa-pen-to-square text-warning"></i>
-                    <span>Edit Batch</span>
-                    <span id="dt-header-selected-badge" class="d-none px-2 py-1 fs-xs rounded-pill bg-amber-200 text-warning fw-bold font-monospace">0</span>
-                </button>
-
-                <div class="fs-xs text-body-secondary align-items-center gap-2 d-none d-sm-flex">
-                    <span class="w-2 h-2 rounded-pill bg-success text-white animate-pulse"></span>
-                    <span>Realtime JavaScript Engine</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Search & Advanced Filter Toolbar -->
-        <div class="p-3 bg-body-tertiary border-bottom border-secondary-subtle">
-            <div class="d-grid bs-cols-1 bs-sm-cols-2 bs-md-cols-3 bs-lg-cols-6 gap-3 align-items-center">
-                
-                <!-- Search Input with Magnifier Icon -->
-                <div class="bs-lg-col-span-2 position-relative">
-                    <div class="position-absolute inset-y-0 start-0 ps-3 d-flex align-items-center pe-none text-body-secondary">
-                        <i class="fa-solid fa-magnifying-glass fs-xs"></i>
+    <div class="bg-body rounded-4 border border-secondary-subtle shadow-sm overflow-hidden">
+        <!-- Toolbar Filter -->
+        <form method="GET" action="{{ route('super.master_data.container') }}" class="p-3 bg-body-tertiary border-bottom border-secondary-subtle">
+            <div class="row g-2 align-items-center">
+                <div class="col-12 col-md-5 col-lg-4">
+                    <div class="position-relative">
+                        <input
+                            type="text"
+                            name="search"
+                            value="{{ $tSearch }}"
+                            autocomplete="off"
+                            placeholder="Cari no. kontainer, customer, condition..."
+                            class="form-control form-control-sm rounded-3"
+                        >
                     </div>
-                    <input autocomplete="off" type="text" 
-                           id="dt-search-input" 
-                           oninput="dtEngine.onSearchInput(this.value)"
-                           placeholder="Cari No Kontainer..." 
-                           class="w-100 ps-3 pe-3 py-2 bg-body border-secondary-subtle rounded-3 fs-sm text-body placeholder-gray-400 shadow-sm">
-                    <button type="button" 
-                            id="dt-search-clear" 
-                            onclick="dtEngine.clearSearch()" 
-                            class="d-none position-absolute inset-y-0 end-0 pe-3 d-flex align-items-center text-body-secondary cursor-pointer">
-                        <i class="fa-solid fa-circle-xmark fs-xs"></i>
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <select name="cy" class="form-select form-select-sm rounded-3">
+                        <option value="">Semua CY</option>
+                        <option value="active" {{ $tCy === 'active' ? 'selected' : '' }}>Active</option>
+                        <option value="inactive" {{ $tCy === 'inactive' ? 'selected' : '' }}>Inactive</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2 col-lg-2">
+                    <select name="per_page" class="form-select form-select-sm rounded-3">
+                        @foreach([10, 25, 50, 100] as $pp)
+                            <option value="{{ $pp }}" {{ $tPerPage === $pp ? 'selected' : '' }}>{{ $pp }} / hal</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-12 col-md-2 col-lg-4 d-flex align-items-center gap-2">
+                    <button type="submit" class="btn btn-sm btn-primary rounded-3 px-3 fw-semibold">
+                        <i class="fa-solid fa-magnifying-glass me-1"></i>Cari
                     </button>
+                    @if($hasActiveFilter)
+                        <a href="{{ route('super.master_data.container') }}" class="btn btn-sm bg-body border border-secondary-subtle text-body-secondary rounded-3 px-3 fw-semibold">
+                            Reset
+                        </a>
+                    @endif
                 </div>
-
-                <!-- Filter Customer -->
-                <div>
-                    <select id="dt-filter-ownership" onchange="dtEngine.onFilterChange()" class="w-100 px-3 py-2 bg-body border-secondary-subtle rounded-3 fs-sm text-body-secondary shadow-sm cursor-pointer">
-                        <option value="">Semua Customer</option>
-                        @php
-                            $distinctOwnerships = collect($masterContainers ?? [])->pluck('ownership')->unique()->filter()->values()->all();
-                        @endphp
-                        @foreach($distinctOwnerships as $own)
-                            <option value="{{ $own }}">{{ $own }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <!-- Filter Kode Tipe / Ukuran (container_size) -->
-                <div>
-                    <select id="dt-filter-type" onchange="dtEngine.onFilterChange()" class="w-100 px-3 py-2 bg-body border-secondary-subtle rounded-3 fs-sm text-body-secondary shadow-sm cursor-pointer">
-                        <option value="">Semua Tipe</option>
-                        @php
-                            $filterSizes = $containerSizes ?? \App\Models\ContainerSize::where('is_active', true)->orderBy('sort_order', 'asc')->get();
-                        @endphp
-                        @foreach($filterSizes as $sz)
-                            <option value="{{ $sz->code }}">{{ $sz->code }} - {{ $sz->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <!-- Filter Kategori Kontainer (container_category_id) -->
-                <div>
-                    <select id="dt-filter-category" onchange="dtEngine.onFilterChange()" class="w-100 px-3 py-2 bg-body border-secondary-subtle rounded-3 fs-sm text-body-secondary shadow-sm cursor-pointer">
-                        <option value="">Semua Kategori</option>
-                        @php
-                            $filterCategories = $categories ?? \App\Models\ContainerCategory::where('is_active', true)->orderBy('sort_order', 'asc')->get();
-                        @endphp
-                        @foreach($filterCategories as $cat)
-                            <option value="{{ $cat->container_category_id ?? $cat->id }}">{{ $cat->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <!-- Filter Grade Kontainer & Reset Action -->
-                <div class="d-flex align-items-center gap-2">
-                    <select id="dt-filter-grade" onchange="dtEngine.onFilterChange()" class="w-100 px-3 py-2 bg-body border-secondary-subtle rounded-3 fs-sm text-body-secondary shadow-sm cursor-pointer">
-                        <option value="">Semua Grade</option>
-                        @php
-                            $filterGrades = $grades ?? \App\Models\ContainerGrade::where('is_active', true)->orderBy('sort_order', 'asc')->get();
-                        @endphp
-                        @foreach($filterGrades as $gr)
-                            <option value="{{ $gr->container_grade_id ?? $gr->id }}">{{ $gr->container_grade_name ?? $gr->name }}</option>
-                        @endforeach
-                    </select>
-
-                    <button type="button" 
-                            onclick="dtEngine.resetAllFilters()" 
-                            class="px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border-secondary-subtle rounded-3 shadow-sm cursor-pointer flex-shrink-0" 
-                            title="Reset Filter">
-                        <i class="fa-solid fa-rotate-left"></i>
-                    </button>
-                </div>
-
             </div>
-        </div>
+        </form>
 
-        <!-- Table Responsive Container -->
-        <div class="overflow-x-auto min-h-[320px] position-relative">
-            <table class="w-100 text-start border-collapse min-w-[1050px]">
-                <thead>
-                    <tr class="bg-body-tertiary border-bottom border-secondary-subtle fs-xs fw-semibold text-body-secondary user-select-none">
-                        <th scope="col" class="py-3 ps-3 pe-2 w-10 text-center">
-                            <input type="checkbox" id="dt-select-all" onchange="dtEngine.toggleSelectAll(this.checked)" class="border w-4 h-4 rounded-2 border-secondary-subtle text-warning cursor-pointer" title="Pilih Semua di Halaman Ini">
-                        </th>
-                        <th scope="col" onclick="dtEngine.sortBy('container_number')" class="py-3 ps-2 pe-3 text-start cursor-pointer group">
-                            <div class="d-flex align-items-center gap-2">
-                                <span>No Kontainer</span>
-                                <span class="dt-sort-icon text-body-secondary" data-col="container_number">
-                                    <i class="fa-solid fa-sort fs-2xs"></i>
-                                </span>
-                            </div>
-                        </th>
-                        <th scope="col" onclick="dtEngine.sortBy('type_code')" class="px-3 py-3 text-start cursor-pointer group">
-                            <div class="d-flex align-items-center gap-2">
-                                <span>Kode Tipe kontainer</span>
-                                <span class="dt-sort-icon text-body-secondary" data-col="type_code">
-                                    <i class="fa-solid fa-sort fs-2xs"></i>
-                                </span>
-                            </div>
-                        </th>
-                        <th scope="col" onclick="dtEngine.sortBy('ownership')" class="px-3 py-3 text-start cursor-pointer group">
-                            <div class="d-flex align-items-center gap-2">
-                                <span>Customer</span>
-                                <span class="dt-sort-icon text-body-secondary" data-col="ownership">
-                                    <i class="fa-solid fa-sort fs-2xs"></i>
-                                </span>
-                            </div>
-                        </th>
-                        <th scope="col" onclick="dtEngine.sortBy('ownership_name')" class="px-3 py-3 text-start cursor-pointer group">
-                            <div class="d-flex align-items-center gap-2">
-                                <span>Ownership</span>
-                                <span class="dt-sort-icon text-body-secondary" data-col="ownership_name">
-                                    <i class="fa-solid fa-sort fs-2xs"></i>
-                                </span>
-                            </div>
-                        </th>
-                        <th scope="col" onclick="dtEngine.sortBy('nilai')" class="px-3 py-3 text-center cursor-pointer group">
-                            <div class="d-flex align-items-center justify-content-center gap-2">
-                                <span>Grade</span>
-                                <span class="dt-sort-icon text-body-secondary" data-col="nilai">
-                                    <i class="fa-solid fa-sort fs-2xs"></i>
-                                </span>
-                            </div>
-                        </th>
-                        <th scope="col" onclick="dtEngine.sortBy('kepemilikan')" class="px-3 py-3 text-start cursor-pointer group">
-                            <div class="d-flex align-items-center gap-2">
-                                <span>Kepemilikan</span>
-                                <span class="dt-sort-icon text-body-secondary" data-col="kepemilikan">
-                                    <i class="fa-solid fa-sort fs-2xs"></i>
-                                </span>
-                            </div>
-                        </th>
-                        <th scope="col" onclick="dtEngine.sortBy('status')" class="px-3 py-3 text-start cursor-pointer group">
-                            <div class="d-flex align-items-center gap-2">
-                                <span>Status Kontainer</span>
-                                <span class="dt-sort-icon text-body-secondary" data-col="status">
-                                    <i class="fa-solid fa-sort fs-2xs"></i>
-                                </span>
-                            </div>
-                        </th>
-                        <th scope="col" class="py-3 ps-3 pe-3 text-end w-24">
-                            <span>Aksi</span>
-                        </th>
+        <!-- Tabel -->
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 fs-xs">
+                <thead class="bg-body-tertiary text-body-secondary border-bottom border-secondary-subtle">
+                    <tr>
+                        <th class="ps-3 py-3">No</th>
+                        <th class="py-3">No. Kontainer</th>
+                        <th class="py-3">Customer</th>
+                        <th class="py-3">Condition</th>
+                        <th class="py-3">CY</th>
+                        <th class="py-3">Diperbarui</th>
+                        <th class="pe-3 py-3 text-center">Aksi</th>
                     </tr>
                 </thead>
-                <tbody id="dt-tbody" class="bs-divide-y bg-body fs-sm text-body-secondary fw-normal">
-                    {{-- Diisi secara dinamis oleh JavaScript Realtime Engine --}}
+                <tbody>
+                    @if($containersPage && $containersPage->count() > 0)
+                        @foreach($containersPage as $idx => $row)
+                            @php
+                                $rowNo = ($containersPage->firstItem() ?? 1) + $idx;
+                                $custLabel = trim((string) (($row->customer_short_name ?? '') ?: ($row->customer_name ?? '')));
+                                $condRaw = trim((string) ($row->condition ?? '-'));
+                                $cyRaw = strtolower(trim((string) ($row->cy ?? '')));
+                                $updatedRaw = $row->updated_at ?? $row->created_at ?? null;
+                                $updatedLabel = $updatedRaw ? date('d/m/Y H:i', strtotime((string) $updatedRaw)) : '-';
+                            @endphp
+                            <tr>
+                                <td class="ps-3 text-body-secondary fw-medium">{{ $rowNo }}</td>
+                                <td>
+                                    <a href="{{ route('super.master_data.container.detail', $row->container_id) }}" class="fw-bold font-monospace text-body text-decoration-none">
+                                        {{ $row->container_number ?? '-' }}
+                                    </a>
+                                </td>
+                                <td class="text-body">{{ $custLabel !== '' ? $custLabel : '-' }}</td>
+                                <td>
+                                    <span class="badge rounded-pill bg-body-tertiary text-body border border-secondary-subtle text-capitalize">
+                                        {{ $condRaw !== '' ? $condRaw : '-' }}
+                                    </span>
+                                </td>
+                                <td>
+                                    @if($cyRaw === 'active')
+                                        <span class="badge rounded-pill surface-soft-emerald text-success border border-success-subtle text-capitalize">Active</span>
+                                    @elseif($cyRaw === 'inactive')
+                                        <span class="badge rounded-pill bg-secondary-subtle text-body-secondary border border-secondary-subtle text-capitalize">Inactive</span>
+                                    @else
+                                        <span class="text-body-secondary">{{ $cyRaw !== '' ? $cyRaw : '-' }}</span>
+                                    @endif
+                                </td>
+                                <td class="text-body-secondary font-monospace">{{ $updatedLabel }}</td>
+                                <td class="pe-3 text-center">
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <a href="{{ route('super.master_data.container.detail', $row->container_id) }}" class="btn btn-sm bg-info-subtle text-info-emphasis border border-info-subtle rounded-2 px-2 py-1" title="Detail" aria-label="Detail {{ $row->container_number }}">
+                                            <i class="fa-solid fa-eye"></i>
+                                        </a>
+                                        <a href="{{ route('super.master_data.container.edit', $row->container_id) }}" class="btn btn-sm bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-2 px-2 py-1" title="Edit" aria-label="Edit {{ $row->container_number }}">
+                                            <i class="fa-solid fa-pen-to-square"></i>
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    @else
+                        <tr>
+                            <td colspan="7" class="text-center py-4 text-body-secondary">
+                                Tidak ada data kontainer ditemukan.
+                            </td>
+                        </tr>
+                    @endif
                 </tbody>
             </table>
         </div>
 
-        <!-- Table Footer: Pagination & Page Size Control (Identical to Screenshot) -->
-        <div class="px-3 py-3 border-top border-secondary-subtle bg-body d-flex flex-column flex-md-row align-items-center justify-content-between gap-3 fs-xs text-body-secondary">
-            
-            <!-- Left Info: Menampilkan X sampai Y dari Z jumlah data -->
-            <div id="dt-info-text" class="text-body-secondary fw-medium">
-                Menampilkan <strong id="dt-info-start" class="text-body">1</strong> sampai <strong id="dt-info-end" class="text-body">10</strong> dari <strong id="dt-info-total" class="text-body">0</strong> jumlah data
-            </div>
-
-            <!-- Right Controls: Pagination Buttons & Per Page Selector -->
-            <div class="d-flex flex-wrap align-items-center gap-3">
-                
-                <!-- Pagination Buttons Container -->
-                <div id="dt-pagination" class="d-flex align-items-center gap-1">
-                    {{-- Diisi secara dinamis oleh JavaScript Engine --}}
+        <!-- Footer Pagination -->
+        @if($containersPage)
+            <div class="px-3 py-3 border-top border-secondary-subtle bg-body-tertiary d-flex flex-wrap align-items-center justify-content-between gap-2 fs-xs">
+                <div class="text-body-secondary">
+                    Menampilkan <span class="fw-semibold text-body">{{ $containersPage->firstItem() ?? 0 }}</span> -
+                    <span class="fw-semibold text-body">{{ $containersPage->lastItem() ?? 0 }}</span> dari
+                    <span class="fw-semibold text-body">{{ number_format($containersPage->total(), 0, ',', '.') }}</span> data
                 </div>
-
-                <!-- Page Size Selector -->
-                <div class="d-flex align-items-center gap-2 ps-2 border-start border-secondary-subtle">
-                    <select id="dt-page-size" onchange="dtEngine.onPageSizeChange(this.value)" class="px-2 py-1 bg-body border-secondary-subtle rounded-2 fs-xs fw-medium text-body-secondary cursor-pointer shadow-sm">
-                        <option value="10">10 / halaman</option>
-                        <option value="25">25 / halaman</option>
-                        <option value="50">50 / halaman</option>
-                        <option value="100">100 / halaman</option>
-                        <option value="all">Semua</option>
-                    </select>
+                <div class="d-flex align-items-center gap-1">
+                    @if($containersPage->onFirstPage())
+                        <span class="btn btn-sm bg-body border border-secondary-subtle rounded-3 px-2 disabled opacity-50">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </span>
+                    @else
+                        <a href="{{ $containersPage->previousPageUrl() }}" class="btn btn-sm bg-body border border-secondary-subtle rounded-3 px-2 text-body">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </a>
+                    @endif
+                    <span class="px-2 fw-semibold text-body">
+                        Hal {{ $containersPage->currentPage() }} / {{ $containersPage->lastPage() }}
+                    </span>
+                    @if($containersPage->hasMorePages())
+                        <a href="{{ $containersPage->nextPageUrl() }}" class="btn btn-sm bg-body border border-secondary-subtle rounded-3 px-2 text-body">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </a>
+                    @else
+                        <span class="btn btn-sm bg-body border border-secondary-subtle rounded-3 px-2 disabled opacity-50">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </span>
+                    @endif
                 </div>
-
             </div>
-
-        </div>
-
+        @endif
     </div>
-
 </div>
 
 <!-- ========================================================================= -->
@@ -460,7 +287,7 @@
         </div>
 
         <!-- Modal Body -->
-        <form action="{{ route('super.container_import') }}" method="POST" enctype="multipart/form-data" class="p-3 bs-stack-3 overflow-y-auto max-h-[calc(85vh-5rem)]">
+        <form action="{{ route('super.master_data.container.import.store') }}" method="POST" enctype="multipart/form-data" class="p-3 bs-stack-3 overflow-y-auto max-h-[calc(85vh-5rem)]">
             @csrf
             
             <!-- Info Sinkronisasi Customer Otomatis -->
@@ -539,7 +366,7 @@
 
             <!-- Modal Footer -->
             <div class="pt-3 border-top border-secondary-subtle d-flex align-items-center justify-content-between gap-3">
-                <a href="{{ route('super.container_template') }}" class="d-inline-flex align-items-center gap-2 fs-xs fw-semibold text-warning cursor-pointer">
+                <a href="{{ route('super.master_data.container.template') }}" class="d-inline-flex align-items-center gap-2 fs-xs fw-semibold text-warning cursor-pointer">
                     <i class="fa-solid fa-download"></i>
                     <span>Unduh Template Master</span>
                 </a>
@@ -550,106 +377,6 @@
                     <button type="submit" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-bold btn-amber text-white rounded-3 shadow-sm cursor-pointer">
                         <i class="fa-solid fa-file-import"></i>
                         <span>Mulai Import Master</span>
-                    </button>
-                </div>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- ========================================================================= -->
-<!-- 1B. MODAL IMPORT UPDATE MASTER CONTAINER (5 KOLOM & SINKRON CONTAINER_ID) -->
-<!-- ========================================================================= -->
-<div id="importUpdateMasterModal" class="d-none position-fixed inset-0 z-50 overflow-y-auto app-modal-backdrop backdrop-blur-xs p-3 p-sm-4 d-flex min-vh-100 align-items-center justify-content-center" onclick="if(event.target === this) closeImportUpdateMasterModal()">
-    <div class="position-relative bg-body rounded-4 max-w-2xl w-100 shadow-lg border border-secondary-subtle overflow-hidden d-flex flex-column my-auto animate-in fade-in zoom-in-95" onclick="event.stopPropagation()">
-        <!-- Modal Header -->
-        <div class="px-3 py-3 text-white d-flex align-items-center justify-content-between flex-shrink-0" style="background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);">
-            <div class="d-flex align-items-center gap-3">
-                <div class="w-10 h-10 rounded-3 d-flex align-items-center justify-content-center" style="background: rgba(255,255,255,0.18);">
-                    <i class="fa-solid fa-file-pen fs-5"></i>
-                </div>
-                <div>
-                    <h3 class="fw-bold fs-6 lh-sm mb-0">Import Update Master Container</h3>
-                    <p class="fs-2xs mb-0 opacity-75">Update data master &amp; sinkronkan otomatis seluruh tabel terkait (container_id)</p>
-                </div>
-            </div>
-            <button type="button" onclick="closeImportUpdateMasterModal()" class="btn btn-sm btn-link text-white p-2 rounded-3 cursor-pointer text-decoration-none" title="Tutup Modal">
-                <i class="fa-solid fa-xmark fs-5"></i>
-            </button>
-        </div>
-
-        <form action="{{ route('super.container_import_update') }}" method="POST" enctype="multipart/form-data" class="p-3 p-sm-4 bs-stack-3">
-            @csrf
-
-            <!-- Format Kolom Excel (Sesuai Gambar) -->
-            <div class="rounded-3 border border-secondary-subtle bg-body-tertiary p-3">
-                <div class="fs-xs fw-bold text-body mb-2">
-                    <i class="fa-solid fa-table-columns text-success me-1"></i>
-                    Format 5 Kolom Excel Update Master:
-                </div>
-                <div class="table-responsive">
-                    <table class="table table-bordered table-sm mb-2 fs-2xs bg-body">
-                        <thead class="table-light">
-                            <tr>
-                                <th class="fw-semibold text-nowrap">No Kontainer</th>
-                                <th class="fw-semibold text-nowrap">Kode Tipe Kontainer</th>
-                                <th class="fw-semibold text-nowrap">Ownership</th>
-                                <th class="fw-semibold text-nowrap">Nilai</th>
-                                <th class="fw-semibold text-nowrap">Kepemilikan</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr class="text-body-secondary">
-                                <td class="font-monospace">ICCU1234567</td>
-                                <td>20_GP</td>
-                                <td>ICONLINE</td>
-                                <td>Grade A Biasa</td>
-                                <td>ICON</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-                <p class="fs-2xs text-body-secondary mb-0">
-                    Mencocokkan berdasarkan <strong>No Kontainer</strong>, lalu otomatis memperbarui <code>container</code>, <code>container_detail</code> (Size, Ownership, Grade/Nilai, Kategori/Kepemilikan), serta menyinkronkan <code>customer_id</code> pada transaksi <code>container_lolo</code> yang terkoneksi dengan <code>container_id</code>.
-                </p>
-            </div>
-
-            <!-- File Dropzone -->
-            <div>
-                <label class="form-label fs-xs fw-bold text-body mb-1">
-                    Pilih File Excel (.xlsx, .xls, .csv) <span class="text-danger">*</span>
-                </label>
-                <div class="border border-2 border-dashed border-secondary-subtle rounded-3 p-3 text-center bg-body-tertiary position-relative">
-                    <input
-                        type="file"
-                        name="file"
-                        id="input-file-update-master"
-                        accept=".xlsx,.xls,.csv"
-                        required
-                        onchange="handleFileSelectUpdateMaster(this)"
-                        class="position-absolute inset-0 w-100 h-100 opacity-0 cursor-pointer"
-                    >
-                    <i class="fa-solid fa-cloud-arrow-up fs-3 text-success mb-2 d-block"></i>
-                    <div id="file-label-text-update-master" class="fs-xs fw-semibold text-body">
-                        Klik atau tarik file Excel ke sini
-                    </div>
-                    <div class="fs-2xs text-body-secondary mt-1">Maksimal 10 MB • Format: .xlsx, .xls, .csv</div>
-                </div>
-            </div>
-
-            <!-- Footer Actions -->
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top border-secondary-subtle">
-                <a href="{{ route('super.container_template_update') }}" class="d-inline-flex align-items-center gap-2 fs-xs fw-semibold text-success text-decoration-none cursor-pointer">
-                    <i class="fa-solid fa-download"></i>
-                    <span>Unduh Template Update (5 Kolom)</span>
-                </a>
-                <div class="d-flex align-items-center gap-2">
-                    <button type="button" onclick="closeImportUpdateMasterModal()" class="btn btn-sm bg-body-tertiary border border-secondary-subtle text-body-secondary fs-xs fw-bold rounded-3 px-3 py-2 cursor-pointer">
-                        Batal
-                    </button>
-                    <button type="submit" class="btn btn-sm btn-success text-white fs-xs fw-bold rounded-3 px-3 py-2 shadow-sm d-inline-flex align-items-center gap-2 cursor-pointer">
-                        <i class="fa-solid fa-magnifying-glass-chart"></i>
-                        <span>Upload &amp; Cek Preview</span>
                     </button>
                 </div>
             </div>
@@ -960,7 +687,7 @@
         </div>
 
         <!-- Modal Body & Form -->
-        <form action="{{ route('super.container_batch_update') }}" method="POST" id="batch-edit-form" class="p-3 bs-stack-3 overflow-y-auto max-h-[calc(85vh-5rem)]">
+        <form action="{{ route('super.master_data.container.batch_update') }}" method="POST" id="batch-edit-form" class="p-3 bs-stack-3 overflow-y-auto max-h-[calc(85vh-5rem)]">
             @csrf
             <div id="batch-hidden-inputs"></div>
 
@@ -2412,25 +2139,6 @@
         document.getElementById('importMasterModal')?.classList.add('d-none');
     }
 
-    function openImportUpdateMasterModal() {
-        document.getElementById('importUpdateMasterModal')?.classList.remove('d-none');
-    }
-
-    function closeImportUpdateMasterModal() {
-        document.getElementById('importUpdateMasterModal')?.classList.add('d-none');
-    }
-
-    function handleFileSelectUpdateMaster(input) {
-        if (input.files && input.files[0]) {
-            const fileName = input.files[0].name;
-            const fileSize = (input.files[0].size / 1024 / 1024).toFixed(2);
-            const labelEl = document.getElementById('file-label-text-update-master');
-            if (labelEl) {
-                labelEl.innerHTML = `<span class="text-success fw-bold">${fileName}</span> <span class="text-body-secondary">(${fileSize} MB)</span>`;
-            }
-        }
-    }
-
     function openImportMovementModal() {
         document.getElementById('importMovementModal')?.classList.remove('d-none');
     }
@@ -2648,7 +2356,7 @@
         const panel = document.getElementById('delete-modal-panel');
         const form = document.getElementById('delete-container-form');
 
-        form.action = `/super/container/${id}`;
+        form.action = `/super/master-data/container/${id}`;
         document.getElementById('del-modal-container').innerText = containerNum;
         document.getElementById('del-modal-customer').innerText = customer;
         document.getElementById('del-modal-info').innerText = size;

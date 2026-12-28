@@ -20,17 +20,27 @@
         </div>
         
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('super.contract') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-body-secondary bg-body border border-secondary-subtle rounded-3 shadow-sm cursor-pointer">
+            <button type="button" data-href="{{ route('super.contract') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-body-secondary bg-body border border-secondary-subtle rounded-3 shadow-sm cursor-pointer">
                 <i class="fa-solid fa-file-contract text-indigo"></i>
                 <span>Kelola Kontrak & Tarif</span>
-            </a>
-            <a href="{{ route('super.customer_create') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-white btn-indigo rounded-3 shadow-sm cursor-pointer">
+            </button>
+            <button type="button" data-href="{{ route('super.customer_create') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-white btn-indigo rounded-3 shadow-sm cursor-pointer">
                 <i class="fa-solid fa-plus"></i>
                 <span>Tambah Customer</span>
-            </a>
+            </button>
         </div>
     </div>
 
+    <!-- Tab Switcher: Daftar Customer | Sampah -->
+    <div id="super-trash-switcher-anchor"
+        data-module="customer"
+        data-module-label="Customer"
+        data-active-label="Daftar Customer"
+        data-active-icon="fa-solid fa-users"
+        data-active-target="customer-active-section"
+        data-csrf="{{ csrf_token() }}"></div>
+
+    <div id="customer-active-section" class="bs-stack-4">
     <!-- 2. KPI Summary Metrics Cards -->
     <div class="d-grid bs-cols-1 bs-sm-cols-2 bs-lg-cols-4 bs-xl-cols-3 gap-3">
         
@@ -208,14 +218,14 @@
                         <!-- Col 3: Master Data Terhubung (Kontainer & Kapal) -->
                         <td class="px-3 py-3">
                             <div class="d-flex flex-wrap align-items-center gap-2">
-                                <a href="{{ route('super.customer_containers', encrypt_id($cust['id'])) }}" class="d-inline-flex align-items-center gap-2 px-2 py-1 rounded-3 fs-xs fw-semibold surface-soft-indigo text-indigo border border-primary-subtle" title="Master Kontainer Milik Customer">
+                                <button type="button" data-href="{{ route('super.customer_containers', encrypt_id($cust['id'])) }}" class="d-inline-flex align-items-center gap-2 px-2 py-1 rounded-3 fs-xs fw-semibold surface-soft-indigo text-indigo border border-primary-subtle" title="Master Kontainer Milik Customer">
                                     <i class="fa-solid fa-boxes-stacked fs-2xs"></i>
                                     <span>{{ $cust['containers_count'] ?? 0 }} Kontainer</span>
-                                </a>
-                                <a href="{{ route('super.customer_vessels', encrypt_id($cust['id'])) }}" class="d-inline-flex align-items-center gap-2 px-2 py-1 rounded-3 fs-xs fw-semibold surface-soft-cyan text-primary border border-info-subtle" title="Master Armada Kapal Milik Customer">
+                                </button>
+                                <button type="button" data-href="{{ route('super.customer_vessels', encrypt_id($cust['id'])) }}" class="d-inline-flex align-items-center gap-2 px-2 py-1 rounded-3 fs-xs fw-semibold surface-soft-cyan text-primary border border-info-subtle" title="Master Armada Kapal Milik Customer">
                                     <i class="fa-solid fa-ship fs-2xs"></i>
                                     <span>{{ $cust['vessels_count'] ?? 0 }} Kapal</span>
-                                </a>
+                                </button>
                             </div>
                         </td>
 
@@ -238,14 +248,14 @@
                         <td class="px-3 py-3 text-end">
                             <div class="d-flex align-items-center justify-content-end gap-2">
                                 <!-- Tombol Detail (Paspor & Master Data) -->
-                                <a href="{{ route('super.customer_detail', encrypt_id($cust['id'])) }}" class="p-2 text-indigo rounded-3" title="Lihat Detail & Master Data Kontainer / Kapal">
+                                <button type="button" data-href="{{ route('super.customer_detail', encrypt_id($cust['id'])) }}" class="border-0 bg-transparent p-2 text-indigo rounded-3" title="Lihat Detail & Master Data Kontainer / Kapal">
                                     <i class="fa-solid fa-eye fs-sm"></i>
-                                </a>
+                                </button>
 
                                 <!-- Tombol Edit -->
-                                <a href="{{ route('super.customer_edit', encrypt_id($cust['id'])) }}" class="p-2 text-warning rounded-3" title="Edit Data Customer">
+                                <button type="button" data-href="{{ route('super.customer_edit', encrypt_id($cust['id'])) }}" class="border-0 bg-transparent p-2 text-warning rounded-3" title="Edit Data Customer">
                                     <i class="fa-solid fa-pen-to-square fs-sm"></i>
-                                </a>
+                                </button>
 
                                 <!-- Tombol Hapus -->
                                 <button type="button" onclick="openDeleteModal('{{ encrypt_id($cust['id']) }}', '{{ addslashes($cust['name']) }}', '{{ $cust['customer_code'] ?? ('CUST-' . $cust['id']) }}')" class="p-2 text-danger rounded-3 cursor-pointer" title="Hapus Customer">
@@ -262,9 +272,9 @@
                             </div>
                             <h4 class="fw-bold text-body fs-6">Belum Ada Data Customer</h4>
                             <p class="fs-xs text-body-secondary mt-1 max-w-sm mx-auto">Silakan tambahkan customer atau shipping line pertama Anda untuk mulai mengelola kontainer dan kapal mereka.</p>
-                            <a href="{{ route('super.customer_create') }}" class="d-inline-flex align-items-center gap-2 mt-3 px-3 py-2 fs-xs fw-semibold text-white btn-indigo rounded-3">
+                            <button type="button" data-href="{{ route('super.customer_create') }}" class="d-inline-flex align-items-center gap-2 mt-3 px-3 py-2 fs-xs fw-semibold text-white btn-indigo rounded-3">
                                 <i class="fa-solid fa-plus"></i> Tambah Customer Sekarang
-                            </a>
+                            </button>
                         </td>
                     </tr>
                     @endforelse
@@ -282,6 +292,7 @@
             </div>
         </div>
     </div>
+    </div>
 
 </div>
 
@@ -291,13 +302,13 @@
         <div class="w-12 h-12 rounded-4 surface-soft-rose border border-danger-subtle text-danger d-flex align-items-center justify-content-center fs-4 mb-3">
             <i class="fa-solid fa-triangle-exclamation"></i>
         </div>
-        <h3 class="fs-5 fw-bold text-body">Hapus Data Customer?</h3>
+        <h3 class="fs-5 fw-bold text-body">Pindahkan Customer ke Sampah?</h3>
         <p class="fs-sm text-body-secondary mt-1 lh-lg">
-            Apakah Anda yakin ingin menghapus data customer <strong id="delete-modal-name" class="text-body fw-semibold"></strong> (<span id="delete-modal-code" class="font-monospace text-body-secondary"></span>)?
+            Data customer <strong id="delete-modal-name" class="text-body fw-semibold"></strong> (<span id="delete-modal-code" class="font-monospace text-body-secondary"></span>) akan dipindahkan ke tab <strong>Sampah</strong>.
         </p>
         <div class="p-3 surface-soft-amber rounded-3 border border-warning-subtle text-warning fs-xs mt-3 d-flex align-items-start gap-2">
             <i class="fa-solid fa-circle-info text-warning mt-1 flex-shrink-0"></i>
-            <span>Tindakan ini akan menghapus akun customer dan referensi terkait dari daftar aktif.</span>
+            <span>Data dapat dipulihkan dalam 30 hari sebelum terhapus permanen secara otomatis.</span>
         </div>
 
         <form id="delete-form" method="POST" action="" class="mt-3 d-flex align-items-center justify-content-end gap-3">

@@ -24,22 +24,22 @@
     <!-- 2. Quick Actions -->
     <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-lg-between gap-3">
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('super.container_delivery_create') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-white bg-success rounded-3 shadow-sm cursor-pointer">
+            <button type="button" data-href="{{ route('super.container_delivery_create') }}" class="border-0 d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-white bg-success rounded-3 shadow-sm cursor-pointer">
                 <i class="fa-solid fa-plus"></i>
                 <span>Catat Delivery Baru</span>
-            </a>
-            <a href="{{ route('super.container_movement_import_page', ['type' => 'delivery']) }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-success surface-soft-emerald border-success-subtle rounded-3 shadow-sm cursor-pointer">
+            </button>
+            <button type="button" data-href="{{ route('super.container_movement_import_page', ['type' => 'delivery']) }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-success surface-soft-emerald border-success-subtle rounded-3 shadow-sm cursor-pointer">
                 <i class="fa-solid fa-file-arrow-up text-success"></i>
                 <span>Import Excel Delivery</span>
-            </a>
-            <a href="{{ route('super.container_delivery_template') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border-secondary-subtle rounded-3 shadow-sm cursor-pointer" title="Download Format Excel Delivery">
+            </button>
+            <button type="button" data-href="{{ route('super.container_delivery_template') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border-secondary-subtle rounded-3 shadow-sm cursor-pointer" title="Download Format Excel Delivery">
                 <i class="fa-solid fa-download text-success"></i>
                 <span>Template Excel</span>
-            </a>
-            <a id="btn-export-delivery" href="{{ route('super.container_delivery_export') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border-secondary-subtle rounded-3 shadow-sm cursor-pointer">
+            </button>
+            <button type="button" id="btn-export-delivery" data-href="{{ route('super.container_delivery_export') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border-secondary-subtle rounded-3 shadow-sm cursor-pointer">
                 <i class="fa-solid fa-file-excel text-success"></i>
                 <span>Export Excel</span>
-            </a>
+            </button>
         </div>
 
         <!-- Realtime DateTime Range Picker Filter (Murni JavaScript Tanpa Method GET) -->
@@ -1694,15 +1694,15 @@
                         <!-- Action -->
                         <td class="text-nowrap py-3 ps-3 pe-3 text-end">
                             <div class="d-flex align-items-center justify-content-end gap-2">
-                                <a href="/super/container/delivery/${encodeURIComponent(item.id || item.delivery_id)}/detail" class="p-2 text-success rounded-3 cursor-pointer" title="Lihat Detail Transaksi DO">
+                                <button type="button" data-href="/super/container/delivery/${encodeURIComponent(item.id || item.delivery_id)}/detail" class="border-0 bg-transparent p-2 text-success rounded-3 cursor-pointer" title="Lihat Detail Transaksi DO">
                                     <i class="fa-solid fa-eye fs-xs"></i>
-                                </a>
+                                </button>
                                 <button type="button" onclick="window.openFilePreview && window.openFilePreview({ url: '/super/container/delivery/${encodeURIComponent(item.id || item.delivery_id)}/pdf?inline=1', downloadUrl: '/super/container/delivery/${encodeURIComponent(item.id || item.delivery_id)}/pdf', title: 'Preview EIR PDF Delivery', isPdf: true })" class="p-2 text-indigo rounded-3 cursor-pointer" title="Preview EIR PDF Delivery">
                                     <i class="fa-solid fa-magnifying-glass-chart fs-xs"></i>
                                 </button>
-                                <a href="/super/container/delivery/${encodeURIComponent(item.id || item.delivery_id)}/pdf" class="p-2 text-danger rounded-3 cursor-pointer" title="Export EIR PDF Delivery">
+                                <button type="button" data-href="/super/container/delivery/${encodeURIComponent(item.id || item.delivery_id)}/pdf" class="border-0 bg-transparent p-2 text-danger rounded-3 cursor-pointer" title="Export EIR PDF Delivery">
                                     <i class="fa-solid fa-file-pdf fs-xs"></i>
-                                </a>
+                                </button>
                             </div>
                         </td>
                     </tr>

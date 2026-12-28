@@ -1,30 +1,39 @@
-import React, { useMemo, useState } from 'react';
-import { router } from '@inertiajs/react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { router, usePage } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
-
-const EMPTY_FORM = {
-    kode: '',
-    nama: '',
-    keterangan: '',
-    is_active: true,
-};
+import TrashTabPanel, { useTrashCount } from '../../Components/TrashTabPanel';
+import KomoditiGradeBadges from '../../Components/KomoditiGradeBadges';
+import TablePagination from '../../Components/TablePagination';
 
 export default function Komoditi({
     title = 'Master Data Komoditi | Super Admin - Cipta Sinergi Sejahtera',
     komoditis = [],
 }) {
+    const { csrf_token } = usePage().props;
+    const [viewTab, setViewTab] = useState('active');
     const [searchQuery, setSearchQuery] = useState('');
+    const { trashCount, setTrashCount, trashRefreshKey, refreshTrashCount } = useTrashCount('komoditi', csrf_token);
     const [pageSize, setPageSize] = useState(10);
     const [currentPage, setCurrentPage] = useState(1);
 
-    const [formModalOpen, setFormModalOpen] = useState(false);
-    const [editingItem, setEditingItem] = useState(null);
-    const [formData, setFormData] = useState(EMPTY_FORM);
-    const [saving, setSaving] = useState(false);
-    const [errors, setErrors] = useState({});
-
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [deleting, setDeleting] = useState(false);
+
+    useEffect(() => {
+        if (!deleteTarget) return undefined;
+        document.body.style.overflow = 'hidden';
+        const handleKey = (e) => {
+            if (e.key === 'Escape' && !deleting) {
+                setDeleteTarget(null);
+            }
+        };
+        document.addEventListener('keydown', handleKey);
+        return () => {
+            document.body.style.overflow = '';
+            document.removeEventListener('keydown', handleKey);
+        };
+    }, [deleteTarget, deleting]);
 
     const filtered = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
@@ -43,62 +52,14 @@ export default function Komoditi({
     const startIdx = (safePage - 1) * pageSize;
     const currentSlice = filtered.slice(startIdx, startIdx + pageSize);
 
-    const openCreateModal = () => {
-        setEditingItem(null);
-        setFormData(EMPTY_FORM);
-        setErrors({});
-        setFormModalOpen(true);
-    };
-
-    const openEditModal = (item) => {
-        setEditingItem(item);
-        setFormData({
-            kode: item.kode || '',
-            nama: item.nama || '',
-            keterangan: item.keterangan || '',
-            is_active: item.is_active !== false,
-        });
-        setErrors({});
-        setFormModalOpen(true);
-    };
-
-    const closeFormModal = () => {
-        if (saving) return;
-        setFormModalOpen(false);
-        setEditingItem(null);
-        setErrors({});
-    };
-
-    const handleSubmit = (e) => {
-        e.preventDefault();
-        setSaving(true);
-        setErrors({});
-
-        const options = {
-            preserveScroll: true,
-            onSuccess: () => {
-                setSaving(false);
-                setFormModalOpen(false);
-                setEditingItem(null);
-            },
-            onError: (errs) => {
-                setSaving(false);
-                setErrors(errs || {});
-            },
-        };
-
-        if (editingItem) {
-            router.put(`/super/master-data/komoditi/${editingItem.id}`, formData, options);
-        } else {
-            router.post('/super/master-data/komoditi', formData, options);
-        }
-    };
-
     const handleConfirmDelete = () => {
         if (!deleteTarget || deleting) return;
         setDeleting(true);
         router.delete(`/super/master-data/komoditi/${deleteTarget.id}`, {
             preserveScroll: true,
+            onSuccess: () => {
+                refreshTrashCount();
+            },
             onFinish: () => {
                 setDeleting(false);
                 setDeleteTarget(null);
@@ -128,7 +89,7 @@ export default function Komoditi({
 
                     <button
                         type="button"
-                        onClick={openCreateModal}
+                        onClick={() => router.visit('/super/master-data/komoditi/create')}
                         className="btn btn-primary rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 shadow-sm align-self-start align-self-sm-center"
                     >
                         <i className="fa-solid fa-plus" aria-hidden="true"></i>
@@ -136,7 +97,66 @@ export default function Komoditi({
                     </button>
                 </div>
 
-                {/* Main Table Card */}
+                {/* Tab Switcher: Daftar Komoditi | Sampah */}
+                <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm p-2 d-flex flex-wrap gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setViewTab('active')}
+                        className={`btn rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 ${
+                            viewTab === 'active'
+                                ? 'btn-primary shadow-sm'
+                                : 'bg-body-tertiary text-body-secondary border border-secondary-subtle'
+                        }`}
+                    >
+                        <i className="fa-solid fa-boxes-packing" aria-hidden="true"></i>
+                        <span>Daftar Komoditi</span>
+                        <span
+                            className={`badge rounded-pill ${
+                                viewTab === 'active' ? 'bg-white text-primary' : 'bg-secondary-subtle text-body'
+                            }`}
+                        >
+                            {komoditis.length}
+                        </span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setViewTab('trash');
+                            refreshTrashCount();
+                        }}
+                        className={`btn rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 ${
+                            viewTab === 'trash'
+                                ? 'btn-danger shadow-sm'
+                                : 'bg-body-tertiary text-body-secondary border border-secondary-subtle'
+                        }`}
+                    >
+                        <i className="fa-solid fa-trash-can" aria-hidden="true"></i>
+                        <span>Sampah</span>
+                        <span
+                            className={`badge rounded-pill ${
+                                viewTab === 'trash'
+                                    ? 'bg-white text-danger'
+                                    : trashCount > 0
+                                        ? 'bg-danger-subtle text-danger'
+                                        : 'bg-secondary-subtle text-body-secondary'
+                            }`}
+                        >
+                            {trashCount}
+                        </span>
+                    </button>
+                </div>
+
+                {viewTab === 'trash' ? (
+                    <TrashTabPanel
+                        module="komoditi"
+                        moduleLabel="Master Komoditi"
+                        csrfToken={csrf_token}
+                        refreshKey={trashRefreshKey}
+                        onCountChange={setTrashCount}
+                        onRestored={() => router.reload({ preserveScroll: true })}
+                    />
+                ) : (
+                /* Main Table Card */
                 <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm overflow-hidden">
                     <div className="p-3 bg-body-tertiary border-bottom border-secondary-subtle d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2">
                         <div className="position-relative flex-grow-1" style={{ maxWidth: '380px' }}>
@@ -200,7 +220,7 @@ export default function Komoditi({
                                                 {item.nama}
                                             </td>
                                             <td className="px-3 py-3 fs-xs">
-                                                {item.keterangan || '-'}
+                                                <KomoditiGradeBadges value={item.keterangan} />
                                             </td>
                                             <td className="px-3 py-3 text-center">
                                                 {item.is_active !== false ? (
@@ -217,7 +237,7 @@ export default function Komoditi({
                                                 <div className="d-inline-flex align-items-center gap-1">
                                                     <button
                                                         type="button"
-                                                        onClick={() => openEditModal(item)}
+                                                        onClick={() => router.visit(`/super/master-data/komoditi/${item.id}/edit`)}
                                                         className="btn btn-sm bg-body-tertiary border border-secondary-subtle text-warning rounded-2 px-2 py-1"
                                                         title="Edit Komoditi"
                                                     >
@@ -272,25 +292,6 @@ export default function Komoditi({
                             dari <strong className="text-body">{filtered.length}</strong> data
                         </div>
                         <div className="d-flex align-items-center gap-2">
-                            <button
-                                type="button"
-                                disabled={safePage <= 1}
-                                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                className="btn btn-sm bg-body border border-secondary-subtle rounded-2 px-2 py-1 fs-xs"
-                            >
-                                &lt;
-                            </button>
-                            <span className="px-2 fw-semibold text-body">
-                                {safePage} / {totalPages}
-                            </span>
-                            <button
-                                type="button"
-                                disabled={safePage >= totalPages}
-                                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                className="btn btn-sm bg-body border border-secondary-subtle rounded-2 px-2 py-1 fs-xs"
-                            >
-                                &gt;
-                            </button>
                             <select
                                 value={pageSize >= 999999 ? 'all' : String(pageSize)}
                                 onChange={(e) => {
@@ -298,164 +299,88 @@ export default function Komoditi({
                                     setPageSize(v === 'all' ? 999999 : parseInt(v, 10) || 10);
                                     setCurrentPage(1);
                                 }}
-                                className="form-select form-select-sm fs-xs"
+                                aria-label="Jumlah data per halaman"
+                                className="form-select form-select-sm py-1 px-2 fs-xs rounded-2"
                                 style={{ width: 'auto' }}
                             >
-                                <option value="10">10 / halaman</option>
-                                <option value="25">25 / halaman</option>
-                                <option value="50">50 / halaman</option>
-                                <option value="100">100 / halaman</option>
+                                <option value="10">10 / hal</option>
+                                <option value="25">25 / hal</option>
+                                <option value="50">50 / hal</option>
+                                <option value="100">100 / hal</option>
                                 <option value="all">Semua</option>
                             </select>
+                            <TablePagination
+                                currentPage={safePage}
+                                totalPages={totalPages}
+                                onPageChange={setCurrentPage}
+                            />
                         </div>
                     </div>
                 </div>
+                )}
             </div>
 
-            {/* Modal Create / Edit Komoditi */}
-            {formModalOpen && (
-                <div
-                    className="position-fixed inset-0 z-50 d-flex align-items-center justify-content-center p-3 app-modal-backdrop"
-                    onClick={(e) => {
-                        if (e.target === e.currentTarget) closeFormModal();
-                    }}
-                >
-                    <div className="bg-body rounded-4 max-w-md w-100 shadow-lg border border-secondary-subtle overflow-hidden">
-                        <div className="px-4 py-3 border-bottom border-secondary-subtle bg-body-tertiary d-flex align-items-center justify-content-between">
-                            <h3 className="fs-6 fw-bold text-body mb-0">
-                                {editingItem ? 'Edit Komoditi' : 'Tambah Komoditi'}
-                            </h3>
-                            <button
-                                type="button"
-                                onClick={closeFormModal}
-                                className="btn-close"
-                                aria-label="Tutup"
-                            ></button>
-                        </div>
-
-                        <form onSubmit={handleSubmit}>
-                            <div className="p-4 bs-stack-3">
-                                <div>
-                                    <label className="form-label fs-xs fw-semibold">Kode Komoditi</label>
-                                    <input
-                                        type="text"
-                                        value={formData.kode}
-                                        onChange={(e) =>
-                                            setFormData((p) => ({ ...p, kode: e.target.value.toUpperCase() }))
-                                        }
-                                        className={`form-control font-monospace ${errors.kode ? 'is-invalid' : ''}`}
-                                        placeholder="Opsional (mis. KMD-01)"
-                                    />
-                                    {errors.kode && (
-                                        <div className="invalid-feedback d-block fs-2xs">{errors.kode}</div>
-                                    )}
+            {/* Modal Delete Confirmation (Portal agar selalu di atas sidebar & header) */}
+            {deleteTarget &&
+                typeof document !== 'undefined' &&
+                createPortal(
+                    <div
+                        className="modal fade show d-block app-modal-backdrop"
+                        tabIndex="-1"
+                        role="dialog"
+                        aria-modal="true"
+                        style={{ zIndex: 2050 }}
+                        onClick={() => !deleting && setDeleteTarget(null)}
+                    >
+                        <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+                            <div className="modal-content rounded-4 border-0 shadow-lg overflow-hidden">
+                                <div className="modal-header bg-body-tertiary border-bottom border-secondary-subtle px-4 py-3">
+                                    <div className="d-flex align-items-center gap-2">
+                                        <i className="fa-solid fa-triangle-exclamation text-danger" aria-hidden="true"></i>
+                                        <h5 className="modal-title fs-sm fw-bold mb-0 text-body">
+                                            Pindahkan ke Sampah?
+                                        </h5>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="btn-close"
+                                        aria-label="Tutup"
+                                        disabled={deleting}
+                                        onClick={() => setDeleteTarget(null)}
+                                    ></button>
                                 </div>
-
-                                <div>
-                                    <label className="form-label fs-xs fw-semibold">
-                                        Nama Komoditi <span className="text-danger">*</span>
-                                    </label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={formData.nama}
-                                        onChange={(e) => setFormData((p) => ({ ...p, nama: e.target.value }))}
-                                        className={`form-control ${errors.nama ? 'is-invalid' : ''}`}
-                                        placeholder="Contoh: General Cargo"
-                                    />
-                                    {errors.nama && (
-                                        <div className="invalid-feedback d-block fs-2xs">{errors.nama}</div>
-                                    )}
+                                <div className="modal-body p-4 fs-xs">
+                                    Data komoditi <strong className="text-body">{deleteTarget.nama}</strong> akan
+                                    dipindahkan ke tab <strong>Sampah</strong> dan dapat dipulihkan dalam 30 hari
+                                    sebelum terhapus permanen secara otomatis.
                                 </div>
-
-                                <div>
-                                    <label className="form-label fs-xs fw-semibold">Keterangan</label>
-                                    <textarea
-                                        rows={2}
-                                        value={formData.keterangan}
-                                        onChange={(e) =>
-                                            setFormData((p) => ({ ...p, keterangan: e.target.value }))
-                                        }
-                                        className="form-control"
-                                        placeholder="Catatan tambahan (opsional)"
-                                    ></textarea>
-                                </div>
-
-                                <div className="form-check">
-                                    <input
-                                        id="komoditi-is-active"
-                                        type="checkbox"
-                                        checked={formData.is_active}
-                                        onChange={(e) =>
-                                            setFormData((p) => ({ ...p, is_active: e.target.checked }))
-                                        }
-                                        className="form-check-input"
-                                    />
-                                    <label htmlFor="komoditi-is-active" className="form-check-label fs-xs fw-medium">
-                                        Status Aktif
-                                    </label>
+                                <div className="modal-footer bg-body-tertiary border-top border-secondary-subtle px-4 py-3">
+                                    <button
+                                        type="button"
+                                        disabled={deleting}
+                                        onClick={() => setDeleteTarget(null)}
+                                        className="btn bg-body border border-secondary-subtle btn-sm rounded-3 px-3 fw-semibold"
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={deleting}
+                                        onClick={handleConfirmDelete}
+                                        className="btn btn-danger btn-sm rounded-3 px-3 fw-semibold"
+                                    >
+                                        <i
+                                            className={`fa-solid ${deleting ? 'fa-spinner fa-spin' : 'fa-trash-can'} me-1`}
+                                            aria-hidden="true"
+                                        ></i>
+                                        {deleting ? 'Menghapus...' : 'Ya, Hapus'}
+                                    </button>
                                 </div>
                             </div>
-
-                            <div className="px-4 py-3 border-top border-secondary-subtle bg-body-tertiary d-flex justify-content-end gap-2">
-                                <button
-                                    type="button"
-                                    disabled={saving}
-                                    onClick={closeFormModal}
-                                    className="btn bg-body border border-secondary-subtle text-body-secondary rounded-3 px-3 py-2 fs-xs fw-semibold"
-                                >
-                                    Batal
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={saving}
-                                    className="btn btn-primary rounded-3 px-4 py-2 fs-xs fw-semibold"
-                                >
-                                    {saving ? 'Menyimpan...' : editingItem ? 'Simpan Perubahan' : 'Simpan'}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
-
-            {/* Modal Delete Confirmation */}
-            {deleteTarget && (
-                <div
-                    className="position-fixed inset-0 z-50 d-flex align-items-center justify-content-center p-3 app-modal-backdrop"
-                    onClick={(e) => {
-                        if (e.target === e.currentTarget && !deleting) setDeleteTarget(null);
-                    }}
-                >
-                    <div className="bg-body rounded-4 max-w-md w-100 p-4 shadow-lg border border-secondary-subtle">
-                        <div className="w-12 h-12 rounded-4 surface-soft-rose border border-danger-subtle text-danger d-flex align-items-center justify-content-center fs-4 mb-3">
-                            <i className="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
                         </div>
-                        <h3 className="fs-5 fw-bold text-body mb-1">Hapus Komoditi?</h3>
-                        <p className="fs-xs text-body-secondary mb-3">
-                            Data komoditi <strong className="text-body">{deleteTarget.nama}</strong> akan dihapus permanen.
-                        </p>
-                        <div className="d-flex justify-content-end gap-2">
-                            <button
-                                type="button"
-                                disabled={deleting}
-                                onClick={() => setDeleteTarget(null)}
-                                className="btn bg-body-tertiary border border-secondary-subtle text-body-secondary rounded-3 px-3 py-2 fs-xs fw-semibold"
-                            >
-                                Batal
-                            </button>
-                            <button
-                                type="button"
-                                disabled={deleting}
-                                onClick={handleConfirmDelete}
-                                className="btn btn-danger rounded-3 px-3 py-2 fs-xs fw-semibold"
-                            >
-                                {deleting ? 'Menghapus...' : 'Ya, Hapus'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+                    </div>,
+                    document.body
+                )}
         </SuperLayout>
     );
 }

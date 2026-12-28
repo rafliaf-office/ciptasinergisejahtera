@@ -92,9 +92,9 @@
         </select>
 
         @if(request()->hasAny(['search', 'type', 'customer_id', 'warehouse_id']))
-          <a href="{{ route('super.warehouse.movements') }}" class="p-2 rounded-3 border border-secondary-subtle text-body-secondary flex-shrink-0" title="Reset Filter">
+          <button type="button" data-href="{{ route('super.warehouse.movements') }}" class="bg-transparent p-2 rounded-3 border border-secondary-subtle text-body-secondary flex-shrink-0" title="Reset Filter">
             <i class="fa-solid fa-arrows-rotate fs-xs"></i>
-          </a>
+          </button>
         @endif
       </div>
 

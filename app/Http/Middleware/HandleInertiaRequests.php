@@ -44,6 +44,26 @@ class HandleInertiaRequests extends Middleware
             'csrf_token' => csrf_token(),
             'current_route' => Route::currentRouteName(),
             'current_url' => $request->getRequestUri(),
+            'pending_gate_approvals_count' => function () use ($user) {
+                if (!$user || !method_exists($user, 'hasRole') || !$user->hasRole('super-admin')) {
+                    return 0;
+                }
+                try {
+                    return \App\Services\GateApprovalService::pendingCount();
+                } catch (\Throwable $e) {
+                    return 0;
+                }
+            },
+            'unread_notifications_count' => function () use ($user) {
+                if (!$user || !method_exists($user, 'hasRole') || !$user->hasRole('super-admin')) {
+                    return 0;
+                }
+                try {
+                    return \App\Services\ActivityNotificationService::unreadCount();
+                } catch (\Throwable $e) {
+                    return 0;
+                }
+            },
             'auth' => [
                 'user' => $user ? [
                     'id' => $user->user_id ?? $user->id,

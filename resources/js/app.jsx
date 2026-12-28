@@ -49,6 +49,12 @@ if (typeof window !== 'undefined') {
 
     router.on('navigate', (event) => {
         try {
+            // Clear any leftover modal scroll locks from previous page
+            document.documentElement.classList.remove('overflow-hidden');
+            document.body.classList.remove('overflow-hidden');
+            const mainEl = document.querySelector('main');
+            if (mainEl) mainEl.classList.remove('overflow-hidden');
+
             const page = event.detail?.page;
             const componentName = page?.component || '';
             const isAuthPage = componentName.startsWith('Auth/');

@@ -38,22 +38,22 @@
             </button>
 
             <!-- Tombol Master Tarif -->
-            <a href="{{ route('super.finance.tariffs') }}" class="w-100 w-sm-auto flex-grow-1 min-w-[160px] d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary border-secondary-subtle rounded-3 shadow-sm cursor-pointer text-nowrap">
+            <button type="button" data-href="{{ route('super.finance.tariffs') }}" class="w-100 w-sm-auto flex-grow-1 min-w-[160px] d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary border-secondary-subtle rounded-3 shadow-sm cursor-pointer text-nowrap">
                 <i class="fa-solid fa-tags text-success fs-xs"></i>
                 <span>Master Tarif Layanan</span>
-            </a>
+            </button>
 
             <!-- Tombol Buat Manual -->
-            <a href="{{ route('super.finance.invoice_create') }}" class="w-100 w-sm-auto flex-grow-1 min-w-[140px] d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 fs-xs fw-semibold text-indigo surface-soft-indigo border-primary-subtle rounded-3 shadow-sm text-nowrap">
+            <button type="button" data-href="{{ route('super.finance.invoice_create') }}" class="w-100 w-sm-auto flex-grow-1 min-w-[140px] d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 fs-xs fw-semibold text-indigo surface-soft-indigo border-primary-subtle rounded-3 shadow-sm text-nowrap">
                 <i class="fa-solid fa-plus fs-xs"></i>
                 <span>Manual Builder</span>
-            </a>
+            </button>
 
             <!-- Tombol Export Excel -->
-            <a href="{{ route('super.finance.export_excel') }}" class="w-100 w-sm-auto flex-grow-1 min-w-[130px] d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 fs-xs fw-medium text-success surface-soft-emerald border-success-subtle rounded-3 shadow-sm text-nowrap">
+            <button type="button" data-href="{{ route('super.finance.export_excel') }}" class="w-100 w-sm-auto flex-grow-1 min-w-[130px] d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 fs-xs fw-medium text-success surface-soft-emerald border-success-subtle rounded-3 shadow-sm text-nowrap">
                 <i class="fa-solid fa-file-excel text-success"></i>
                 <span>Export Excel</span>
-            </a>
+            </button>
         </div>
     </div>
 
@@ -1412,10 +1412,10 @@
             </div>
 
             <div class="d-flex align-items-center gap-2">
-                <a href="#" id="modal-bd-print-btn" target="_blank" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 fs-xs fw-bold btn-indigo text-white shadow-sm">
+                <button type="button" data-href="#" id="modal-bd-print-btn" data-target="_blank" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 fs-xs fw-bold btn-indigo text-white shadow-sm">
                     <i class="fa-solid fa-print"></i>
                     <span>Cetak Faktur &amp; Lampiran</span>
-                </a>
+                </button>
                 <button type="button" onclick="closeDailyBreakdownModal()" class="text-light p-2 rounded-3 cursor-pointer">
                     <i class="fa-solid fa-xmark fs-6"></i>
                 </button>
@@ -2086,12 +2086,12 @@
                                         <span>Detail Harian</span>
                                     </button>
                                 ` : ''}
-                                <a href="${item.print_url}" target="_blank" class="p-2 text-body-secondary rounded-3" title="Cetak Faktur & Lampiran PDF">
+                                <button type="button" data-href="${item.print_url}" data-target="_blank" class="border-0 bg-transparent p-2 text-body-secondary rounded-3" title="Cetak Faktur & Lampiran PDF">
                                     <i class="fa-solid fa-print fs-xs"></i>
-                                </a>
-                                <a href="${item.edit_url}" class="p-2 text-body-secondary rounded-3" title="Edit Faktur">
+                                </button>
+                                <button type="button" data-href="${item.edit_url}" class="border-0 bg-transparent p-2 text-body-secondary rounded-3" title="Edit Faktur">
                                     <i class="fa-solid fa-pen-to-square fs-xs"></i>
-                                </a>
+                                </button>
                                 <button type="button" onclick="openPayModalById('${item.id}')" class="p-2 text-body-secondary rounded-3 cursor-pointer" title="Tandai Lunas">
                                     <i class="fa-solid fa-money-bill-check fs-xs"></i>
                                 </button>
@@ -2422,10 +2422,10 @@
                                     <span>Modal</span>
                                 </button>
                                 ${inv ? `
-                                    <a href="${inv.print_url}" target="_blank" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 fs-xs fw-bold text-white bg-dark">
+                                    <button type="button" data-href="${inv.print_url}" data-target="_blank" class="border-0 d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 fs-xs fw-bold text-white bg-dark">
                                         <i class="fa-solid fa-print fs-2xs"></i>
                                         <span>Cetak Faktur</span>
-                                    </a>
+                                    </button>
                                 ` : ''}
                             </div>
                         </div>
@@ -2788,7 +2788,7 @@
         const printBtn = document.getElementById('modal-bd-print-btn');
         if (printBtn) {
             if (printUrl) {
-                printBtn.href = printUrl;
+                printBtn.dataset.href = printUrl;
                 printBtn.classList.remove('d-none');
             } else {
                 printBtn.classList.add('d-none');

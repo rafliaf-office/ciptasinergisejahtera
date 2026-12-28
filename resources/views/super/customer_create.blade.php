@@ -28,10 +28,10 @@
             <h1 class="fs-3 fw-bold text-body mt-1">Tambah Customer & Shipping Line Baru</h1>
         </div>
 
-        <a href="{{ $backUrl }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.href) : true;" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border border-secondary-subtle rounded-3 shadow-sm">
+        <button type="button" data-href="{{ $backUrl }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.dataset.href) : (window.location.assign(this.dataset.href), false);" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border border-secondary-subtle rounded-3 shadow-sm">
             <i class="fa-solid fa-xmark text-body-secondary"></i>
             <span>Batal</span>
-        </a>
+        </button>
     </div>
 
     <!-- 2. Form Card -->
@@ -237,9 +237,9 @@
 
             <!-- Footer Form Buttons -->
             <div class="pt-3 border-top border-secondary-subtle d-flex flex-column flex-sm-row align-items-center justify-content-between gap-3">
-                <a href="{{ $backUrl }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.href) : true;" class="w-100 w-sm-auto px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border border-secondary-subtle rounded-3 shadow-sm text-center cursor-pointer">
+                <button type="button" data-href="{{ $backUrl }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.dataset.href) : (window.location.assign(this.dataset.href), false);" class="w-100 w-sm-auto px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border border-secondary-subtle rounded-3 shadow-sm text-center cursor-pointer">
                     <i class="fa-solid fa-arrow-left me-2 text-body-secondary"></i> Batal & Kembali
-                </a>
+                </button>
 
                 <div class="d-flex align-items-center gap-3 w-100 w-sm-auto">
                     <button type="reset" class="w-100 w-sm-auto px-3 py-2 fs-sm fw-medium text-body-secondary bg-body-tertiary rounded-3 cursor-pointer">

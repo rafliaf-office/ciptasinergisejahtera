@@ -19,7 +19,7 @@
     </div>
 
     <!-- 2. KPI Summary Stats Cards (Tailwind Light Design) -->
-    <div class="d-grid bs-cols-1 bs-sm-cols-2 bs-lg-cols-4 gap-3">
+    <div class="d-grid bs-cols-1 bs-sm-cols-2 bs-lg-cols-3 gap-3">
         <!-- Card 1: Kontainer Aktif -->
         <div class="bg-body rounded-3 p-3 border border-secondary-subtle shadow-sm">
             <div class="d-flex align-items-center justify-content-between mb-3">
@@ -54,18 +54,6 @@
             </div>
             <p id="stat-overdue" class="fs-2 fw-bold text-danger">2</p>
             <p class="fs-xs text-body-secondary mt-1">Invoice berstatus overdue</p>
-        </div>
-
-        <!-- Card 4: Total Pendapatan -->
-        <div class="bg-body rounded-3 p-3 border border-secondary-subtle shadow-sm">
-            <div class="d-flex align-items-center justify-content-between mb-3">
-                <span class="fs-xs fw-semibold text-uppercase text-body-secondary">Total Pendapatan</span>
-                <div class="w-10 h-10 surface-soft-amber text-warning rounded-3 d-flex align-items-center justify-content-center">
-                    <i class="fa-solid fa-file-invoice-dollar fs-6"></i>
-                </div>
-            </div>
-            <p id="stat-revenue" class="fs-2 fw-bold text-body">$75,700.00</p>
-            <p class="fs-xs text-body-secondary mt-1">Periode aktif berjalan</p>
         </div>
     </div>
 

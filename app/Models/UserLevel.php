@@ -57,6 +57,9 @@ class UserLevel extends Model
         if (str_starts_with($page, '/gate')) {
             return 'gate';
         }
+        if (str_starts_with($page, '/tally')) {
+            return 'tally';
+        }
         if (str_starts_with($page, '/manager')) {
             return 'manager';
         }

@@ -34,13 +34,13 @@
       @php
         $isSelected = $currentWarehouse && $currentWarehouse->warehouse_id == $wh->warehouse_id;
       @endphp
-      <a href="{{ route('super.warehouse.storage', ['warehouse_id' => $wh->warehouse_id]) }}" class="px-3 py-3 rounded-4 border fs-xs fw-bold text-nowrap d-flex align-items-center gap-2 flex-shrink-0 {{ $isSelected ? 'border btn-indigo border-primary-subtle text-white shadow-sm' : 'border bg-body border-secondary-subtle text-body-secondary' }}">
+      <button type="button" data-href="{{ route('super.warehouse.storage', ['warehouse_id' => $wh->warehouse_id]) }}" class="px-3 py-3 rounded-4 border fs-xs fw-bold text-nowrap d-flex align-items-center gap-2 flex-shrink-0 {{ $isSelected ? 'border btn-indigo border-primary-subtle text-white shadow-sm' : 'border bg-body border-secondary-subtle text-body-secondary' }}">
         <i class="fa-solid fa-warehouse {{ $isSelected ? 'text-white' : 'text-indigo' }}"></i>
         <span>{{ $wh->name }}</span>
         <span class="px-2 py-1 rounded-pill fs-2xs font-monospace {{ $isSelected ? 'bg-body text-white' : 'bg-body-tertiary text-body-secondary' }}">
           {{ $wh->code }}
         </span>
-      </a>
+      </button>
     @endforeach
   </div>
 

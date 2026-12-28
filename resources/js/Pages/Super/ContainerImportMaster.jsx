@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Link, useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
 
 function formatFileSize(bytes) {
@@ -12,9 +12,9 @@ function formatFileSize(bytes) {
 export default function ContainerImportMaster({
     title = 'Import Master Container',
     customers = [],
-    submitUrl = '/super/container/import',
-    templateUrl = '/super/container/template',
-    backUrl = '/super/container',
+    submitUrl = '/super/master-data/container/import',
+    templateUrl = '/super/master-data/container/template',
+    backUrl = '/super/master-data/container',
     dashboardUrl = '/super/dashboard',
 }) {
     const fileInputRef = useRef(null);
@@ -56,24 +56,7 @@ export default function ContainerImportMaster({
                 {/* Breadcrumb & Header */}
                 <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
                     <div>
-                        <nav aria-label="breadcrumb" className="mb-1">
-                            <ol className="breadcrumb mb-0 small fw-semibold">
-                                <li className="breadcrumb-item">
-                                    <Link href={dashboardUrl} className="text-decoration-none">
-                                        Dashboard
-                                    </Link>
-                                </li>
-                                <li className="breadcrumb-item">
-                                    <Link href={backUrl} className="text-decoration-none">
-                                        Master Container
-                                    </Link>
-                                </li>
-                                <li className="breadcrumb-item active text-warning" aria-current="page">
-                                    Import Data Container
-                                </li>
-                            </ol>
-                        </nav>
-                        <div className="d-flex align-items-center gap-3 mt-1">
+                        <div className="d-flex align-items-center gap-3">
                             <div
                                 className="rounded-3 bg-warning-subtle text-warning border border-warning-subtle d-inline-flex align-items-center justify-content-center shadow-sm flex-shrink-0"
                                 style={{ width: 44, height: 44 }}
@@ -90,20 +73,24 @@ export default function ContainerImportMaster({
                     </div>
 
                     <div className="d-flex align-items-center gap-2">
-                        <a
-                            href={templateUrl}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                window.location.assign(templateUrl);
+                            }}
                             className="btn btn-outline-warning btn-sm rounded-3 px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2"
                         >
                             <i className="fa-solid fa-download" />
                             <span>Unduh Template Master</span>
-                        </a>
-                        <Link
-                            href={backUrl}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => router.visit(backUrl)}
                             className="btn btn-outline-secondary btn-sm rounded-3 px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2"
                         >
                             <i className="fa-solid fa-arrow-left" />
                             <span>Kembali</span>
-                        </Link>
+                        </button>
                     </div>
                 </div>
 
@@ -329,12 +316,13 @@ export default function ContainerImportMaster({
 
                                 {/* Footer Actions */}
                                 <div className="pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-2">
-                                    <Link
-                                        href={backUrl}
+                                    <button
+                                        type="button"
+                                        onClick={() => router.visit(backUrl)}
                                         className="btn btn-light border btn-sm rounded-3 px-3 py-2 fw-semibold"
                                     >
                                         Batal
-                                    </Link>
+                                    </button>
                                     <button
                                         type="submit"
                                         disabled={form.processing || !form.data.file}

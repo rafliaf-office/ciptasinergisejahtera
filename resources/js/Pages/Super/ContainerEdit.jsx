@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Link, router, useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
 
 const STATUS_OPTIONS = [
@@ -19,8 +19,8 @@ export default function ContainerEdit({
     ownerships = [],
     customersList = [],
     updateUrl = '',
-    detailUrl = '/super/container',
-    backUrl = '/super/container',
+    detailUrl = '/super/master-data/container',
+    backUrl = '/super/master-data/container',
 }) {
     const form = useForm({
         container_number: container.container_number || '',
@@ -92,19 +92,6 @@ export default function ContainerEdit({
                 {/* 1. Breadcrumb & Realtime Action Buttons */}
                 <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-md-between gap-3">
                     <div>
-                        <div className="d-flex align-items-center gap-2 fs-xs text-body-secondary mb-1 flex-wrap">
-                            <span>Data Master</span>
-                            <span className="opacity-50">/</span>
-                            <Link href={backUrl} className="text-decoration-none text-indigo fw-medium">
-                                Kontainer
-                            </Link>
-                            <span className="opacity-50">/</span>
-                            <Link href={detailUrl} className="text-decoration-none text-indigo fw-medium">
-                                Detil
-                            </Link>
-                            <span className="opacity-50">/</span>
-                            <span className="fw-semibold text-body">Edit</span>
-                        </div>
                         <h1 className="fs-3 fw-bold text-body mb-0 d-flex align-items-center gap-2 flex-wrap">
                             <span>Edit Kontainer:</span>
                             <span className="font-monospace text-indigo">
@@ -460,12 +447,13 @@ export default function ContainerEdit({
                             {form.isDirty ? 'Ada perubahan yang belum disimpan.' : 'Semua data sudah tersinkronisasi.'}
                         </span>
                         <div className="d-flex align-items-center gap-2">
-                            <Link
-                                href={detailUrl}
+                            <button
+                                type="button"
+                                onClick={() => router.visit(detailUrl)}
                                 className="btn btn-sm btn-outline-secondary rounded-3 px-3 py-2 fs-xs fw-semibold"
                             >
                                 Batal
-                            </Link>
+                            </button>
                             <button
                                 type="submit"
                                 disabled={form.processing}

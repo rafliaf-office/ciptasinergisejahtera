@@ -128,11 +128,14 @@ export default function WashingExportMenu({
                     <div className="px-2 py-1 fs-2xs fw-bold text-uppercase text-success">
                         Export Excel (.xlsx)
                     </div>
-                    <a
+                    <button
+                        type="button"
                         id="btn-export-washing-excel-no-img"
-                        href={buildUrl(excelBaseUrl, false, false)}
-                        onClick={() => setIsOpen(false)}
-                        className="d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
+                        onClick={() => {
+                            setIsOpen(false);
+                            window.location.assign(buildUrl(excelBaseUrl, false, false));
+                        }}
+                        className="w-100 border-0 bg-transparent text-start d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
                     >
                         <span className="d-inline-flex align-items-center gap-2">
                             <i className="fa-solid fa-file-excel text-success w-4 text-center"></i>
@@ -141,12 +144,15 @@ export default function WashingExportMenu({
                         <span className="badge rounded-pill bg-secondary-subtle text-secondary-emphasis fw-semibold">
                             Tanpa Tarif
                         </span>
-                    </a>
-                    <a
+                    </button>
+                    <button
+                        type="button"
                         id="btn-export-washing-excel-no-img-tariff"
-                        href={buildUrl(excelBaseUrl, false, true)}
-                        onClick={() => setIsOpen(false)}
-                        className="d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
+                        onClick={() => {
+                            setIsOpen(false);
+                            window.location.assign(buildUrl(excelBaseUrl, false, true));
+                        }}
+                        className="w-100 border-0 bg-transparent text-start d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
                     >
                         <span className="d-inline-flex align-items-center gap-2">
                             <i className="fa-solid fa-file-invoice-dollar text-success w-4 text-center"></i>
@@ -155,12 +161,15 @@ export default function WashingExportMenu({
                         <span className="badge rounded-pill bg-success-subtle text-success border border-success-subtle fw-semibold">
                             Dengan Tarif
                         </span>
-                    </a>
-                    <a
+                    </button>
+                    <button
+                        type="button"
                         id="btn-export-washing-excel-with-img"
-                        href={buildUrl(excelBaseUrl, true, false)}
-                        onClick={() => setIsOpen(false)}
-                        className="d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
+                        onClick={() => {
+                            setIsOpen(false);
+                            window.location.assign(buildUrl(excelBaseUrl, true, false));
+                        }}
+                        className="w-100 border-0 bg-transparent text-start d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
                     >
                         <span className="d-inline-flex align-items-center gap-2">
                             <i className="fa-solid fa-images text-success w-4 text-center"></i>
@@ -169,12 +178,15 @@ export default function WashingExportMenu({
                         <span className="badge rounded-pill bg-secondary-subtle text-secondary-emphasis fw-semibold">
                             Tanpa Tarif
                         </span>
-                    </a>
-                    <a
+                    </button>
+                    <button
+                        type="button"
                         id="btn-export-washing-excel-with-img-tariff"
-                        href={buildUrl(excelBaseUrl, true, true)}
-                        onClick={() => setIsOpen(false)}
-                        className="d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
+                        onClick={() => {
+                            setIsOpen(false);
+                            window.location.assign(buildUrl(excelBaseUrl, true, true));
+                        }}
+                        className="w-100 border-0 bg-transparent text-start d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
                     >
                         <span className="d-inline-flex align-items-center gap-2">
                             <i className="fa-solid fa-images text-success w-4 text-center"></i>
@@ -183,18 +195,21 @@ export default function WashingExportMenu({
                         <span className="badge rounded-pill bg-success-subtle text-success border border-success-subtle fw-semibold">
                             Dengan Tarif
                         </span>
-                    </a>
+                    </button>
 
                     <div className="my-2 border-top border-secondary-subtle"></div>
 
                     <div className="px-2 py-1 fs-2xs fw-bold text-uppercase text-danger">
                         Export PDF (.pdf)
                     </div>
-                    <a
+                    <button
+                        type="button"
                         id="btn-export-washing-pdf-no-img"
-                        href={buildUrl(pdfBaseUrl, false, false)}
-                        onClick={() => setIsOpen(false)}
-                        className="d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
+                        onClick={() => {
+                            setIsOpen(false);
+                            window.location.assign(buildUrl(pdfBaseUrl, false, false));
+                        }}
+                        className="w-100 border-0 bg-transparent text-start d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
                     >
                         <span className="d-inline-flex align-items-center gap-2">
                             <i className="fa-solid fa-file-pdf text-danger w-4 text-center"></i>
@@ -203,12 +218,15 @@ export default function WashingExportMenu({
                         <span className="badge rounded-pill bg-secondary-subtle text-secondary-emphasis fw-semibold">
                             Tanpa Tarif
                         </span>
-                    </a>
-                    <a
+                    </button>
+                    <button
+                        type="button"
                         id="btn-export-washing-pdf-no-img-tariff"
-                        href={buildUrl(pdfBaseUrl, false, true)}
-                        onClick={() => setIsOpen(false)}
-                        className="d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
+                        onClick={() => {
+                            setIsOpen(false);
+                            window.location.assign(buildUrl(pdfBaseUrl, false, true));
+                        }}
+                        className="w-100 border-0 bg-transparent text-start d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
                     >
                         <span className="d-inline-flex align-items-center gap-2">
                             <i className="fa-solid fa-file-invoice-dollar text-danger w-4 text-center"></i>
@@ -217,12 +235,15 @@ export default function WashingExportMenu({
                         <span className="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle fw-semibold">
                             Dengan Tarif
                         </span>
-                    </a>
-                    <a
+                    </button>
+                    <button
+                        type="button"
                         id="btn-export-washing-pdf-with-img"
-                        href={buildUrl(pdfBaseUrl, true, false)}
-                        onClick={() => setIsOpen(false)}
-                        className="d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
+                        onClick={() => {
+                            setIsOpen(false);
+                            window.location.assign(buildUrl(pdfBaseUrl, true, false));
+                        }}
+                        className="w-100 border-0 bg-transparent text-start d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
                     >
                         <span className="d-inline-flex align-items-center gap-2">
                             <i className="fa-solid fa-photo-film text-danger w-4 text-center"></i>
@@ -231,12 +252,15 @@ export default function WashingExportMenu({
                         <span className="badge rounded-pill bg-secondary-subtle text-secondary-emphasis fw-semibold">
                             Tanpa Tarif
                         </span>
-                    </a>
-                    <a
+                    </button>
+                    <button
+                        type="button"
                         id="btn-export-washing-pdf-with-img-tariff"
-                        href={buildUrl(pdfBaseUrl, true, true)}
-                        onClick={() => setIsOpen(false)}
-                        className="d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
+                        onClick={() => {
+                            setIsOpen(false);
+                            window.location.assign(buildUrl(pdfBaseUrl, true, true));
+                        }}
+                        className="w-100 border-0 bg-transparent text-start d-flex align-items-center justify-content-between gap-2 px-2 py-2 fs-xs fw-medium text-body-secondary rounded-3 text-decoration-none"
                     >
                         <span className="d-inline-flex align-items-center gap-2">
                             <i className="fa-solid fa-photo-film text-danger w-4 text-center"></i>
@@ -245,7 +269,7 @@ export default function WashingExportMenu({
                         <span className="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle fw-semibold">
                             Dengan Tarif
                         </span>
-                    </a>
+                    </button>
                 </div>
             )}
         </div>

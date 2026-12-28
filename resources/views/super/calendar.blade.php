@@ -57,10 +57,10 @@
             </form>
 
             <!-- Export CSV -->
-            <a href="{{ route('super.calendar_export') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-medium text-success surface-soft-emerald border border-success-subtle rounded-3 shadow-sm cursor-pointer" title="Export Jadwal ke CSV">
+            <button type="button" data-href="{{ route('super.calendar_export') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-medium text-success surface-soft-emerald border border-success-subtle rounded-3 shadow-sm cursor-pointer" title="Export Jadwal ke CSV">
                 <i class="fa-solid fa-file-csv text-success"></i>
                 <span class="d-none d-sm-inline">Export CSV</span>
-            </a>
+            </button>
 
             <!-- Tombol Tambah Jadwal Baru -->
             <button type="button" onclick="openAddEventModal()" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-white btn-indigo rounded-3 shadow-sm shadow-indigo-200 cursor-pointer">
@@ -181,10 +181,10 @@
                 <i class="fa-solid fa-chevron-right fs-xs"></i>
             </a>
 
-            <a href="{{ route('super.calendar', ['year' => date('Y'), 'month' => date('n'), 'category' => $selectedCategory, 'customer' => $selectedCustomer, 'view' => $selectedView]) }}" class="ms-2 d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold rounded-3 border border-secondary-subtle bg-body-tertiary text-body-secondary shadow-sm">
+            <button type="button" data-href="{{ route('super.calendar', ['year' => date('Y'), 'month' => date('n'), 'category' => $selectedCategory, 'customer' => $selectedCustomer, 'view' => $selectedView]) }}" class="ms-2 d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold rounded-3 border border-secondary-subtle bg-body-tertiary text-body-secondary shadow-sm">
                 <i class="fa-solid fa-rotate-left fs-2xs"></i>
                 <span>Hari Ini</span>
-            </a>
+            </button>
         </div>
 
         <!-- View Switcher Tabs (Bulan, Minggu, Hari, Agenda List) -->
@@ -562,9 +562,9 @@
                         <p class="fs-xs text-indigo mt-1">Sinkronkan jadwal receiving dan delivery dengan antrean gate RFID depo secara otomatis.</p>
                     </div>
                     <div class="pt-2">
-                        <a href="{{ route('super.container_receiving') }}" class="d-inline-flex align-items-center justify-content-center w-100 px-3 py-2 fs-xs fw-semibold text-indigo bg-body rounded-3 shadow-sm">
+                        <button type="button" data-href="{{ route('super.container_receiving') }}" class="border-0 d-inline-flex align-items-center justify-content-center w-100 px-3 py-2 fs-xs fw-semibold text-indigo bg-body rounded-3 shadow-sm">
                             Buka Gate In / Receiving <i class="fa-solid fa-arrow-right ms-2 fs-2xs"></i>
-                        </a>
+                        </button>
                     </div>
                 </div>
                 <div class="position-absolute -right-6 -bottom-6 w-24 h-24 bg-body rounded-pill blur-xl pe-none"></div>

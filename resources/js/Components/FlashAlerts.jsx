@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 
 const TOAST_DURATION_EDIT_DELETE_MS = 60 * 60 * 1000; // 1 jam
 const TOAST_DURATION_CREATE_MS = 10 * 60 * 1000;      // 10 menit
@@ -219,13 +219,14 @@ export default function FlashAlerts() {
                             <div>{item.message}</div>
                             {item.edit_container_url && (
                                 <div className="mt-2 pt-2 border-top">
-                                    <a
-                                        href={item.edit_container_url}
+                                    <button
+                                        type="button"
+                                        onClick={() => router.visit(item.edit_container_url)}
                                         className="btn btn-success btn-sm d-inline-flex align-items-center gap-1 fs-2xs fw-semibold"
                                     >
                                         <i className="fa-solid fa-map-location-dot" aria-hidden="true"></i>
                                         <span>Input Posisi Yard {item.edit_container_number}</span>
-                                    </a>
+                                    </button>
                                 </div>
                             )}
                             {item.eir_delivery_id && (
@@ -245,13 +246,16 @@ export default function FlashAlerts() {
                                         <i className="fa-solid fa-eye me-1" aria-hidden="true"></i>
                                         Preview EIR
                                     </button>
-                                    <a
-                                        href={`/super/container/delivery/${item.eir_delivery_id}/pdf`}
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            window.location.assign(`/super/container/delivery/${item.eir_delivery_id}/pdf`);
+                                        }}
                                         className="btn btn-danger btn-sm fs-2xs fw-semibold"
                                     >
                                         <i className="fa-solid fa-file-pdf me-1" aria-hidden="true"></i>
                                         Export PDF
-                                    </a>
+                                    </button>
                                 </div>
                             )}
                         </div>

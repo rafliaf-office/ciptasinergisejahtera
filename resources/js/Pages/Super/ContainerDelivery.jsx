@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
+import TablePagination from '../../Components/TablePagination';
 import ReactHtmlMount from '../../Components/ReactHtmlMount';
 
 export default function ContainerDelivery({
@@ -187,34 +188,42 @@ export default function ContainerDelivery({
 
                     {/* Quick Actions */}
                     <div className="d-flex flex-wrap align-items-center gap-2">
-                        <a
-                            href="/super/container/delivery/create"
-                            className="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-white bg-success rounded-3 shadow-sm"
+                        <button
+                            type="button"
+                            onClick={() => router.visit('/super/container/delivery/create')}
+                            className="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-white bg-success border-0 rounded-3 shadow-sm"
                         >
                             <i className="fa-solid fa-plus" aria-hidden="true"></i>
                             <span>Catat Delivery Baru</span>
-                        </a>
-                        <a
-                            href="/super/container/movement/import?type=delivery"
-                            className="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-success surface-soft-emerald border-success-subtle rounded-3 shadow-sm cursor-pointer"
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => router.visit('/super/container/movement/import?type=delivery')}
+                            className="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-semibold text-success surface-soft-emerald border border-success-subtle rounded-3 shadow-sm cursor-pointer"
                         >
                             <i className="fa-solid fa-file-arrow-up text-success" aria-hidden="true"></i>
                             <span>Import Excel Delivery</span>
-                        </a>
-                        <a
-                            href="/super/container/delivery/template"
-                            className="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border-secondary-subtle rounded-3 shadow-sm"
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                window.location.assign('/super/container/delivery/template');
+                            }}
+                            className="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border border-secondary-subtle rounded-3 shadow-sm"
                         >
                             <i className="fa-solid fa-download text-success" aria-hidden="true"></i>
                             <span>Template Excel</span>
-                        </a>
-                        <a
-                            href="/super/container/delivery/export"
-                            className="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border-secondary-subtle rounded-3 shadow-sm"
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                window.location.assign('/super/container/delivery/export');
+                            }}
+                            className="d-inline-flex align-items-center gap-2 px-3 py-2 fs-sm fw-medium text-body-secondary bg-body border border-secondary-subtle rounded-3 shadow-sm"
                         >
                             <i className="fa-solid fa-file-excel text-success" aria-hidden="true"></i>
                             <span>Export Excel</span>
-                        </a>
+                        </button>
                     </div>
                 </div>
 
@@ -588,15 +597,14 @@ export default function ContainerDelivery({
                                                 </td>
                                                 <td className="text-nowrap py-3 ps-3 pe-3 text-end">
                                                     <div className="d-flex align-items-center justify-content-end gap-2">
-                                                        <a
-                                                            href={`/super/container/delivery/${encodeURIComponent(
-                                                                delId
-                                                            )}/detail`}
-                                                            className="p-2 text-success rounded-3"
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => router.visit(`/super/container/delivery/${encodeURIComponent(delId)}/detail`)}
+                                                            className="p-2 text-success border-0 bg-transparent rounded-3"
                                                             title="Lihat Detail Transaksi DO"
                                                         >
                                                             <i className="fa-solid fa-eye fs-xs" aria-hidden="true"></i>
-                                                        </a>
+                                                        </button>
                                                         <button
                                                             type="button"
                                                             onClick={() =>
@@ -615,18 +623,19 @@ export default function ContainerDelivery({
                                                                 aria-hidden="true"
                                                             ></i>
                                                         </button>
-                                                        <a
-                                                            href={`/super/container/delivery/${encodeURIComponent(
-                                                                delId
-                                                            )}/pdf`}
-                                                            className="p-2 text-danger rounded-3"
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                window.location.assign(`/super/container/delivery/${encodeURIComponent(delId)}/pdf`);
+                                                            }}
+                                                            className="p-2 text-danger border-0 bg-transparent rounded-3"
                                                             title="Export EIR PDF Delivery"
                                                         >
                                                             <i
                                                                 className="fa-solid fa-file-pdf fs-xs"
                                                                 aria-hidden="true"
                                                             ></i>
-                                                        </a>
+                                                        </button>
                                                     </div>
                                                 </td>
                                             </tr>
@@ -673,27 +682,11 @@ export default function ContainerDelivery({
                         </div>
 
                         <div className="d-flex flex-wrap align-items-center gap-3">
-                            <div className="d-flex align-items-center gap-1">
-                                <button
-                                    type="button"
-                                    disabled={safePage <= 1}
-                                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                    className="px-2 py-1 fs-xs rounded-2 border-secondary-subtle text-body-secondary bg-body cursor-pointer"
-                                >
-                                    &lt;
-                                </button>
-                                <span className="px-2 py-1 fs-xs fw-bold rounded-2 border-success-subtle text-success surface-soft-emerald">
-                                    {safePage} / {totalPages}
-                                </span>
-                                <button
-                                    type="button"
-                                    disabled={safePage >= totalPages}
-                                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                    className="px-2 py-1 fs-xs rounded-2 border-secondary-subtle text-body-secondary bg-body cursor-pointer"
-                                >
-                                    &gt;
-                                </button>
-                            </div>
+                            <TablePagination
+                                currentPage={safePage}
+                                totalPages={totalPages}
+                                onPageChange={setCurrentPage}
+                            />
 
                             <select
                                 value={pageSize >= 999999 ? 'all' : String(pageSize)}

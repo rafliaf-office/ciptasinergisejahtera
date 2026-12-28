@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
+import TablePagination from '../../Components/TablePagination';
 
 function buildPageNumbers(currentPage, totalPages) {
     if (totalPages <= 7) {
@@ -30,9 +31,9 @@ export default function ContainerImportCheck({
     defaultCustomerId = '',
     rows = [],
     summary = { total: 0, new: 0, exists: 0, duplicate_in_file: 0, invalid: 0 },
-    commitUrl = '/super/container/import/commit',
-    backUrl = '/super/container/import',
-    masterUrl = '/super/container',
+    commitUrl = '/super/master-data/container/import/commit',
+    backUrl = '/super/master-data/container/import',
+    masterUrl = '/super/master-data/container',
 }) {
     const defaultSelected = useMemo(() => {
         return rows
@@ -288,20 +289,22 @@ export default function ContainerImportCheck({
                     </div>
 
                     <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
-                        <Link
-                            href={backUrl}
+                        <button
+                            type="button"
+                            onClick={() => router.visit(backUrl)}
                             className="btn btn-sm btn-outline-secondary rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2"
                         >
                             <i className="fa-solid fa-arrow-left fs-xs" />
                             <span>Unggah Ulang</span>
-                        </Link>
-                        <Link
-                            href={masterUrl}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => router.visit(masterUrl)}
                             className="btn btn-sm btn-light border rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2"
                         >
                             <i className="fa-solid fa-xmark fs-xs" />
                             <span>Batal</span>
-                        </Link>
+                        </button>
                         <button
                             type="button"
                             disabled={committing || selectedIds.length === 0}
@@ -901,76 +904,11 @@ export default function ContainerImportCheck({
                                 </span>
                             </div>
 
-                            <nav aria-label="Pagination preview import master">
-                                <ul className="pagination pagination-sm mb-0 flex-wrap justify-content-center">
-                                    <li className={`page-item ${safePage <= 1 ? 'disabled' : ''}`}>
-                                        <button
-                                            type="button"
-                                            className="page-link"
-                                            onClick={() => setCurrentPage(1)}
-                                            disabled={safePage <= 1}
-                                            title="Halaman Pertama"
-                                        >
-                                            &laquo;
-                                        </button>
-                                    </li>
-                                    <li className={`page-item ${safePage <= 1 ? 'disabled' : ''}`}>
-                                        <button
-                                            type="button"
-                                            className="page-link"
-                                            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                            disabled={safePage <= 1}
-                                            title="Sebelumnya"
-                                        >
-                                            &lsaquo;
-                                        </button>
-                                    </li>
-
-                                    {pageNumbers.map((item) => {
-                                        if (typeof item === 'string') {
-                                            return (
-                                                <li key={item} className="page-item disabled">
-                                                    <span className="page-link">…</span>
-                                                </li>
-                                            );
-                                        }
-                                        return (
-                                            <li key={item} className={`page-item ${safePage === item ? 'active' : ''}`}>
-                                                <button
-                                                    type="button"
-                                                    className="page-link"
-                                                    onClick={() => setCurrentPage(item)}
-                                                >
-                                                    {item}
-                                                </button>
-                                            </li>
-                                        );
-                                    })}
-
-                                    <li className={`page-item ${safePage >= totalPages ? 'disabled' : ''}`}>
-                                        <button
-                                            type="button"
-                                            className="page-link"
-                                            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                            disabled={safePage >= totalPages}
-                                            title="Berikutnya"
-                                        >
-                                            &rsaquo;
-                                        </button>
-                                    </li>
-                                    <li className={`page-item ${safePage >= totalPages ? 'disabled' : ''}`}>
-                                        <button
-                                            type="button"
-                                            className="page-link"
-                                            onClick={() => setCurrentPage(totalPages)}
-                                            disabled={safePage >= totalPages}
-                                            title="Halaman Terakhir"
-                                        >
-                                            &raquo;
-                                        </button>
-                                    </li>
-                                </ul>
-                            </nav>
+                            <TablePagination
+                                currentPage={safePage}
+                                totalPages={totalPages}
+                                onPageChange={setCurrentPage}
+                            />
                         </div>
                     )}
                 </div>

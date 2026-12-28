@@ -16,18 +16,18 @@
       <p class="fs-sm text-body-secondary mt-1">Monitoring inventaris barang, okupansi kapasitas rak, kontrak sewa gudang, dan mutasi barang.</p>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
-      <a href="{{ route('super.warehouse.items') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 btn-indigo text-white fs-xs fw-semibold shadow-sm">
+      <button type="button" data-href="{{ route('super.warehouse.items') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 btn-indigo text-white fs-xs fw-semibold shadow-sm">
         <i class="fa-solid fa-boxes-packing"></i>
         <span>Kelola Barang</span>
-      </a>
-      <a href="{{ route('super.warehouse.movements') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fs-xs fw-semibold shadow-sm">
+      </button>
+      <button type="button" data-href="{{ route('super.warehouse.movements') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fs-xs fw-semibold shadow-sm">
         <i class="fa-solid fa-truck-ramp-box text-indigo"></i>
         <span>Catat Inbound / Outbound</span>
-      </a>
-      <a href="{{ route('super.warehouse.leases') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fs-xs fw-semibold shadow-sm">
+      </button>
+      <button type="button" data-href="{{ route('super.warehouse.leases') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fs-xs fw-semibold shadow-sm">
         <i class="fa-solid fa-file-signature text-success"></i>
         <span>Sewa Gudang</span>
-      </a>
+      </button>
     </div>
   </div>
 
@@ -210,10 +210,10 @@
           <h2 class="fs-sm fw-bold text-body">Fasilitas Gudang & Kapasitas Terpasang</h2>
           <p class="fs-xs text-body-secondary">Status fasilitas pergudangan aktif dan utilisasi kapasitas</p>
         </div>
-        <a href="{{ route('super.warehouse.storage') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 surface-soft-indigo text-indigo fs-xs fw-semibold">
+        <button type="button" data-href="{{ route('super.warehouse.storage') }}" class="border-0 d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 surface-soft-indigo text-indigo fs-xs fw-semibold">
           <i class="fa-solid fa-cubes-stacked"></i>
           <span>Visual Denah Rak</span>
-        </a>
+        </button>
       </div>
 
       <div class="d-grid bs-cols-1 bs-md-cols-2 gap-3">

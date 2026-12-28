@@ -222,6 +222,7 @@ class AuthController extends Controller
             return match ($levelSlug) {
                 'superadmin', 'super-admin', 'direktur' => '/super/dashboard',
                 'gate' => '/gate/dashboard',
+                'tally' => '/tally/dashboard',
                 'manager', 'supervisor' => '/manager/dashboard',
                 'customer' => '/customer/dashboard',
                 default => '/admin/dashboard',
@@ -233,6 +234,9 @@ class AuthController extends Controller
         }
         if ($user->hasRole('gate')) {
             return '/gate/dashboard';
+        }
+        if ($user->hasRole('tally')) {
+            return '/tally/dashboard';
         }
         if ($user->hasRole('manager')) {
             return '/manager/dashboard';

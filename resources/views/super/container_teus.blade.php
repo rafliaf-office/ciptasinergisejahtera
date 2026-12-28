@@ -8,7 +8,7 @@
             <div class="d-flex align-items-center gap-2 fs-xs fw-semibold text-body-secondary mb-1">
                 <a href="{{ route('super.dashboard') }}" class="">Dashboard</a>
                 <i class="fa-solid fa-chevron-right fs-2xs"></i>
-                <a href="{{ route('super.container') }}" class="">Kontainer</a>
+                <a href="{{ route('super.master_data.container') }}" class="">Kontainer</a>
                 <i class="fa-solid fa-chevron-right fs-2xs"></i>
                 <span class="text-indigo">Setelan TEUs & Kapasitas Depo</span>
             </div>
@@ -25,10 +25,10 @@
 
         <!-- Action Buttons -->
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('super.container_yard') }}" class="px-3 py-2 rounded-3 border border-secondary-subtle bg-body text-body-secondary fw-semibold fs-xs d-flex align-items-center gap-2">
+            <button type="button" data-href="{{ route('super.container_yard') }}" class="px-3 py-2 rounded-3 border border-secondary-subtle bg-body text-body-secondary fw-semibold fs-xs d-flex align-items-center gap-2">
                 <i class="fa-solid fa-cubes-stacked fs-xs text-warning"></i>
                 <span>Yard Map & Blok</span>
-            </a>
+            </button>
             <button type="button" onclick="openAddTypeModal()" class="px-3 py-2 rounded-3 btn-indigo text-white fw-semibold fs-xs d-flex align-items-center gap-2 shadow shadow-indigo-500/20">
                 <i class="fa-solid fa-plus fs-xs"></i>
                 <span>Tambah Tipe Kontainer</span>

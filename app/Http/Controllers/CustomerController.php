@@ -250,7 +250,7 @@ class CustomerController extends Controller
             ->where('customer_id', $customer->customer_id)
             ->findOrFail($id);
 
-        $movements = ContainerLolo::where('container_id', $container->container_id)
+        $movements = ContainerLolo::forContainer((int) $container->container_id)
             ->orderByDesc('tanggal_shift')
             ->orderByDesc('lolo_id')
             ->get();
@@ -475,7 +475,7 @@ class CustomerController extends Controller
         $container = Container::where('customer_id', $customer->customer_id)->findOrFail($id);
         $containerNum = $container->container_number;
 
-        if (ContainerLolo::where('container_id', $container->container_id)->exists()) {
+        if (ContainerLolo::forContainer((int) $container->container_id)->exists()) {
             return redirect()->route('customer.containers')
                 ->with('error', "Kontainer {$containerNum} tidak dapat dihapus karena sudah memiliki riwayat transaksi Receiving / Delivery.");
         }

@@ -1,20 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import AuthLoadingOverlay from '../Components/AuthLoadingOverlay';
 import FlashAlerts from '../Components/FlashAlerts';
 import FilePreviewModal from '../Components/FilePreviewModal';
+import AppBreadcrumb from '../Components/AppBreadcrumb';
 
 // Routes already powered by Inertia + React
 const INERTIA_PATHS = new Set([
     '/super/dashboard',
-    '/super/container',
+    '/super/master-data/container',
     '/super/container/stock',
-    '/super/container/lolo',
-    '/super/container/lolo/create',
+    '/super/transaction/lolo',
+    '/super/transaction/lolo/create',
     '/super/container/receiving',
     '/super/container/delivery',
     '/super/container/yard',
-    '/super/container/occupancy',
     '/super/customer',
 ]);
 
@@ -34,9 +34,146 @@ function SmartNavLink({ href, isActive, className, children, title }) {
     );
 }
 
-export default function SuperLayout({ title, children }) {
-    const { auth, current_url } = usePage().props;
+export default function SuperLayout({ title, breadcrumbs = null, children }) {
+    const { auth, csrf_token, current_url, pending_gate_approvals_count = 0, unread_notifications_count = 0 } = usePage().props;
     const pathname = (current_url || (typeof window !== 'undefined' ? window.location.pathname : '/super/dashboard')).split('?')[0];
+
+    const [notifOpen, setNotifOpen] = useState(false);
+    const [notifCount, setNotifCount] = useState(Number(unread_notifications_count || 0));
+    const [notifItems, setNotifItems] = useState([]);
+    const [notifLoading, setNotifLoading] = useState(false);
+    const notifWrapperRef = React.useRef(null);
+
+    useEffect(() => {
+        setNotifCount(Number(unread_notifications_count || 0));
+    }, [unread_notifications_count]);
+
+    const fetchNotifSummary = async (showSpinner = false) => {
+        if (showSpinner) setNotifLoading(true);
+        try {
+            const res = await fetch('/super/notifications/summary', {
+                headers: { Accept: 'application/json' },
+            });
+            if (res.ok) {
+                const json = await res.json();
+                setNotifCount(Number(json?.unread_count ?? 0));
+                if (Array.isArray(json?.recent)) {
+                    setNotifItems(json.recent);
+                }
+            }
+        } catch (e) {
+            // Silent fail for background poll
+        } finally {
+            if (showSpinner) setNotifLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        const handleSync = (e) => {
+            if (e?.detail && typeof e.detail.unread_count === 'number') {
+                setNotifCount(e.detail.unread_count);
+            }
+        };
+        window.addEventListener('app:notifications-updated', handleSync);
+        const timer = setInterval(() => {
+            if (document.visibilityState === 'visible') {
+                fetchNotifSummary(false);
+            }
+        }, 30000);
+        return () => {
+            window.removeEventListener('app:notifications-updated', handleSync);
+            clearInterval(timer);
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!notifOpen) return undefined;
+        const onClickOutside = (e) => {
+            if (notifWrapperRef.current && !notifWrapperRef.current.contains(e.target)) {
+                setNotifOpen(false);
+            }
+        };
+        const onKey = (e) => {
+            if (e.key === 'Escape') setNotifOpen(false);
+        };
+        document.addEventListener('mousedown', onClickOutside);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onClickOutside);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [notifOpen]);
+
+    const handleBellToggle = () => {
+        const nextOpen = !notifOpen;
+        setProfileOpen(false);
+        setNotifOpen(nextOpen);
+        if (nextOpen) {
+            fetchNotifSummary(true);
+        }
+    };
+
+    const handleNotifMarkAllRead = async () => {
+        try {
+            const res = await fetch('/super/notifications/read-all', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf_token || '',
+                },
+            });
+            if (res.ok) {
+                setNotifCount(0);
+                setNotifItems((prev) => prev.map((it) => ({ ...it, is_read: true })));
+                window.dispatchEvent(new CustomEvent('app:notifications-updated', { detail: { unread_count: 0 } }));
+            }
+        } catch (e) {}
+    };
+
+    const handleNotifItemClick = async (item) => {
+        setNotifOpen(false);
+        if (!item.is_read) {
+            try {
+                const res = await fetch(`/super/notifications/${item.id}/read`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': csrf_token || '',
+                    },
+                    body: JSON.stringify({ is_read: true }),
+                });
+                if (res.ok) {
+                    const json = await res.json();
+                    const nextCount = Number(json?.unread_count ?? Math.max(0, notifCount - 1));
+                    setNotifCount(nextCount);
+                    window.dispatchEvent(new CustomEvent('app:notifications-updated', { detail: { unread_count: nextCount } }));
+                }
+            } catch (e) {}
+        }
+        router.visit(item.target_url || '/super/notifications');
+    };
+
+    const getNotifActionBadge = (action) => {
+        switch (String(action || '').toLowerCase()) {
+            case 'insert':
+                return 'bg-success-subtle text-success border border-success-subtle';
+            case 'update':
+                return 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+            case 'delete':
+                return 'bg-danger-subtle text-danger border border-danger-subtle';
+            case 'restore':
+                return 'bg-info-subtle text-info-emphasis border border-info-subtle';
+            case 'import':
+                return 'surface-soft-indigo text-indigo border border-primary-subtle';
+            case 'approve':
+                return 'bg-success-subtle text-success border border-success-subtle';
+            case 'reject':
+                return 'bg-danger-subtle text-danger border border-danger-subtle';
+            default:
+                return 'bg-secondary-subtle text-body-secondary border border-secondary-subtle';
+        }
+    };
 
     const [isCollapsed, setIsCollapsed] = useState(() => {
         if (typeof window !== 'undefined') {
@@ -121,20 +258,24 @@ export default function SuperLayout({ title, children }) {
     };
 
     // Active section checks
-    const isMasterDataSection = pathname.startsWith('/super/master-data') || pathname === '/super/container';
-    const isContainerSection = pathname.startsWith('/super/container') && pathname !== '/super/container';
+    const isMasterDataSection = pathname.startsWith('/super/master-data');
+    const isTransaksiSection = pathname.startsWith('/super/transaction') && !pathname.startsWith('/super/transaction/lolo/report');
+    const isContainerSection = pathname.startsWith('/super/container');
     const isWarehouseSection = pathname.startsWith('/super/warehouse');
     const isCustomerSection = pathname.startsWith('/super/customer') || pathname.startsWith('/super/contract');
     const isFinanceSection = pathname.startsWith('/super/finance');
     const isUserSection = pathname.startsWith('/super/user');
+    const isReportsSection = pathname.startsWith('/super/reports') || pathname.startsWith('/super/transaction/lolo/report');
 
     const [openMenus, setOpenMenus] = useState({
         master_data: isMasterDataSection,
         container: isContainerSection,
         warehouse: isWarehouseSection,
+        transaksi: isTransaksiSection,
         customer: isCustomerSection,
         finance: isFinanceSection,
         user: isUserSection,
+        reports: isReportsSection,
     });
 
     useEffect(() => {
@@ -142,11 +283,13 @@ export default function SuperLayout({ title, children }) {
             master_data: isMasterDataSection,
             container: isContainerSection,
             warehouse: isWarehouseSection,
+            transaksi: isTransaksiSection,
             customer: isCustomerSection,
             finance: isFinanceSection,
             user: isUserSection,
+            reports: isReportsSection,
         });
-    }, [pathname, isMasterDataSection, isContainerSection, isWarehouseSection, isCustomerSection, isFinanceSection, isUserSection]);
+    }, [pathname, isMasterDataSection, isContainerSection, isWarehouseSection, isTransaksiSection, isCustomerSection, isFinanceSection, isUserSection, isReportsSection]);
 
     useEffect(() => {
         try {
@@ -179,9 +322,9 @@ export default function SuperLayout({ title, children }) {
             items: [
                 {
                     label: 'Kontainer',
-                    href: '/super/container',
+                    href: '/super/master-data/container',
                     icon: 'fa-solid fa-list-check',
-                    isActive: pathname === '/super/container',
+                    isActive: pathname.startsWith('/super/master-data/container'),
                 },
                 {
                     label: 'Komoditi',
@@ -198,64 +341,58 @@ export default function SuperLayout({ title, children }) {
             isActive: isContainerSection,
             items: [
                 {
-                    label: 'Size & Jenis Kontainer',
+                    label: 'MLO Kontainer',
+                    href: '/super/container/mlo',
+                    icon: 'fa-solid fa-ship',
+                    isActive: pathname.startsWith('/super/container/mlo'),
+                },
+                {
+                    label: 'Size Kontainer',
                     href: '/super/container/sizes',
                     icon: 'fa-solid fa-ruler-combined',
                     isActive: pathname.startsWith('/super/container/sizes') || pathname.startsWith('/super/container/types'),
                 },
                 {
-                    label: 'Kategori & Grade',
+                    label: 'Grade Kontainer',
+                    href: '/super/container/grades',
+                    icon: 'fa-solid fa-award',
+                    isActive: pathname.startsWith('/super/container/grades'),
+                },
+                {
+                    label: 'Kategori Kontainer',
                     href: '/super/container/categories',
                     icon: 'fa-solid fa-tags',
                     isActive: pathname.startsWith('/super/container/categories'),
                 },
                 {
-                    label: 'Stock Kontainer',
+                    label: 'Stok Kontainer',
                     href: '/super/container/stock',
                     icon: 'fa-solid fa-warehouse',
                     isActive: pathname === '/super/container/stock',
                 },
                 {
-                    label: 'Lolo',
-                    href: '/super/container/lolo',
-                    icon: 'fa-solid fa-truck-ramp-box',
-                    isActive: pathname === '/super/container/lolo',
+                    label: 'Washing Kontainer',
+                    href: '/super/container/washing',
+                    icon: 'fa-solid fa-soap',
+                    isActive: pathname.startsWith('/super/container/washing'),
                 },
                 {
-                    label: 'Tambah Lolo',
-                    href: '/super/container/lolo/create',
-                    icon: 'fa-solid fa-dolly',
-                    isActive: pathname === '/super/container/lolo/create',
-                },
-                {
-                    label: 'Report Harian (Shift)',
-                    href: '/super/container/report',
-                    icon: 'fa-solid fa-table-list',
-                    isActive: pathname.startsWith('/super/container/report'),
+                    label: 'Damage Kontainer',
+                    href: '/super/container/damage',
+                    icon: 'fa-solid fa-triangle-exclamation',
+                    isActive: pathname.startsWith('/super/container/damage'),
                 },
                 {
                     label: 'Yard Map & Block',
                     href: '/super/container/yard',
                     icon: 'fa-solid fa-cubes-stacked',
-                    isActive: pathname.startsWith('/super/container/yard') || pathname === '/super/container/occupancy',
+                    isActive: pathname.startsWith('/super/container/yard'),
                 },
                 {
                     label: 'Setelan TEUs & Kapasitas',
                     href: '/super/container/teus',
                     icon: 'fa-solid fa-sliders',
                     isActive: pathname.startsWith('/super/container/teus'),
-                },
-                {
-                    label: 'Container Washing',
-                    href: '/super/container/washing',
-                    icon: 'fa-solid fa-soap',
-                    isActive: pathname.startsWith('/super/container/washing'),
-                },
-                {
-                    label: 'Container Damage',
-                    href: '/super/container/damage',
-                    icon: 'fa-solid fa-triangle-exclamation',
-                    isActive: pathname.startsWith('/super/container/damage'),
                 },
             ],
         },
@@ -294,6 +431,35 @@ export default function SuperLayout({ title, children }) {
                     href: '/super/warehouse/movements',
                     icon: 'fa-solid fa-truck-ramp-box',
                     isActive: pathname.startsWith('/super/warehouse/movements'),
+                },
+            ],
+        },
+        {
+            key: 'transaksi',
+            label: 'Transaksi',
+            icon: 'fa-solid fa-arrow-right-arrow-left',
+            isActive: isTransaksiSection,
+            items: [
+                {
+                    label: 'Lolo',
+                    href: '/super/transaction/lolo',
+                    icon: 'fa-solid fa-truck-ramp-box',
+                    isActive:
+                        pathname === '/super/transaction/lolo' ||
+                        /^\/super\/transaction\/lolo\/\d+(\/edit)?$/.test(pathname),
+                },
+                {
+                    label: 'Tambah Lolo',
+                    href: '/super/transaction/lolo/create',
+                    icon: 'fa-solid fa-dolly',
+                    isActive: pathname === '/super/transaction/lolo/create',
+                },
+                {
+                    label: 'Approval Gate',
+                    href: '/super/transaction/gate-approvals',
+                    icon: 'fa-solid fa-user-check',
+                    isActive: pathname.startsWith('/super/transaction/gate-approvals'),
+                    badge: pending_gate_approvals_count > 0 ? pending_gate_approvals_count : null,
                 },
             ],
         },
@@ -435,6 +601,45 @@ export default function SuperLayout({ title, children }) {
         ],
     };
 
+    const reportsGroup = {
+        key: 'reports',
+        label: 'Laporan',
+        icon: 'fa-solid fa-chart-pie',
+        isActive: isReportsSection,
+        items: [
+            {
+                label: 'Ringkasan Laporan',
+                href: '/super/reports',
+                icon: 'fa-solid fa-chart-pie',
+                isActive: pathname === '/super/reports',
+            },
+            {
+                label: 'Laporan Harian Per Shift',
+                href: '/super/transaction/lolo/report',
+                icon: 'fa-solid fa-table-list',
+                isActive: pathname.startsWith('/super/transaction/lolo/report'),
+            },
+            {
+                label: 'Laporan Per Kapal',
+                href: '/super/reports/vessel',
+                icon: 'fa-solid fa-ship',
+                isActive: pathname.startsWith('/super/reports/vessel'),
+            },
+            {
+                label: 'Laporan Per MLO',
+                href: '/super/reports/mlo',
+                icon: 'fa-solid fa-building-flag',
+                isActive: pathname.startsWith('/super/reports/mlo'),
+            },
+            {
+                label: 'Laporan Early Stack FULL',
+                href: '/super/reports/early-stack-full',
+                icon: 'fa-solid fa-layer-group',
+                isActive: pathname.startsWith('/super/reports/early-stack-full'),
+            },
+        ],
+    };
+
     const renderNavGroup = (group) => {
         const isOpen = openMenus[group.key];
         const isFlyoutOpen = isCollapsed && hoveredGroup === group.key;
@@ -520,7 +725,12 @@ export default function SuperLayout({ title, children }) {
                                     }`}
                                     style={{ width: '0.375rem', height: '0.375rem' }}
                                 ></span>
-                                <span>{sub.label}</span>
+                                <span className="flex-grow-1">{sub.label}</span>
+                                {sub.badge ? (
+                                    <span className="badge rounded-pill bg-warning text-dark fw-bold" style={{ fontSize: '10px' }}>
+                                        {sub.badge}
+                                    </span>
+                                ) : null}
                             </SmartNavLink>
                         ))}
                     </div>
@@ -577,7 +787,12 @@ export default function SuperLayout({ title, children }) {
                                             style={{ width: '1rem' }}
                                             aria-hidden="true"
                                         ></i>
-                                        <span>{sub.label}</span>
+                                        <span className="flex-grow-1">{sub.label}</span>
+                                        {sub.badge ? (
+                                            <span className="badge rounded-pill bg-warning text-dark fw-bold" style={{ fontSize: '10px' }}>
+                                                {sub.badge}
+                                            </span>
+                                        ) : null}
                                     </SmartNavLink>
                                 ))}
                             </div>
@@ -727,23 +942,8 @@ export default function SuperLayout({ title, children }) {
                             {/* 4. Pengguna Dropdown */}
                             {renderNavGroup(userGroup)}
 
-                            {/* 5. Laporan */}
-                            <div className="position-relative">
-                                <SmartNavLink
-                                    href="/super/reports"
-                                    isActive={pathname.startsWith('/super/reports')}
-                                    className={`app-nav-link ${
-                                        isCollapsed ? 'justify-content-md-center px-md-0 py-md-2' : ''
-                                    } ${pathname.startsWith('/super/reports') ? 'active shadow-sm' : ''}`}
-                                >
-                                    <i
-                                        className="fa-solid fa-chart-pie fs-6 text-center flex-shrink-0"
-                                        style={{ width: '1.5rem' }}
-                                        aria-hidden="true"
-                                    ></i>
-                                    <span className={`text-truncate ${isCollapsed ? 'd-md-none' : ''}`}>Laporan</span>
-                                </SmartNavLink>
-                            </div>
+                            {/* 5. Laporan Dropdown */}
+                            {renderNavGroup(reportsGroup)}
                         </nav>
 
                         {/* Footer Settings Link */}
@@ -855,13 +1055,125 @@ export default function SuperLayout({ title, children }) {
                                 </span>
                             </button>
 
-                            <button
-                                type="button"
-                                className="btn btn-link text-body-secondary p-2 rounded-circle text-decoration-none"
-                                aria-label="Notifikasi"
-                            >
-                                <i className="fa-regular fa-bell fs-5" aria-hidden="true"></i>
-                            </button>
+                            <div className="position-relative" ref={notifWrapperRef}>
+                                <button
+                                    type="button"
+                                    aria-label="Notifikasi"
+                                    aria-expanded={notifOpen}
+                                    onClick={handleBellToggle}
+                                    className={`btn btn-link p-2 rounded-circle text-decoration-none position-relative ${
+                                        pathname === '/super/notifications' || notifOpen
+                                            ? 'text-primary bg-primary-subtle'
+                                            : 'text-body-secondary'
+                                    }`}
+                                >
+                                    <i className={`${notifCount > 0 ? 'fa-solid' : 'fa-regular'} fa-bell fs-5`} aria-hidden="true"></i>
+                                    {notifCount > 0 && (
+                                        <span
+                                            className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-2 border-body"
+                                            style={{ fontSize: '0.62rem', minWidth: '1.15rem', marginLeft: '-0.35rem', marginTop: '0.25rem' }}
+                                        >
+                                            {notifCount > 99 ? '99+' : notifCount}
+                                        </span>
+                                    )}
+                                </button>
+
+                                {notifOpen && (
+                                    <div
+                                        className="position-absolute end-0 mt-2 rounded-4 bg-body border border-secondary-subtle shadow-lg overflow-hidden"
+                                        style={{ width: '22rem', maxWidth: 'calc(100vw - 1.5rem)', zIndex: 1060 }}
+                                    >
+                                        <div className="px-3 py-2 bg-body-tertiary border-bottom border-secondary-subtle d-flex align-items-center justify-content-between gap-2">
+                                            <div className="d-flex align-items-center gap-2">
+                                                <span className="fs-xs fw-bold text-body">Notifikasi Aktivitas</span>
+                                                {notifCount > 0 && (
+                                                    <span className="badge rounded-pill bg-danger-subtle text-danger" style={{ fontSize: '0.65rem' }}>
+                                                        {notifCount > 99 ? '99+' : notifCount} baru
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {notifCount > 0 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={handleNotifMarkAllRead}
+                                                    className="btn btn-link p-0 fs-2xs fw-semibold text-primary text-decoration-none"
+                                                >
+                                                    Tandai Dibaca
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        <div style={{ maxHeight: '22rem', overflowY: 'auto' }}>
+                                            {notifLoading && notifItems.length === 0 ? (
+                                                <div className="text-center py-4 fs-xs text-body-secondary">
+                                                    <span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                                                    Memuat...
+                                                </div>
+                                            ) : notifItems.length === 0 ? (
+                                                <div className="text-center py-4 px-3 fs-xs text-body-secondary">
+                                                    <i className="fa-regular fa-bell-slash d-block fs-4 mb-2 opacity-50" aria-hidden="true"></i>
+                                                    Belum ada notifikasi aktivitas.
+                                                </div>
+                                            ) : (
+                                                <div className="list-group list-group-flush">
+                                                    {notifItems.map((it) => (
+                                                        <button
+                                                            key={it.id}
+                                                            type="button"
+                                                            onClick={() => handleNotifItemClick(it)}
+                                                            className={`list-group-item list-group-item-action border-0 border-bottom border-secondary-subtle px-3 py-2 text-start ${
+                                                                !it.is_read ? 'bg-primary-subtle bg-opacity-10' : 'bg-body'
+                                                            }`}
+                                                        >
+                                                            <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
+                                                                <div className="d-flex align-items-center gap-1 flex-wrap">
+                                                                    {!it.is_read && (
+                                                                        <span
+                                                                            className="rounded-circle bg-danger flex-shrink-0"
+                                                                            style={{ width: '7px', height: '7px' }}
+                                                                        ></span>
+                                                                    )}
+                                                                    <span
+                                                                        className={`badge rounded-pill fw-bold ${getNotifActionBadge(it.action)}`}
+                                                                        style={{ fontSize: '0.6rem' }}
+                                                                    >
+                                                                        {String(it.action || '').toUpperCase()}
+                                                                    </span>
+                                                                    <span className="fs-2xs text-body-secondary fw-semibold">
+                                                                        {it.module}
+                                                                    </span>
+                                                                </div>
+                                                                <span className="fs-2xs text-body-secondary text-nowrap">
+                                                                    {it.relative_time}
+                                                                </span>
+                                                            </div>
+                                                            <div className={`fs-xs text-body ${!it.is_read ? 'fw-bold' : 'fw-medium'}`}>
+                                                                {it.title}
+                                                            </div>
+                                                            <div className="fs-2xs text-body-secondary mt-1">
+                                                                {it.actor_name} • {it.actor_role}
+                                                            </div>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div className="p-2 bg-body-tertiary border-top border-secondary-subtle">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setNotifOpen(false);
+                                                    router.visit('/super/notifications');
+                                                }}
+                                                className="btn btn-sm btn-primary w-100 rounded-3 fs-xs fw-semibold"
+                                            >
+                                                Lihat Semua Notifikasi
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
 
                             <div className="vr align-self-center" style={{ height: '1.5rem' }}></div>
 
@@ -870,7 +1182,10 @@ export default function SuperLayout({ title, children }) {
                                 <button
                                     type="button"
                                     aria-expanded={profileOpen}
-                                    onClick={() => setProfileOpen((o) => !o)}
+                                    onClick={() => {
+                                        setNotifOpen(false);
+                                        setProfileOpen((o) => !o);
+                                    }}
                                     className="btn btn-link d-flex align-items-center gap-2 gap-md-3 p-1 rounded-3 text-start text-decoration-none cursor-pointer"
                                 >
                                     <img
@@ -952,6 +1267,7 @@ export default function SuperLayout({ title, children }) {
 
                     {/* Content Window */}
                     <main className="flex-grow-1 p-3 p-md-4 bg-body-tertiary position-relative" style={{ zIndex: 2 }}>
+                        <AppBreadcrumb role="super" pathname={pathname} items={breadcrumbs} />
                         {children}
                     </main>
 

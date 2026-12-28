@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, router, useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
 import CustomerRatesSection from '../../Components/CustomerRatesSection';
 
@@ -248,19 +248,7 @@ export default function CustomerDetail({
                 {/* 1. Breadcrumb & Top Actions */}
                 <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
                     <div>
-                        <nav aria-label="breadcrumb" className="mb-1">
-                            <ol className="breadcrumb mb-0 small fw-semibold">
-                                <li className="breadcrumb-item">
-                                    <Link href={urls.index} className="text-decoration-none">
-                                        Master Customer
-                                    </Link>
-                                </li>
-                                <li className="breadcrumb-item active text-primary" aria-current="page">
-                                    {customer.customer_code || '-'}
-                                </li>
-                            </ol>
-                        </nav>
-                        <div className="d-flex align-items-center gap-2 flex-wrap mt-1">
+                        <div className="d-flex align-items-center gap-2 flex-wrap">
                             <h1 className="h4 fw-bold text-body mb-0">{customer.name || '-'}</h1>
                             <span
                                 className={`badge rounded-pill px-3 py-1 fw-semibold ${
@@ -291,13 +279,14 @@ export default function CustomerDetail({
                             <i className="fa-solid fa-pen-to-square" />
                             <span>Edit Customer</span>
                         </button>
-                        <Link
-                            href={urls.create}
+                        <button
+                            type="button"
+                            onClick={() => router.visit(urls.create)}
                             className="btn btn-primary btn-sm rounded-3 px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 shadow-sm"
                         >
                             <i className="fa-solid fa-plus" />
                             <span>Customer Baru</span>
-                        </Link>
+                        </button>
                     </div>
                 </div>
 
@@ -385,9 +374,15 @@ export default function CustomerDetail({
                 <div className="d-flex flex-wrap align-items-center gap-2 pb-3 border-bottom border-secondary-subtle">
                     {subNavLinks.map((nav) =>
                         nav.isAnchor ? (
-                            <a
+                            <button
                                 key={nav.key}
-                                href={nav.href}
+                                type="button"
+                                onClick={() => {
+                                    const targetId = String(nav.href || '').replace(/^#/, '');
+                                    const el = targetId ? document.getElementById(targetId) : null;
+                                    if (el) el.scrollIntoView({ behavior: 'smooth' });
+                                    else if (nav.href) window.location.hash = nav.href;
+                                }}
                                 className="btn btn-sm rounded-3 px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 btn-light bg-body-tertiary border border-secondary-subtle text-body-secondary"
                             >
                                 <i className={`fa-solid ${nav.icon}`} />
@@ -397,11 +392,12 @@ export default function CustomerDetail({
                                         {Number(nav.badge).toLocaleString('id-ID')}
                                     </span>
                                 )}
-                            </a>
+                            </button>
                         ) : (
-                            <Link
+                            <button
                                 key={nav.key}
-                                href={nav.href}
+                                type="button"
+                                onClick={() => router.visit(nav.href)}
                                 className={`btn btn-sm rounded-3 px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 ${
                                     nav.active
                                         ? 'btn-primary text-white shadow-sm'
@@ -415,7 +411,7 @@ export default function CustomerDetail({
                                         {Number(nav.badge).toLocaleString('id-ID')}
                                     </span>
                                 )}
-                            </Link>
+                            </button>
                         )
                     )}
                 </div>
@@ -546,13 +542,14 @@ export default function CustomerDetail({
                                         </span>
                                     </div>
                                 </div>
-                                <Link
-                                    href={urls.containers}
+                                <button
+                                    type="button"
+                                    onClick={() => router.visit(urls.containers)}
                                     className="btn btn-primary w-100 rounded-3 py-2 fw-semibold d-inline-flex align-items-center justify-content-center gap-2"
                                 >
                                     <span>Buka Halaman Master Kontainer</span>
                                     <i className="fa-solid fa-arrow-right" />
-                                </Link>
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -590,13 +587,14 @@ export default function CustomerDetail({
                                         </span>
                                     </div>
                                 </div>
-                                <Link
-                                    href={urls.vessels}
+                                <button
+                                    type="button"
+                                    onClick={() => router.visit(urls.vessels)}
                                     className="btn btn-success w-100 rounded-3 py-2 fw-semibold d-inline-flex align-items-center justify-content-center gap-2"
                                 >
                                     <span>Buka Halaman Master Kapal</span>
                                     <i className="fa-solid fa-arrow-right" />
-                                </Link>
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -634,13 +632,14 @@ export default function CustomerDetail({
                                         </span>
                                     </div>
                                 </div>
-                                <Link
-                                    href={urls.profile}
+                                <button
+                                    type="button"
+                                    onClick={() => router.visit(urls.profile)}
                                     className="btn btn-warning text-dark w-100 rounded-3 py-2 fw-semibold d-inline-flex align-items-center justify-content-center gap-2"
                                 >
                                     <span>Buka Halaman Profil &amp; Kontrak</span>
                                     <i className="fa-solid fa-arrow-right" />
-                                </Link>
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -678,13 +677,14 @@ export default function CustomerDetail({
                                         </span>
                                     </div>
                                 </div>
-                                <Link
-                                    href={urls.gate_history}
+                                <button
+                                    type="button"
+                                    onClick={() => router.visit(urls.gate_history)}
                                     className="btn btn-indigo text-white w-100 rounded-3 py-2 fw-semibold d-inline-flex align-items-center justify-content-center gap-2"
                                 >
                                     <span>Buka Halaman Riwayat Gate</span>
                                     <i className="fa-solid fa-arrow-right" />
-                                </Link>
+                                </button>
                             </div>
                         </div>
                     </div>

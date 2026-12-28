@@ -39,7 +39,7 @@
             <div class="d-flex align-items-center flex-wrap gap-2 fs-xs fw-semibold text-body-secondary mb-1">
                 <a href="{{ route('super.dashboard') }}" class="">Dashboard</a>
                 <i class="fa-solid fa-chevron-right fs-2xs"></i>
-                <a href="{{ route('super.container') }}" class="">Kontainer</a>
+                <a href="{{ route('super.master_data.container') }}" class="">Kontainer</a>
                 <i class="fa-solid fa-chevron-right fs-2xs"></i>
                 <a href="{{ $listUrl }}" class="">{{ $listLabel }}</a>
                 <i class="fa-solid fa-chevron-right fs-2xs"></i>
@@ -76,25 +76,25 @@
                 @endforeach
             </div>
 
-            <a href="{{ $backUrl }}" class="px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fw-bold fs-xs d-flex align-items-center gap-2 shadow-sm">
+            <button type="button" data-href="{{ $backUrl }}" class="px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fw-bold fs-xs d-flex align-items-center gap-2 shadow-sm">
                 <i class="fa-solid fa-arrow-left"></i>
                 <span>Kembali</span>
-            </a>
+            </button>
 
             <button type="button" onclick="printPreviewPdf()" class="px-3 py-2 rounded-3 btn-indigo text-white fw-bold fs-xs d-flex align-items-center gap-2 shadow shadow-indigo-500/20 cursor-pointer">
                 <i class="fa-solid fa-print"></i>
                 <span>Cetak EIR</span>
             </button>
 
-            <a id="btn-open-pdf-tab" href="{{ $pdfInlineUrl }}" target="_blank" rel="noopener" class="px-3 py-2 rounded-3 bg-dark text-white fw-bold fs-xs d-flex align-items-center gap-2 shadow-sm">
+            <button type="button" id="btn-open-pdf-tab" data-href="{{ $pdfInlineUrl }}" data-target="_blank" class="border-0 px-3 py-2 rounded-3 bg-dark text-white fw-bold fs-xs d-flex align-items-center gap-2 shadow-sm">
                 <i class="fa-solid fa-up-right-from-square"></i>
                 <span>Tab Baru</span>
-            </a>
+            </button>
 
-            <a id="btn-download-pdf" href="{{ $pdfDownloadUrl }}" class="px-3 py-2 rounded-3 bg-danger text-white fw-bold fs-xs d-flex align-items-center gap-2 shadow shadow-rose-500/20">
+            <button type="button" id="btn-download-pdf" data-href="{{ $pdfDownloadUrl }}" class="border-0 px-3 py-2 rounded-3 bg-danger text-white fw-bold fs-xs d-flex align-items-center gap-2 shadow shadow-rose-500/20">
                 <i class="fa-solid fa-download"></i>
                 <span>Download EIR PDF</span>
-            </a>
+            </button>
         </div>
     </div>
 
@@ -214,13 +214,13 @@
         }
 
         const btnTab = document.getElementById('btn-open-pdf-tab');
-        if (btnTab) btnTab.href = inlineUrl;
+        if (btnTab) btnTab.dataset.href = inlineUrl;
 
         const btnDirect = document.getElementById('btn-open-pdf-direct');
         if (btnDirect) btnDirect.href = inlineUrl;
 
         const btnDl = document.getElementById('btn-download-pdf');
-        if (btnDl) btnDl.href = downloadUrl;
+        if (btnDl) btnDl.dataset.href = downloadUrl;
 
         document.querySelectorAll('.eir-paper-btn').forEach((btn) => {
             const isSelected = btn.getAttribute('data-paper-option') === paperKey;

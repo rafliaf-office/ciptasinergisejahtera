@@ -6,6 +6,7 @@ import WashingDateRangePicker from './WashingDateRangePicker';
 import WashingDeleteModal from './WashingDeleteModal';
 import WashingExportMenu from './WashingExportMenu';
 import WashingFileUploadModal from './WashingFileUploadModal';
+import { BladeTrashTabSwitcher } from './TrashTabPanel';
 
 // Routes that return file downloads or raw streams rather than Inertia pages
 const NON_SPA_PATH_PATTERNS = [
@@ -55,6 +56,35 @@ export default function ReactHtmlMount({ html = '' }) {
 
         // Inject the HTML markup
         container.innerHTML = html || '';
+
+        // Remove legacy duplicate inline breadcrumbs in SuperAdmin/Gate Blade pages
+        // (unified breadcrumb is rendered by SuperLayout / GateLayout)
+        try {
+            const p = window.location.pathname || '';
+            if (p.startsWith('/super/') || p.startsWith('/gate/')) {
+                container.querySelectorAll('nav[aria-label="breadcrumb" i]').forEach((nav) => {
+                    nav.remove();
+                });
+
+                const candidateRows = Array.from(container.querySelectorAll('div')).filter((el) => {
+                    if (el.closest('table, form, [id*="modal" i]')) return false;
+                    if (el.querySelector('h1, h2, h3, h4, h5, h6, button, form, table, input, select')) return false;
+                    const chevrons = el.querySelectorAll('i.fa-chevron-right');
+                    if (chevrons.length === 0 || chevrons.length > 6) return false;
+                    const links = el.querySelectorAll('a[href*="/super/"], a[href*="/gate/"]');
+                    if (links.length === 0) return false;
+                    const txt = (el.textContent || '').trim();
+                    return txt.length > 0 && txt.length < 180;
+                });
+
+                candidateRows.forEach((row) => {
+                    // Only remove the innermost matching row near the top header (avoid stripping outer wrappers)
+                    if (!row.querySelector('div')) {
+                        row.remove();
+                    }
+                });
+            }
+        } catch (e) {}
 
         // Hoist any Blade flash/validation alert banners to the very top of the page
         try {
@@ -159,7 +189,7 @@ export default function ReactHtmlMount({ html = '' }) {
             });
         });
 
-        // Intercept internal <a> clicks for seamless Inertia SPA navigation
+        // Intercept internal <a> and button[data-href] clicks for seamless Inertia SPA navigation
         const handleLinkClick = (e) => {
             if (
                 e.defaultPrevented ||
@@ -172,23 +202,51 @@ export default function ReactHtmlMount({ html = '' }) {
                 return;
             }
 
-            const anchor = e.target.closest('a');
-            if (!anchor || !container.contains(anchor)) return;
+            const el = e.target.closest('a, button[data-href]');
+            if (!el || !container.contains(el)) return;
 
-            const href = anchor.getAttribute('href');
-            const target = anchor.getAttribute('target');
-            const hasDownload = anchor.hasAttribute('download');
+            const isButton = el.tagName === 'BUTTON';
+            const href = el.getAttribute('href') || el.getAttribute('data-href');
+            const target = el.getAttribute('target') || el.getAttribute('data-target');
+            const hasDownload = el.hasAttribute('download') || el.hasAttribute('data-download');
 
-            if (target === '_blank' || hasDownload || shouldBypassSpaNavigation(href)) {
+            if (!href) return;
+
+            if (target === '_blank') {
+                if (isButton) {
+                    e.preventDefault();
+                    window.open(href, '_blank', 'noopener,noreferrer');
+                }
+                return;
+            }
+
+            if (hasDownload || shouldBypassSpaNavigation(href)) {
+                if (isButton) {
+                    e.preventDefault();
+                    if (hasDownload) {
+                        const a = document.createElement('a');
+                        a.href = href;
+                        a.download = el.getAttribute('download') || el.getAttribute('data-download') || '';
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                    } else {
+                        window.location.assign(href);
+                    }
+                }
+                return;
+            }
+
+            if (isButton && el.getAttribute('onclick')) {
                 return;
             }
 
             e.preventDefault();
 
             // If this is a "Kembali" link without explicit onclick handler, use React SPA backlink tracker
-            const anchorText = (anchor.textContent || '').trim().toLowerCase();
+            const anchorText = (el.textContent || '').trim().toLowerCase();
             if (
-                !anchor.getAttribute('onclick') &&
+                !el.getAttribute('onclick') &&
                 (anchorText === 'kembali' || anchorText.startsWith('kembali ke')) &&
                 typeof window.goBackRealtime === 'function'
             ) {
@@ -241,7 +299,7 @@ export default function ReactHtmlMount({ html = '' }) {
             const defaultEnd = dateRangeAnchor.getAttribute('data-default-end') || '';
             const dateRangeRoot = createRoot(dateRangeAnchor);
             dateRangeRoot.render(
-                <WashingDateRangePicker defaultStart={defaultStart} defaultEnd={defaultEnd} />
+                <WashingDateRangePicker defaultStart={defaultStart} defaultEnd={defaultEnd} fullWidth={true} />
             );
             paginationRoots.push(dateRangeRoot);
         }
@@ -264,6 +322,22 @@ export default function ReactHtmlMount({ html = '' }) {
             paginationRoots.push(exportMenuRoot);
         }
 
+        const trashSwitcherAnchor = container.querySelector('#super-trash-switcher-anchor');
+        if (trashSwitcherAnchor) {
+            const trashRoot = createRoot(trashSwitcherAnchor);
+            trashRoot.render(
+                <BladeTrashTabSwitcher
+                    module={trashSwitcherAnchor.getAttribute('data-module') || ''}
+                    moduleLabel={trashSwitcherAnchor.getAttribute('data-module-label') || 'Data'}
+                    activeLabel={trashSwitcherAnchor.getAttribute('data-active-label') || 'Data Aktif'}
+                    activeIcon={trashSwitcherAnchor.getAttribute('data-active-icon') || 'fa-solid fa-table-list'}
+                    activeTargetId={trashSwitcherAnchor.getAttribute('data-active-target') || ''}
+                    csrfToken={trashSwitcherAnchor.getAttribute('data-csrf') || ''}
+                />
+            );
+            paginationRoots.push(trashRoot);
+        }
+
         container.addEventListener('click', handleLinkClick);
 
         return () => {
@@ -276,6 +350,11 @@ export default function ReactHtmlMount({ html = '' }) {
                 }
             });
             document.querySelectorAll('script[data-react-mount="true"]').forEach((s) => s.remove());
+            document.querySelectorAll('[data-detached-modal="true"]').forEach((el) => el.remove());
+            document.documentElement.classList.remove('overflow-hidden');
+            document.body.classList.remove('overflow-hidden');
+            const mainEl = document.querySelector('main');
+            if (mainEl) mainEl.classList.remove('overflow-hidden');
         };
     }, [html]);
 

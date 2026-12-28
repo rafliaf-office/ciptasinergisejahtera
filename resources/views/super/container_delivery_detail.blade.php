@@ -8,7 +8,7 @@
             <div class="d-flex align-items-center gap-2 fs-xs fw-semibold text-body-secondary mb-1">
                 <a href="{{ route('super.dashboard') }}" class="">Dashboard</a>
                 <i class="fa-solid fa-chevron-right fs-2xs"></i>
-                <a href="{{ route('super.container') }}" class="">Kontainer</a>
+                <a href="{{ route('super.master_data.container') }}" class="">Kontainer</a>
                 <i class="fa-solid fa-chevron-right fs-2xs"></i>
                 <a href="{{ route('super.container_delivery') }}" class="">Delivery (Gate-Out)</a>
                 <i class="fa-solid fa-chevron-right fs-2xs"></i>
@@ -26,18 +26,18 @@
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('super.container_delivery') }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.href) : true;" class="px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fw-bold fs-xs d-flex align-items-center gap-2 shadow-sm">
+            <button type="button" data-href="{{ route('super.container_delivery') }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.dataset.href) : (window.location.assign(this.dataset.href), false);" class="px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fw-bold fs-xs d-flex align-items-center gap-2 shadow-sm">
                 <i class="fa-solid fa-arrow-left"></i>
                 <span>Kembali</span>
-            </a>
-            <a href="{{ route('super.container_delivery_pdf_preview', $record['id']) }}" class="px-3 py-2 rounded-3 btn-indigo text-white fw-bold fs-xs d-flex align-items-center gap-2 shadow shadow-indigo-500/20">
+            </button>
+            <button type="button" data-href="{{ route('super.container_delivery_pdf_preview', $record['id']) }}" class="px-3 py-2 rounded-3 btn-indigo text-white fw-bold fs-xs d-flex align-items-center gap-2 shadow shadow-indigo-500/20">
                 <i class="fa-solid fa-eye"></i>
                 <span>Preview EIR PDF</span>
-            </a>
-            <a href="{{ route('super.container_delivery_pdf', $record['id']) }}" class="px-3 py-2 rounded-3 bg-danger text-white fw-bold fs-xs d-flex align-items-center gap-2 shadow shadow-rose-500/20">
+            </button>
+            <button type="button" data-href="{{ route('super.container_delivery_pdf', $record['id']) }}" class="border-0 px-3 py-2 rounded-3 bg-danger text-white fw-bold fs-xs d-flex align-items-center gap-2 shadow shadow-rose-500/20">
                 <i class="fa-solid fa-file-pdf"></i>
                 <span>Export EIR PDF</span>
-            </a>
+            </button>
         </div>
     </div>
 

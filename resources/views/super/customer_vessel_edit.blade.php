@@ -42,14 +42,14 @@
         </div>
 
         <div class="d-flex align-items-center gap-2">
-            <a href="{{ route('super.customer_vessel_detail', [$customer['id'], $vessel['id'] ?? $vessel['vessel_id']]) }}" class="px-3 py-2 rounded-3 surface-soft-indigo text-indigo border border-primary-subtle fs-sm fw-medium d-flex align-items-center gap-2">
+            <button type="button" data-href="{{ route('super.customer_vessel_detail', [$customer['id'], $vessel['id'] ?? $vessel['vessel_id']]) }}" class="px-3 py-2 rounded-3 surface-soft-indigo text-indigo border border-primary-subtle fs-sm fw-medium d-flex align-items-center gap-2">
                 <i class="fa-solid fa-circle-info"></i>
                 <span>Lihat Spesifikasi</span>
-            </a>
-            <a href="{{ $backUrl }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.href) : true;" class="px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fs-sm fw-medium shadow-sm d-flex align-items-center gap-2 cursor-pointer">
+            </button>
+            <button type="button" data-href="{{ $backUrl }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.dataset.href) : (window.location.assign(this.dataset.href), false);" class="px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fs-sm fw-medium shadow-sm d-flex align-items-center gap-2 cursor-pointer">
                 <i class="fa-solid fa-xmark text-body-secondary"></i>
                 <span>Batal</span>
-            </a>
+            </button>
         </div>
     </div>
 
@@ -297,9 +297,9 @@
 
             <!-- Form Submit Buttons -->
             <div class="d-flex flex-column-reverse flex-sm-row align-items-center justify-content-end gap-3 pt-3 border-top border-secondary-subtle">
-                <a href="{{ $backUrl }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.href) : true;" class="w-100 w-sm-auto px-3 py-2 rounded-3 bg-body-tertiary text-body-secondary fs-sm fw-semibold text-center cursor-pointer">
+                <button type="button" data-href="{{ $backUrl }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.dataset.href) : (window.location.assign(this.dataset.href), false);" class="border-0 w-100 w-sm-auto px-3 py-2 rounded-3 bg-body-tertiary text-body-secondary fs-sm fw-semibold text-center cursor-pointer">
                     <i class="fa-solid fa-arrow-left me-2"></i> Batal & Kembali
-                </a>
+                </button>
                 <button type="submit" class="w-100 w-sm-auto px-3 py-2 rounded-3 btn-amber text-white fs-sm fw-bold shadow shadow-amber-500/20 d-flex align-items-center justify-content-center gap-2 cursor-pointer">
                     <i class="fa-solid fa-floppy-disk"></i>
                     <span>Simpan Perubahan Armada</span>

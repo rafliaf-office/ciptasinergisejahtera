@@ -1,4 +1,4 @@
-﻿@import "bootstrap/dist/css/bootstrap.min.css";
+@import "bootstrap/dist/css/bootstrap.min.css";
 
 /* ==========================================================================
    DEPO SYSTEM — EXTRAORDINARY DUAL-THEME DESIGN SYSTEM (BOOTSTRAP 5.3)
@@ -792,11 +792,11 @@ tbody.bs-divide-y > tr:not(:first-child) > th {
 }
 
 /* Luminous row hover highlight for data tables */
-table tbody tr:hover > td {
+table:not(.lolo-pivot-table):not(.table-no-hover) tbody tr:hover > td {
     background-color: rgba(1, 21, 109, 0.04) !important;
 }
 
-[data-bs-theme="dark"] table tbody tr:hover > td {
+[data-bs-theme="dark"] table:not(.lolo-pivot-table):not(.table-no-hover) tbody tr:hover > td {
     background-color: rgba(77, 121, 255, 0.08) !important;
 }
 
@@ -1213,6 +1213,160 @@ button.app-nav-link.active,
 .border-top.border-dashed {
     border-top-style: dashed !important;
 }
+
+/* Container Kepemilikan Rectangular Bordered Badges */
+.badge-kepemilikan {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.22rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.25;
+    border-radius: 0.25rem;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
+/* Free Use / Freeuse: soft rose fill, crisp crimson border, dark red text */
+.badge-kepemilikan-freeuse {
+    background-color: #fff1f2;
+    border-color: #dc2626;
+    color: #b91c1c;
+}
+[data-bs-theme="dark"] .badge-kepemilikan-freeuse,
+html.dark .badge-kepemilikan-freeuse {
+    background-color: rgba(225, 29, 72, 0.18);
+    border-color: #f43f5e;
+    color: #fda4af;
+}
+
+/* Pelanggan: solid periwinkle-blue fill, deep blue border, white text */
+.badge-kepemilikan-pelanggan {
+    background-color: #6b84f8;
+    border-color: #1e3a8a;
+    color: #ffffff;
+}
+[data-bs-theme="dark"] .badge-kepemilikan-pelanggan,
+html.dark .badge-kepemilikan-pelanggan {
+    background-color: #546ef5;
+    border-color: #93b4ff;
+    color: #ffffff;
+}
+
+/* ICON: soft mint/emerald fill, crisp green border, dark green text */
+.badge-kepemilikan-icon {
+    background-color: #eefbf3;
+    border-color: #059669;
+    color: #047857;
+}
+[data-bs-theme="dark"] .badge-kepemilikan-icon,
+html.dark .badge-kepemilikan-icon {
+    background-color: rgba(16, 185, 129, 0.18);
+    border-color: #10b981;
+    color: #6ee7b7;
+}
+
+/* Fallback variants for other categories (BGR / Export / etc.) */
+.badge-kepemilikan-amber {
+    background-color: #fffbeb;
+    border-color: #d97706;
+    color: #b45309;
+}
+[data-bs-theme="dark"] .badge-kepemilikan-amber,
+html.dark .badge-kepemilikan-amber {
+    background-color: rgba(245, 158, 11, 0.18);
+    border-color: #f59e0b;
+    color: #fcd34d;
+}
+
+.badge-kepemilikan-indigo {
+    background-color: #eef2ff;
+    border-color: #4f46e5;
+    color: #3730a3;
+}
+[data-bs-theme="dark"] .badge-kepemilikan-indigo,
+html.dark .badge-kepemilikan-indigo {
+    background-color: rgba(79, 70, 229, 0.22);
+    border-color: #818cf8;
+    color: #c7d2fe;
+}
+
+.badge-kepemilikan-default {
+    background-color: #f8fafc;
+    border-color: #64748b;
+    color: #334155;
+}
+[data-bs-theme="dark"] .badge-kepemilikan-default,
+html.dark .badge-kepemilikan-default {
+    background-color: rgba(148, 163, 184, 0.16);
+    border-color: #94a3b8;
+    color: #cbd5e1;
+}
+
+/* Square outlined grade badges for Master Komoditi (Keterangan: A, B, C) */
+.badge-komoditi-grade {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.7rem;
+    height: 1.7rem;
+    padding: 0 0.35rem;
+    font-size: 0.78rem;
+    font-weight: 500;
+    line-height: 1;
+    border-radius: 0.25rem;
+    border: 1.5px solid transparent;
+    white-space: nowrap;
+}
+
+.badge-komoditi-grade-a {
+    background-color: #fffbeb;
+    border-color: #f59e0b;
+    color: #d97706;
+}
+[data-bs-theme="dark"] .badge-komoditi-grade-a,
+html.dark .badge-komoditi-grade-a {
+    background-color: rgba(245, 158, 11, 0.18);
+    border-color: #f59e0b;
+    color: #fcd34d;
+}
+
+.badge-komoditi-grade-b {
+    background-color: #fff1f2;
+    border-color: #e11d48;
+    color: #be123c;
+}
+[data-bs-theme="dark"] .badge-komoditi-grade-b,
+html.dark .badge-komoditi-grade-b {
+    background-color: rgba(225, 29, 72, 0.18);
+    border-color: #f43f5e;
+    color: #fda4af;
+}
+
+.badge-komoditi-grade-c {
+    background-color: #eefbf3;
+    border-color: #059669;
+    color: #047857;
+}
+[data-bs-theme="dark"] .badge-komoditi-grade-c,
+html.dark .badge-komoditi-grade-c {
+    background-color: rgba(16, 185, 129, 0.18);
+    border-color: #10b981;
+    color: #6ee7b7;
+}
+
+.badge-komoditi-grade-default {
+    background-color: #f8fafc;
+    border-color: #64748b;
+    color: #334155;
+}
+[data-bs-theme="dark"] .badge-komoditi-grade-default,
+html.dark .badge-komoditi-grade-default {
+    background-color: rgba(148, 163, 184, 0.16);
+    border-color: #94a3b8;
+    color: #cbd5e1;
+}
 .border-bottom.border-dashed {
     border-bottom-style: dashed !important;
 }
@@ -1583,39 +1737,77 @@ button.app-nav-link.active,
     z-index: 2050 !important;
 }
 
-/* Global Modal Overscroll Containment & Scrollbar Lock (keeps background scroll position intact) */
+/* Prevent h-100 on html/body from clipping scrolled content to 100vh when a modal opens */
+html.h-100,
+body.h-100 {
+    height: auto !important;
+    min-height: 100% !important;
+}
+
+/* Hide background scrollbar while any modal is open without altering overflow (preserves scroll position) */
 html:has(
-    .app-modal-backdrop:not(.d-none):not(.hidden),
-    .bs-modal-backdrop:not(.d-none):not(.hidden),
+    .position-fixed.app-modal-backdrop:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.bs-modal-backdrop:not(.d-none):not(.hidden):not([style*="display: none"]),
     .modal.show,
-    [role="dialog"]:not(.d-none):not(.hidden):not(.toast),
-    [aria-modal="true"]:not(.d-none):not(.hidden),
-    .position-fixed.inset-0[id*="modal" i]:not(.d-none):not(.hidden),
-    .position-fixed.inset-0.z-50:not(.d-none):not(.hidden)
-) {
-    overflow: hidden !important;
+    [role="dialog"]:not(.d-none):not(.hidden):not(.toast):not([style*="display: none"]),
+    [aria-modal="true"]:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.inset-0[id*="modal" i]:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.inset-0.z-50:not(.d-none):not(.hidden):not([style*="display: none"])
+),
+html:has(
+    .position-fixed.app-modal-backdrop:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.bs-modal-backdrop:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .modal.show,
+    [role="dialog"]:not(.d-none):not(.hidden):not(.toast):not([style*="display: none"]),
+    [aria-modal="true"]:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.inset-0[id*="modal" i]:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.inset-0.z-50:not(.d-none):not(.hidden):not([style*="display: none"])
+) body,
+html:has(
+    .position-fixed.app-modal-backdrop:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.bs-modal-backdrop:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .modal.show,
+    [role="dialog"]:not(.d-none):not(.hidden):not(.toast):not([style*="display: none"]),
+    [aria-modal="true"]:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.inset-0[id*="modal" i]:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.inset-0.z-50:not(.d-none):not(.hidden):not([style*="display: none"])
+) .app-shell main.overflow-y-auto {
+    scrollbar-width: none !important;
 }
 
 html:has(
-    .app-modal-backdrop:not(.d-none):not(.hidden),
-    .bs-modal-backdrop:not(.d-none):not(.hidden),
+    .position-fixed.app-modal-backdrop:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.bs-modal-backdrop:not(.d-none):not(.hidden):not([style*="display: none"]),
     .modal.show,
-    [role="dialog"]:not(.d-none):not(.hidden):not(.toast),
-    [aria-modal="true"]:not(.d-none):not(.hidden),
-    .position-fixed.inset-0[id*="modal" i]:not(.d-none):not(.hidden),
-    .position-fixed.inset-0.z-50:not(.d-none):not(.hidden)
-) body,
+    [role="dialog"]:not(.d-none):not(.hidden):not(.toast):not([style*="display: none"]),
+    [aria-modal="true"]:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.inset-0[id*="modal" i]:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.inset-0.z-50:not(.d-none):not(.hidden):not([style*="display: none"])
+)::-webkit-scrollbar,
 html:has(
-    .app-modal-backdrop:not(.d-none):not(.hidden),
-    .bs-modal-backdrop:not(.d-none):not(.hidden),
+    .position-fixed.app-modal-backdrop:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.bs-modal-backdrop:not(.d-none):not(.hidden):not([style*="display: none"]),
     .modal.show,
-    [role="dialog"]:not(.d-none):not(.hidden):not(.toast),
-    [aria-modal="true"]:not(.d-none):not(.hidden),
-    .position-fixed.inset-0[id*="modal" i]:not(.d-none):not(.hidden),
-    .position-fixed.inset-0.z-50:not(.d-none):not(.hidden)
-) .app-shell main.overflow-y-auto {
-    overflow: hidden !important;
+    [role="dialog"]:not(.d-none):not(.hidden):not(.toast):not([style*="display: none"]),
+    [aria-modal="true"]:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.inset-0[id*="modal" i]:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.inset-0.z-50:not(.d-none):not(.hidden):not([style*="display: none"])
+) body::-webkit-scrollbar,
+html:has(
+    .position-fixed.app-modal-backdrop:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.bs-modal-backdrop:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .modal.show,
+    [role="dialog"]:not(.d-none):not(.hidden):not(.toast):not([style*="display: none"]),
+    [aria-modal="true"]:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.inset-0[id*="modal" i]:not(.d-none):not(.hidden):not([style*="display: none"]),
+    .position-fixed.inset-0.z-50:not(.d-none):not(.hidden):not([style*="display: none"])
+) .app-shell main.overflow-y-auto::-webkit-scrollbar {
+    width: 0 !important;
+    height: 0 !important;
+    display: none !important;
 }
+
+/* Global Modal Overscroll Containment (keeps background scroll position intact) */
 
 .app-modal-backdrop,
 .bs-modal-backdrop,
@@ -1698,4 +1890,240 @@ html:has(
 [data-bs-theme="dark"] *::-webkit-scrollbar-thumb:hover,
 [data-bs-theme="dark"] ::-webkit-scrollbar-thumb:hover {
     background: rgba(77, 121, 255, 0.65);
+}
+
+/* Container Washing responsive filter bar (adapts to sidebar maximize/minimize via container queries) */
+.cw-filter-bar-wrap {
+    container-type: inline-size;
+    width: 100%;
+}
+
+.cw-filter-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    width: 100%;
+}
+
+.cw-filter-bar > * {
+    min-width: 0;
+}
+
+.cw-filter-search,
+.cw-filter-select,
+.cw-filter-date {
+    width: 100%;
+}
+
+.cw-filter-reset {
+    justify-self: end;
+}
+
+@container (min-width: 760px) {
+    .cw-filter-bar {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .cw-filter-search {
+        flex: 1.35 1 150px;
+        min-width: 140px;
+        width: auto;
+    }
+
+    .cw-filter-select {
+        flex: 1 1 115px;
+        min-width: 105px;
+        width: auto;
+        text-overflow: ellipsis;
+        overflow: hidden;
+        white-space: nowrap;
+    }
+
+    .cw-filter-date {
+        flex: 0 0 auto;
+        width: auto;
+    }
+
+    .cw-filter-reset {
+        flex: 0 0 auto;
+        width: auto;
+        white-space: nowrap;
+    }
+}
+
+/* ==========================================================================
+   YARD BLOCK SLOT x ROW MINI MAP (Seat-Map Style inside Block Cards)
+   ========================================================================== */
+.yard-slot-map-box {
+    border-radius: 0.75rem;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+    padding: 0.625rem;
+}
+
+.yard-slot-map-scroll {
+    max-height: 220px;
+    overflow: auto;
+    padding-bottom: 2px;
+}
+
+.yard-slot-grid {
+    display: grid;
+    gap: 0.35rem;
+}
+
+.yard-slot-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+    padding: 0.25rem 0.2rem;
+    border-radius: 0.375rem;
+    font-family: var(--bs-font-monospace);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    border: 1px solid transparent;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+    cursor: pointer;
+}
+
+.yard-slot-cell:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+}
+
+.yard-slot-cell.is-occupied {
+    background-color: #13254b;
+    color: #ffffff;
+    border-color: #1d3566;
+}
+
+.yard-slot-cell.is-empty {
+    background-color: #eef1f6;
+    color: #94a3b8;
+    border-color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .yard-slot-cell.is-occupied,
+html.dark .yard-slot-cell.is-occupied {
+    background-color: #1e3a6e;
+    color: #f8fafc;
+    border-color: #2c5299;
+}
+
+[data-bs-theme="dark"] .yard-slot-cell.is-empty,
+html.dark .yard-slot-cell.is-empty {
+    background-color: #1e293b;
+    color: #64748b;
+    border-color: #2b3b52;
+}
+
+.yard-slot-swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    flex-shrink: 0;
+}
+
+.yard-slot-swatch.is-occupied {
+    background-color: #13254b;
+}
+
+.yard-slot-swatch.is-empty {
+    background-color: #eef1f6;
+    border: 1px solid #cbd5e1;
+}
+
+[data-bs-theme="dark"] .yard-slot-swatch.is-occupied,
+html.dark .yard-slot-swatch.is-occupied {
+    background-color: #1e3a6e;
+}
+
+[data-bs-theme="dark"] .yard-slot-swatch.is-empty,
+html.dark .yard-slot-swatch.is-empty {
+    background-color: #1e293b;
+    border-color: #475569;
+}
+
+/* ==========================================================================
+   GLOBAL APP BREADCRUMB (SuperAdmin & Admin Gate)
+   ========================================================================== */
+.app-breadcrumb-nav {
+    width: 100%;
+    padding: 0.5rem 0.875rem;
+    border-radius: 0.75rem;
+    background-color: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.app-breadcrumb-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.375rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: 0.75rem;
+    line-height: 1.35;
+}
+
+.app-breadcrumb-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+}
+
+.app-breadcrumb-sep {
+    font-size: 0.625rem;
+    color: var(--bs-tertiary-color);
+    opacity: 0.75;
+    flex-shrink: 0;
+}
+
+.app-breadcrumb-link {
+    display: inline-flex;
+    align-items: center;
+    color: var(--bs-secondary-color);
+    text-decoration: none;
+    font-weight: 500;
+    border-radius: 0.375rem;
+    padding: 0.1rem 0.25rem;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.app-breadcrumb-link:hover {
+    color: var(--bs-primary);
+    background-color: var(--app-surface-hover);
+}
+
+.app-breadcrumb-group {
+    display: inline-flex;
+    align-items: center;
+    color: var(--bs-tertiary-color);
+    font-weight: 500;
+    padding: 0.1rem 0.15rem;
+}
+
+.app-breadcrumb-current {
+    display: inline-flex;
+    align-items: center;
+    color: var(--bs-emphasis-color);
+    font-weight: 700;
+    padding: 0.1rem 0.15rem;
+}
+
+[data-bs-theme="dark"] .app-breadcrumb-nav,
+html.dark .app-breadcrumb-nav {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
 }

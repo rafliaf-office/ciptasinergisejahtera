@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, useForm, usePage } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
 
 const PAGE_SUGGESTIONS = [
@@ -141,12 +141,13 @@ export default function UserLevelEdit({
                     </div>
 
                     <div className="d-flex align-items-center justify-content-end gap-3 pt-3 border-top border-secondary-subtle">
-                        <Link
-                            href="/super/user/level"
+                        <button
+                            type="button"
+                            onClick={() => router.visit('/super/user/level')}
                             className="px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body border border-secondary-subtle rounded-3"
                         >
                             Batal
-                        </Link>
+                        </button>
                         <button
                             type="submit"
                             disabled={form.processing}

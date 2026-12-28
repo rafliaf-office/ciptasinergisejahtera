@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
 
 export default function UserCustomerCreate({
@@ -45,13 +45,14 @@ export default function UserCustomerCreate({
                         </div>
                     </div>
 
-                    <Link
-                        href="/super/user"
+                    <button
+                        type="button"
+                        onClick={() => router.visit('/super/user')}
                         className="btn bg-body-tertiary border border-secondary-subtle text-body-secondary rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 flex-shrink-0"
                     >
                         <i className="fa-solid fa-arrow-left fs-xs"></i>
                         <span>Kembali ke Daftar Pengguna</span>
-                    </Link>
+                    </button>
                 </div>
 
                 {/* Form Card */}
@@ -205,12 +206,13 @@ export default function UserCustomerCreate({
                         </div>
 
                         <div className="px-3 px-md-4 py-3 bg-body-tertiary border-top border-secondary-subtle d-flex align-items-center justify-content-end gap-2">
-                            <Link
-                                href="/super/user"
+                            <button
+                                type="button"
+                                onClick={() => router.visit('/super/user')}
                                 className="btn btn-outline-secondary rounded-3 px-3 py-2 fs-xs fw-semibold"
                             >
                                 Batal
-                            </Link>
+                            </button>
                             <button
                                 type="submit"
                                 disabled={form.processing}

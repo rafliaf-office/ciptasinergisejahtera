@@ -101,14 +101,21 @@ export default function FilePreviewModal() {
                             </div>
                         )}
 
-                        <a
-                            href={preview.downloadUrl}
-                            download
-                            className="d-inline-flex align-items-center gap-1 px-2 py-1 rounded-2 btn-indigo text-white fs-2xs fw-semibold"
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const a = document.createElement('a');
+                                a.href = preview.downloadUrl;
+                                a.download = '';
+                                document.body.appendChild(a);
+                                a.click();
+                                a.remove();
+                            }}
+                            className="d-inline-flex align-items-center gap-1 px-2 py-1 rounded-2 btn-indigo border-0 text-white fs-2xs fw-semibold"
                         >
                             <i className="fa-solid fa-download" aria-hidden="true"></i>
                             <span className="d-none d-sm-inline">Unduh</span>
-                        </a>
+                        </button>
 
                         <button
                             type="button"

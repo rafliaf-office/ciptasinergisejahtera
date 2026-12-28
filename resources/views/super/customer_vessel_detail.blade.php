@@ -23,14 +23,14 @@
         </div>
 
         <div class="d-flex align-items-center gap-2">
-            <a href="{{ route('super.customer_vessels', encrypt_id($customer['id'])) }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.href) : true;" class="px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fs-sm fw-medium shadow-sm d-flex align-items-center gap-2 cursor-pointer">
+            <button type="button" data-href="{{ route('super.customer_vessels', encrypt_id($customer['id'])) }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.dataset.href) : (window.location.assign(this.dataset.href), false);" class="px-3 py-2 rounded-3 bg-body border border-secondary-subtle text-body-secondary fs-sm fw-medium shadow-sm d-flex align-items-center gap-2 cursor-pointer">
                 <i class="fa-solid fa-arrow-left text-body-secondary"></i>
                 <span>Kembali</span>
-            </a>
-            <a href="{{ route('super.customer_vessel_edit', [encrypt_id($customer['id']), encrypt_id($vessel['id'] ?? $vessel['vessel_id'])]) }}" class="px-3 py-2 rounded-3 btn-amber text-white fw-semibold fs-sm d-flex align-items-center gap-2 shadow shadow-amber-500/20 cursor-pointer">
+            </button>
+            <button type="button" data-href="{{ route('super.customer_vessel_edit', [encrypt_id($customer['id']), encrypt_id($vessel['id'] ?? $vessel['vessel_id'])]) }}" class="px-3 py-2 rounded-3 btn-amber text-white fw-semibold fs-sm d-flex align-items-center gap-2 shadow shadow-amber-500/20 cursor-pointer">
                 <i class="fa-solid fa-pen-to-square"></i>
                 <span>Edit Spesifikasi</span>
-            </a>
+            </button>
             <button type="button" onclick="openDeleteVesselModal('{{ $vessel['id'] ?? $vessel['vessel_id'] }}', '{{ addslashes($vessel['vessel_name']) }}', '{{ addslashes($vessel['call_sign'] ?? '-') }}')" class="px-3 py-2 rounded-3 surface-soft-rose text-danger border border-danger-subtle fs-sm fw-semibold d-flex align-items-center gap-2 cursor-pointer shadow-sm">
                 <i class="fa-solid fa-trash-can text-danger"></i>
                 <span>Hapus Kapal</span>
@@ -108,43 +108,43 @@
 
     <!-- 3. Sub-Page Navigation Links (Preserves Context) -->
     <div class="d-flex align-items-center gap-2 overflow-x-auto pb-2 border-bottom border-secondary-subtle">
-        <a href="{{ route('super.customer_detail', $customer['id']) }}" 
-           class="d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
+        <button type="button" data-href="{{ route('super.customer_detail', $customer['id']) }}" 
+           class="border-0 d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
             <i class="fa-solid fa-chart-pie"></i>
             <span>Ringkasan Overview</span>
-        </a>
+        </button>
         
-        <a href="{{ route('super.customer_containers', $customer['id']) }}" 
-           class="d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
+        <button type="button" data-href="{{ route('super.customer_containers', $customer['id']) }}" 
+           class="border-0 d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
             <i class="fa-solid fa-boxes-stacked text-primary"></i>
             <span>Master Data Kontainer</span>
             <span class="px-2 py-1 fs-xs rounded-pill surface-soft-cyan text-primary fw-bold">{{ $stats['total_containers'] ?? 0 }}</span>
-        </a>
+        </button>
 
-        <a href="{{ route('super.customer_vessels', $customer['id']) }}" 
-           class="d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-success text-white shadow shadow-emerald-500/20">
+        <button type="button" data-href="{{ route('super.customer_vessels', $customer['id']) }}" 
+           class="border-0 d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-success text-white shadow shadow-emerald-500/20">
             <i class="fa-solid fa-ship"></i>
             <span>Master Data Kapal & Armada</span>
             <span class="px-2 py-1 fs-xs rounded-pill bg-body text-white fw-bold">{{ $stats['total_vessels'] ?? 0 }}</span>
-        </a>
+        </button>
 
-        <a href="{{ route('super.customer_categories', $customer['id']) }}" 
-           class="d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
+        <button type="button" data-href="{{ route('super.customer_categories', $customer['id']) }}" 
+           class="border-0 d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
             <i class="fa-solid fa-tags text-indigo"></i>
             <span>Kategori & Grade</span>
-        </a>
+        </button>
 
-        <a href="{{ route('super.customer_profile', $customer['id']) }}" 
-           class="d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
+        <button type="button" data-href="{{ route('super.customer_profile', $customer['id']) }}" 
+           class="border-0 d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
             <i class="fa-solid fa-file-contract text-warning"></i>
             <span>Profil & Dokumen Kontrak</span>
-        </a>
+        </button>
 
-        <a href="{{ route('super.customer_gate_history', $customer['id']) }}" 
-           class="d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
+        <button type="button" data-href="{{ route('super.customer_gate_history', $customer['id']) }}" 
+           class="border-0 d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold fs-sm text-nowrap bg-body-tertiary text-body-secondary">
             <i class="fa-solid fa-clock-rotate-left text-indigo"></i>
             <span>Riwayat Gate In / Out</span>
-        </a>
+        </button>
     </div>
 
     <!-- 4. Key Metrics Grid Cards -->
@@ -423,10 +423,10 @@
                 </div>
 
                 <div class="pt-3 border-top border-secondary-subtle">
-                    <a href="{{ route('super.customer_detail', $customer['id']) }}" class="w-100 py-2 px-3 rounded-3 bg-body-tertiary text-body-secondary fw-medium fs-xs d-flex align-items-center justify-content-center gap-2">
+                    <button type="button" data-href="{{ route('super.customer_detail', $customer['id']) }}" class="border-0 w-100 py-2 px-3 rounded-3 bg-body-tertiary text-body-secondary fw-medium fs-xs d-flex align-items-center justify-content-center gap-2">
                         <span>Lihat Profil Customer</span>
                         <i class="fa-solid fa-arrow-right fs-2xs"></i>
-                    </a>
+                    </button>
                 </div>
             </div>
 
@@ -438,20 +438,20 @@
                 </h4>
 
                 <div class="bs-stack-2">
-                    <a href="{{ route('super.customer_vessel_edit', [encrypt_id($customer['id']), encrypt_id($vessel['id'] ?? $vessel['vessel_id'])]) }}" class="w-100 py-2 px-3 rounded-3 btn-amber text-white fw-semibold fs-xs d-flex align-items-center justify-content-center gap-2 shadow-sm">
+                    <button type="button" data-href="{{ route('super.customer_vessel_edit', [encrypt_id($customer['id']), encrypt_id($vessel['id'] ?? $vessel['vessel_id'])]) }}" class="w-100 py-2 px-3 rounded-3 btn-amber text-white fw-semibold fs-xs d-flex align-items-center justify-content-center gap-2 shadow-sm">
                         <i class="fa-solid fa-pen-to-square"></i>
                         <span>Edit Data Spesifikasi Kapal</span>
-                    </a>
+                    </button>
 
                     <button type="button" onclick="openDeleteVesselModal('{{ $vessel['id'] ?? $vessel['vessel_id'] }}', '{{ addslashes($vessel['vessel_name']) }}', '{{ addslashes($vessel['call_sign'] ?? '-') }}')" class="w-100 py-2 px-3 rounded-3 surface-soft-rose text-danger border border-danger-subtle fw-semibold fs-xs d-flex align-items-center justify-content-center gap-2 cursor-pointer">
                         <i class="fa-solid fa-trash-can"></i>
                         <span>Hapus Kapal Ini</span>
                     </button>
 
-                    <a href="{{ route('super.customer_vessels', encrypt_id($customer['id'])) }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.href) : true;" class="w-100 py-2 px-3 rounded-3 bg-body-tertiary text-body-secondary fw-semibold fs-xs d-flex align-items-center justify-content-center gap-2 cursor-pointer">
+                    <button type="button" data-href="{{ route('super.customer_vessels', encrypt_id($customer['id'])) }}" onclick="return window.goBackRealtime ? window.goBackRealtime(this.dataset.href) : (window.location.assign(this.dataset.href), false);" class="border-0 w-100 py-2 px-3 rounded-3 bg-body-tertiary text-body-secondary fw-semibold fs-xs d-flex align-items-center justify-content-center gap-2 cursor-pointer">
                         <i class="fa-solid fa-arrow-left"></i>
                         <span>Kembali ke Master Kapal</span>
-                    </a>
+                    </button>
                 </div>
             </div>
         </div>

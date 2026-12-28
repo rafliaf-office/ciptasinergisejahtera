@@ -27,10 +27,10 @@
                 <i class="fa-solid fa-plus fs-xs"></i>
                 <span>Catat Pengeluaran Baru</span>
             </button>
-            <a href="{{ route('super.finance.profit_loss') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-medium text-body-secondary bg-body-tertiary border border-secondary-subtle rounded-3 shadow-sm">
+            <button type="button" data-href="{{ route('super.finance.profit_loss') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-medium text-body-secondary bg-body-tertiary border border-secondary-subtle rounded-3 shadow-sm">
                 <i class="fa-solid fa-chart-pie text-body-secondary"></i>
                 <span>Lihat Laporan Laba Rugi</span>
-            </a>
+            </button>
         </div>
     </div>
 

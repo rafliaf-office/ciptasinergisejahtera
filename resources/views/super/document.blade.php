@@ -120,61 +120,61 @@
     <!-- 3. Kategori Folder Tabs Bar -->
     <div class="bg-body p-2 p-sm-3 rounded-4 border border-secondary-subtle shadow-sm overflow-x-auto custom-scrollbar">
         <div class="d-flex align-items-center gap-2 gap-sm-2 min-w-max">
-            <a href="{{ route('super.document', ['category' => 'all', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
+            <button type="button" data-href="{{ route('super.document', ['category' => 'all', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
                class="px-3 py-2 rounded-3 fs-xs fw-bold d-flex align-items-center gap-2 {{ $selectedCategory == 'all' ? 'btn-indigo text-white shadow-sm' : 'text-body-secondary' }}">
                 <i class="fa-solid fa-layer-group"></i>
                 <span>Semua Dokumen</span>
                 <span class="px-2 py-1 rounded-pill fs-2xs {{ $selectedCategory == 'all' ? 'bg-body text-white' : 'bg-body-secondary text-body-secondary' }}">{{ $categoryCounts['all'] ?? 0 }}</span>
-            </a>
+            </button>
 
-            <a href="{{ route('super.document', ['category' => 'eir', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
+            <button type="button" data-href="{{ route('super.document', ['category' => 'eir', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
                class="px-3 py-2 rounded-3 fs-xs fw-bold d-flex align-items-center gap-2 {{ $selectedCategory == 'eir' ? 'btn-indigo text-white shadow-sm' : 'text-body-secondary' }}">
                 <i class="fa-solid fa-receipt"></i>
                 <span>EIR (Gate In/Out)</span>
                 <span class="px-2 py-1 rounded-pill fs-2xs {{ $selectedCategory == 'eir' ? 'bg-body text-white' : 'bg-body-secondary text-body-secondary' }}">{{ $categoryCounts['eir'] ?? 0 }}</span>
-            </a>
+            </button>
 
-            <a href="{{ route('super.document', ['category' => 'do', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
+            <button type="button" data-href="{{ route('super.document', ['category' => 'do', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
                class="px-3 py-2 rounded-3 fs-xs fw-bold d-flex align-items-center gap-2 {{ $selectedCategory == 'do' ? 'btn-indigo text-white shadow-sm' : 'text-body-secondary' }}">
                 <i class="fa-solid fa-truck-ramp-box"></i>
                 <span>Surat Jalan / DO</span>
                 <span class="px-2 py-1 rounded-pill fs-2xs {{ $selectedCategory == 'do' ? 'bg-body text-white' : 'bg-body-secondary text-body-secondary' }}">{{ $categoryCounts['do'] ?? 0 }}</span>
-            </a>
+            </button>
 
-            <a href="{{ route('super.document', ['category' => 'manifest', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
+            <button type="button" data-href="{{ route('super.document', ['category' => 'manifest', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
                class="px-3 py-2 rounded-3 fs-xs fw-bold d-flex align-items-center gap-2 {{ $selectedCategory == 'manifest' ? 'btn-indigo text-white shadow-sm' : 'text-body-secondary' }}">
                 <i class="fa-solid fa-ship"></i>
                 <span>Manifest Kapal</span>
                 <span class="px-2 py-1 rounded-pill fs-2xs {{ $selectedCategory == 'manifest' ? 'bg-body text-white' : 'bg-body-secondary text-body-secondary' }}">{{ $categoryCounts['manifest'] ?? 0 }}</span>
-            </a>
+            </button>
 
-            <a href="{{ route('super.document', ['category' => 'invoice', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
+            <button type="button" data-href="{{ route('super.document', ['category' => 'invoice', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
                class="px-3 py-2 rounded-3 fs-xs fw-bold d-flex align-items-center gap-2 {{ $selectedCategory == 'invoice' ? 'btn-indigo text-white shadow-sm' : 'text-body-secondary' }}">
                 <i class="fa-solid fa-file-invoice-dollar"></i>
                 <span>Faktur & Invoice</span>
                 <span class="px-2 py-1 rounded-pill fs-2xs {{ $selectedCategory == 'invoice' ? 'bg-body text-white' : 'bg-body-secondary text-body-secondary' }}">{{ $categoryCounts['invoice'] ?? 0 }}</span>
-            </a>
+            </button>
 
-            <a href="{{ route('super.document', ['category' => 'csc', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
+            <button type="button" data-href="{{ route('super.document', ['category' => 'csc', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
                class="px-3 py-2 rounded-3 fs-xs fw-bold d-flex align-items-center gap-2 {{ $selectedCategory == 'csc' ? 'btn-indigo text-white shadow-sm' : 'text-body-secondary' }}">
                 <i class="fa-solid fa-certificate"></i>
                 <span>Sertifikat CSC</span>
                 <span class="px-2 py-1 rounded-pill fs-2xs {{ $selectedCategory == 'csc' ? 'bg-body text-white' : 'bg-body-secondary text-body-secondary' }}">{{ $categoryCounts['csc'] ?? 0 }}</span>
-            </a>
+            </button>
 
-            <a href="{{ route('super.document', ['category' => 'survey', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
+            <button type="button" data-href="{{ route('super.document', ['category' => 'survey', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
                class="px-3 py-2 rounded-3 fs-xs fw-bold d-flex align-items-center gap-2 {{ $selectedCategory == 'survey' ? 'btn-indigo text-white shadow-sm' : 'text-body-secondary' }}">
                 <i class="fa-solid fa-wrench"></i>
                 <span>Damage Report</span>
                 <span class="px-2 py-1 rounded-pill fs-2xs {{ $selectedCategory == 'survey' ? 'bg-body text-white' : 'bg-body-secondary text-body-secondary' }}">{{ $categoryCounts['survey'] ?? 0 }}</span>
-            </a>
+            </button>
 
-            <a href="{{ route('super.document', ['category' => 'contract', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
+            <button type="button" data-href="{{ route('super.document', ['category' => 'contract', 'file_type' => $selectedFileType, 'customer' => $selectedCustomer, 'view' => $viewMode, 'search' => $searchQuery]) }}"
                class="px-3 py-2 rounded-3 fs-xs fw-bold d-flex align-items-center gap-2 {{ $selectedCategory == 'contract' ? 'btn-indigo text-white shadow-sm' : 'text-body-secondary' }}">
                 <i class="fa-solid fa-handshake"></i>
                 <span>Kontrak & MoU</span>
                 <span class="px-2 py-1 rounded-pill fs-2xs {{ $selectedCategory == 'contract' ? 'bg-body text-white' : 'bg-body-secondary text-body-secondary' }}">{{ $categoryCounts['contract'] ?? 0 }}</span>
-            </a>
+            </button>
         </div>
     </div>
 
@@ -225,9 +225,9 @@
             </button>
 
             @if($searchQuery || $selectedCategory != 'all' || $selectedFileType != 'all' || $selectedCustomer != 'all')
-                <a href="{{ route('super.document') }}" class="px-3 py-2 fs-xs fw-semibold text-danger rounded-3">
+                <button type="button" data-href="{{ route('super.document') }}" class="border-0 bg-transparent px-3 py-2 fs-xs fw-semibold text-danger rounded-3">
                     Reset Filter
-                </a>
+                </button>
             @endif
         </form>
 
@@ -332,10 +332,10 @@
                         <button type="button" onclick="openEditDocModal({{ json_encode($doc) }})" class="p-2 text-body-secondary rounded-3" title="Edit Metadata Dokumen">
                             <i class="fa-solid fa-pen-to-square fs-xs"></i>
                         </button>
-                        <a href="{{ route('super.document_download', $doc['id']) }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-bold text-white btn-indigo rounded-3 shadow-sm" title="Unduh Berkas">
+                        <button type="button" data-href="{{ route('super.document_download', $doc['id']) }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-bold text-white btn-indigo rounded-3 shadow-sm" title="Unduh Berkas">
                             <i class="fa-solid fa-download fs-xs"></i>
                             <span>Unduh</span>
-                        </a>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -425,9 +425,9 @@
                                     <button type="button" onclick="openEditDocModal({{ json_encode($ldoc) }})" class="p-2 text-body-secondary rounded-3" title="Edit Metadata">
                                         <i class="fa-solid fa-pen-to-square"></i>
                                     </button>
-                                    <a href="{{ route('super.document_download', $ldoc['id']) }}" class="p-2 text-indigo rounded-3" title="Download Berkas">
+                                    <button type="button" data-href="{{ route('super.document_download', $ldoc['id']) }}" class="border-0 bg-transparent p-2 text-indigo rounded-3" title="Download Berkas">
                                         <i class="fa-solid fa-download"></i>
-                                    </a>
+                                    </button>
                                 </div>
                             </td>
                         </tr>
@@ -657,9 +657,9 @@
                         <button type="button" onclick="openEditDocModalFromPreview()" class="px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary rounded-3">
                             <i class="fa-solid fa-pen-to-square me-2"></i> Edit Info
                         </button>
-                        <a id="preview-download-btn" href="#" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-bold text-white btn-indigo rounded-3 shadow-sm">
+                        <button type="button" id="preview-download-btn" data-href="#" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-bold text-white btn-indigo rounded-3 shadow-sm">
                             <i class="fa-solid fa-download"></i> Unduh File
-                        </a>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -856,7 +856,7 @@
 
         // Setup Download button URL
         const downloadBtn = document.getElementById('preview-download-btn');
-        downloadBtn.href = '/super/document/' + encodeURIComponent(doc.id) + '/download';
+        downloadBtn.dataset.href = '/super/document/' + encodeURIComponent(doc.id) + '/download';
 
         // Setup delete action
         const deleteForm = document.getElementById('deleteDocForm');

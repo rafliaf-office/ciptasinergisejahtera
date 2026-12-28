@@ -130,7 +130,8 @@ class YardFifoService
 
                     $loloQuery = DB::table('container_lolo');
                     if (!$hasNumCol) {
-                        $loloQuery->leftJoin('container', 'container.container_id', '=', 'container_lolo.container_id');
+                        $loloQuery->leftJoin('container_lolo_detail as cld', 'cld.lolo_id', '=', 'container_lolo.lolo_id')
+                            ->leftJoin('container', 'container.container_id', '=', 'cld.container_id');
                     }
                     $loloRecs = $loloQuery
                         ->where('container_lolo.movement_type', 'Receiving')

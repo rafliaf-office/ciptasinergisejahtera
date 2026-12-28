@@ -43,7 +43,7 @@
                 <span>Export Excel</span>
             </button>
 
-            <form id="form-export-excel" method="POST" action="{{ route('super.container_report_export') }}" class="d-none">
+            <form id="form-export-excel" method="POST" action="{{ route('super.transaction.lolo.report.export') }}" class="d-none">
                 @csrf
                 <input type="hidden" name="preset" id="exp-preset">
                 <input type="hidden" name="start_datetime" id="exp-start-datetime">
@@ -140,6 +140,7 @@
                                 <option value="all" {{ $selectedMovement === 'all' ? 'selected' : '' }}>Semua</option>
                                 <option value="RECEIVING" {{ $selectedMovement === 'RECEIVING' ? 'selected' : '' }}>RECEIVING</option>
                                 <option value="DELIVERY" {{ $selectedMovement === 'DELIVERY' ? 'selected' : '' }}>DELIVERY</option>
+                                <option value="RELOKASI" {{ $selectedMovement === 'RELOKASI' ? 'selected' : '' }}>RELOKASI</option>
                             </select>
                         </div>
                     </div>
@@ -486,8 +487,8 @@
 
 <script>
 (function () {
-    const REPORT_URL = @json(route('super.container_report'));
-    const EXPORT_URL = @json(route('super.container_report_export'));
+    const REPORT_URL = @json(route('super.transaction.lolo.report'));
+    const EXPORT_URL = @json(route('super.transaction.lolo.report.export'));
     const DEFAULT_DATE = @json($defaultDate);
     const CSRF_TOKEN = @json(csrf_token());
     let reportData = @json($reportData);
@@ -504,7 +505,7 @@
     const $ = (id) => document.getElementById(id);
     const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     const SHIFT_ORDER = { 'I (08.00 - 16.00)': 1, 'II (16.00 - 24.00)': 2, 'III (00.00 - 08.00)': 3 };
-    const MOVE_ORDER = { 'RECEIVING': 1, 'DELIVERY': 2 };
+    const MOVE_ORDER = { 'RECEIVING': 1, 'DELIVERY': 2, 'RELOKASI': 3 };
 
     function esc(v) {
         return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

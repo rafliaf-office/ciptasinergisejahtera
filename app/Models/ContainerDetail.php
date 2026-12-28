@@ -16,6 +16,7 @@ class ContainerDetail extends Model
         'container_ownership_id',
         'container_category_id',
         'container_grade_id',
+        'container_mlo_id',
         'yard',
         'note',
     ];
@@ -136,5 +137,10 @@ class ContainerDetail extends Model
     public function gradeRelation(): BelongsTo
     {
         return $this->belongsTo(ContainerGrade::class, 'container_grade_id', 'container_grade_id');
+    }
+
+    public function mloRelation(): BelongsTo
+    {
+        return $this->belongsTo(ContainerMlo::class, 'container_mlo_id', 'mlo_id');
     }
 }

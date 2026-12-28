@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class ContainerType extends Model
 {
@@ -25,6 +26,7 @@ class ContainerType extends Model
         'door_opening',
         'max_gross_weight',
         'tare_weight',
+        'tare_weight_ton',
         'max_payload',
         'cubic_capacity_cbm',
         'cargo_suitability',
@@ -92,6 +94,36 @@ class ContainerType extends Model
     public function getLiveTeusAttribute()
     {
         return $this->attributes['live_teus'] ?? ($this->db_stats['total_teus'] ?? 0);
+    }
+
+    public function details(): HasMany
+    {
+        return $this->hasMany(ContainerDetail::class, 'container_size_id', 'container_size_id');
+    }
+
+    public static function generateUniqueCode(string $name, ?int $ignoreId = null): string
+    {
+        $base = Str::upper(Str::slug(trim($name), '_'));
+        if ($base === '') {
+            $base = 'SIZE';
+        }
+        $base = substr($base, 0, 45);
+
+        $code = $base;
+        $counter = 2;
+
+        while (
+            static::query()
+                ->where('code', $code)
+                ->when($ignoreId !== null, fn ($q) => $q->where('container_size_id', '!=', $ignoreId))
+                ->exists()
+        ) {
+            $suffix = "_{$counter}";
+            $code = substr($base, 0, 50 - strlen($suffix)) . $suffix;
+            $counter++;
+        }
+
+        return $code;
     }
 
     /**

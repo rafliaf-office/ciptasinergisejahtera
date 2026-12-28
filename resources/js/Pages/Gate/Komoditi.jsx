@@ -1,5 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import GateLayout from '../../Layouts/GateLayout';
+import KomoditiGradeBadges from '../../Components/KomoditiGradeBadges';
+import TablePagination from '../../Components/TablePagination';
 
 export default function Komoditi({
     title = 'Master Data Komoditi | Gate - Cipta Sinergi Sejahtera',
@@ -9,6 +12,21 @@ export default function Komoditi({
     const [pageSize, setPageSize] = useState(10);
     const [currentPage, setCurrentPage] = useState(1);
     const [detailItem, setDetailItem] = useState(null);
+
+    useEffect(() => {
+        if (!detailItem) return undefined;
+        document.body.style.overflow = 'hidden';
+        const handleKey = (e) => {
+            if (e.key === 'Escape') {
+                setDetailItem(null);
+            }
+        };
+        document.addEventListener('keydown', handleKey);
+        return () => {
+            document.body.style.overflow = '';
+            document.removeEventListener('keydown', handleKey);
+        };
+    }, [detailItem]);
 
     const filtered = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
@@ -42,7 +60,7 @@ export default function Komoditi({
                             </div>
                             <h1 className="fs-4 fw-bold text-body mb-0">Data Komoditi</h1>
                             <p className="fs-xs text-body-secondary mt-1 mb-0">
-                                Lihat daftar master komoditi barang di database depo (Hanya Lihat).
+                                Daftar seluruh master data komoditi.
                             </p>
                         </div>
                     </div>
@@ -112,7 +130,7 @@ export default function Komoditi({
                                                 {item.nama}
                                             </td>
                                             <td className="px-3 py-3 fs-xs">
-                                                {item.keterangan || '-'}
+                                                <KomoditiGradeBadges value={item.keterangan} />
                                             </td>
                                             <td className="px-3 py-3 text-center">
                                                 {item.is_active !== false ? (
@@ -175,25 +193,6 @@ export default function Komoditi({
                             dari <strong className="text-body">{filtered.length}</strong> data
                         </div>
                         <div className="d-flex align-items-center gap-2">
-                            <button
-                                type="button"
-                                disabled={safePage <= 1}
-                                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                className="btn btn-sm bg-body border border-secondary-subtle rounded-2 px-2 py-1 fs-xs"
-                            >
-                                &lt;
-                            </button>
-                            <span className="px-2 fw-semibold text-body">
-                                {safePage} / {totalPages}
-                            </span>
-                            <button
-                                type="button"
-                                disabled={safePage >= totalPages}
-                                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                className="btn btn-sm bg-body border border-secondary-subtle rounded-2 px-2 py-1 fs-xs"
-                            >
-                                &gt;
-                            </button>
                             <select
                                 value={pageSize >= 999999 ? 'all' : String(pageSize)}
                                 onChange={(e) => {
@@ -201,84 +200,97 @@ export default function Komoditi({
                                     setPageSize(v === 'all' ? 999999 : parseInt(v, 10) || 10);
                                     setCurrentPage(1);
                                 }}
-                                className="form-select form-select-sm fs-xs"
+                                aria-label="Jumlah data per halaman"
+                                className="form-select form-select-sm py-1 px-2 fs-xs rounded-2"
                                 style={{ width: 'auto' }}
                             >
-                                <option value="10">10 / halaman</option>
-                                <option value="25">25 / halaman</option>
-                                <option value="50">50 / halaman</option>
-                                <option value="100">100 / halaman</option>
+                                <option value="10">10 / hal</option>
+                                <option value="25">25 / hal</option>
+                                <option value="50">50 / hal</option>
+                                <option value="100">100 / hal</option>
                                 <option value="all">Semua</option>
                             </select>
+                            <TablePagination
+                                currentPage={safePage}
+                                totalPages={totalPages}
+                                onPageChange={setCurrentPage}
+                            />
                         </div>
                     </div>
                 </div>
             </div>
 
-            {/* Modal Detail Komoditi (Read-Only) */}
-            {detailItem && (
-                <div
-                    className="position-fixed inset-0 z-50 d-flex align-items-center justify-content-center p-3 app-modal-backdrop"
-                    onClick={(e) => {
-                        if (e.target === e.currentTarget) setDetailItem(null);
-                    }}
-                >
-                    <div className="bg-body rounded-4 max-w-md w-100 shadow-lg border border-secondary-subtle overflow-hidden">
-                        <div className="px-4 py-3 border-bottom border-secondary-subtle bg-body-tertiary d-flex align-items-center justify-content-between">
-                            <h3 className="fs-6 fw-bold text-body mb-0">Detail Komoditi</h3>
-                            <button
-                                type="button"
-                                onClick={() => setDetailItem(null)}
-                                className="btn-close"
-                                aria-label="Tutup"
-                            ></button>
-                        </div>
-
-                        <div className="p-4 bs-stack-3 fs-xs">
-                            <div>
-                                <div className="text-body-secondary fw-semibold mb-1">Customer</div>
-                                <div className="fw-bold text-body">{detailItem.customer_name || '-'}</div>
-                            </div>
-                            <div className="row g-3">
-                                <div className="col-6">
-                                    <div className="text-body-secondary fw-semibold mb-1">Kode Komoditi</div>
-                                    <div className="fw-semibold font-monospace text-body">{detailItem.kode || '-'}</div>
+            {/* Modal Detail Komoditi (Read-Only, Portal agar selalu di atas sidebar & header) */}
+            {detailItem &&
+                typeof document !== 'undefined' &&
+                createPortal(
+                    <div
+                        className="modal fade show d-block app-modal-backdrop"
+                        tabIndex="-1"
+                        role="dialog"
+                        aria-modal="true"
+                        style={{ zIndex: 2050 }}
+                        onClick={() => setDetailItem(null)}
+                    >
+                        <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+                            <div className="modal-content rounded-4 border-0 shadow-lg overflow-hidden">
+                                <div className="modal-header bg-body-tertiary border-bottom border-secondary-subtle px-4 py-3">
+                                    <h5 className="modal-title fs-sm fw-bold mb-0 text-body">Detail Komoditi</h5>
+                                    <button
+                                        type="button"
+                                        onClick={() => setDetailItem(null)}
+                                        className="btn-close"
+                                        aria-label="Tutup"
+                                    ></button>
                                 </div>
-                                <div className="col-6">
-                                    <div className="text-body-secondary fw-semibold mb-1">Status</div>
-                                    {detailItem.is_active !== false ? (
-                                        <span className="d-inline-flex align-items-center px-2 py-1 rounded-pill fs-xs fw-semibold surface-soft-emerald text-success border border-success-subtle">
-                                            Aktif
-                                        </span>
-                                    ) : (
-                                        <span className="d-inline-flex align-items-center px-2 py-1 rounded-pill fs-xs fw-semibold bg-body-tertiary text-body-secondary border border-secondary-subtle">
-                                            Nonaktif
-                                        </span>
-                                    )}
+
+                                <div className="modal-body p-4 bs-stack-3 fs-xs">
+                                    <div>
+                                        <div className="text-body-secondary fw-semibold mb-1">Customer</div>
+                                        <div className="fw-bold text-body">{detailItem.customer_name || '-'}</div>
+                                    </div>
+                                    <div className="row g-3">
+                                        <div className="col-6">
+                                            <div className="text-body-secondary fw-semibold mb-1">Kode Komoditi</div>
+                                            <div className="fw-semibold font-monospace text-body">{detailItem.kode || '-'}</div>
+                                        </div>
+                                        <div className="col-6">
+                                            <div className="text-body-secondary fw-semibold mb-1">Status</div>
+                                            {detailItem.is_active !== false ? (
+                                                <span className="d-inline-flex align-items-center px-2 py-1 rounded-pill fs-xs fw-semibold surface-soft-emerald text-success border border-success-subtle">
+                                                    Aktif
+                                                </span>
+                                            ) : (
+                                                <span className="d-inline-flex align-items-center px-2 py-1 rounded-pill fs-xs fw-semibold bg-body-tertiary text-body-secondary border border-secondary-subtle">
+                                                    Nonaktif
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div className="text-body-secondary fw-semibold mb-1">Nama Komoditi</div>
+                                        <div className="fw-bold text-body fs-sm">{detailItem.nama || '-'}</div>
+                                    </div>
+                                    <div>
+                                        <div className="text-body-secondary fw-semibold mb-1">Keterangan</div>
+                                        <KomoditiGradeBadges value={detailItem.keterangan} />
+                                    </div>
+                                </div>
+
+                                <div className="modal-footer bg-body-tertiary border-top border-secondary-subtle px-4 py-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => setDetailItem(null)}
+                                        className="btn bg-body border border-secondary-subtle text-body-secondary btn-sm rounded-3 px-3 fw-semibold"
+                                    >
+                                        Tutup
+                                    </button>
                                 </div>
                             </div>
-                            <div>
-                                <div className="text-body-secondary fw-semibold mb-1">Nama Komoditi</div>
-                                <div className="fw-bold text-body fs-sm">{detailItem.nama || '-'}</div>
-                            </div>
-                            <div>
-                                <div className="text-body-secondary fw-semibold mb-1">Keterangan</div>
-                                <div className="text-body">{detailItem.keterangan || '-'}</div>
-                            </div>
                         </div>
-
-                        <div className="px-4 py-3 border-top border-secondary-subtle bg-body-tertiary d-flex justify-content-end">
-                            <button
-                                type="button"
-                                onClick={() => setDetailItem(null)}
-                                className="btn bg-body border border-secondary-subtle text-body-secondary rounded-3 px-3 py-2 fs-xs fw-semibold"
-                            >
-                                Tutup
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+                    </div>,
+                    document.body
+                )}
         </GateLayout>
     );
 }

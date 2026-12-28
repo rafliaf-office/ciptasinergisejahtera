@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Link, router, usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
+import TablePagination from '../../Components/TablePagination';
+import TrashTabPanel, { useTrashCount } from '../../Components/TrashTabPanel';
 
 const ROLE_META = {
     'super-admin': { icon: 'fa-crown', label: 'Super Admin', badgeClass: 'border surface-soft-indigo text-indigo border-primary-subtle' },
@@ -44,10 +46,12 @@ export default function User({
     usersList = [],
     kpi = { total: 0, active: 0, inactive: 0, banned: 0 },
 }) {
-    const { auth } = usePage().props;
+    const { auth, csrf_token } = usePage().props;
     const authUserId = Number(auth?.user?.id || 0);
 
+    const [viewTab, setViewTab] = useState('active');
     const [searchQuery, setSearchQuery] = useState('');
+    const { trashCount, setTrashCount, trashRefreshKey, refreshTrashCount } = useTrashCount('user', csrf_token);
     const [selectedRole, setSelectedRole] = useState('all');
     const [selectedStatus, setSelectedStatus] = useState('');
     const [pageSize, setPageSize] = useState(10);
@@ -177,6 +181,9 @@ export default function User({
             {},
             {
                 preserveScroll: true,
+                onSuccess: () => {
+                    refreshTrashCount();
+                },
                 onFinish: () => {
                     setDeleting(false);
                     setDeleteTarget(null);
@@ -215,23 +222,85 @@ export default function User({
                     </div>
 
                     <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
-                        <Link
-                            href="/super/user/customer/create"
+                        <button
+                            type="button"
+                            onClick={() => router.visit('/super/user/customer/create')}
                             className="btn surface-soft-amber text-warning border border-warning-subtle rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2"
                         >
                             <i className="fa-solid fa-building fs-xs"></i>
                             <span>Tambah Customer</span>
-                        </Link>
-                        <Link
-                            href="/super/user/create"
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => router.visit('/super/user/create')}
                             className="btn btn-indigo text-white rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 shadow-sm"
                         >
                             <i className="fa-solid fa-user-plus fs-xs"></i>
                             <span>Tambah Pengguna</span>
-                        </Link>
+                        </button>
                     </div>
                 </div>
 
+                {/* Tab Switcher: Daftar Pengguna | Sampah */}
+                <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm p-2 d-flex flex-wrap gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setViewTab('active')}
+                        className={`btn rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 ${
+                            viewTab === 'active'
+                                ? 'btn-primary shadow-sm'
+                                : 'bg-body-tertiary text-body-secondary border border-secondary-subtle'
+                        }`}
+                    >
+                        <i className="fa-solid fa-users-gear" aria-hidden="true"></i>
+                        <span>Daftar Pengguna</span>
+                        <span
+                            className={`badge rounded-pill ${
+                                viewTab === 'active' ? 'bg-white text-primary' : 'bg-secondary-subtle text-body'
+                            }`}
+                        >
+                            {usersList.length}
+                        </span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setViewTab('trash');
+                            refreshTrashCount();
+                        }}
+                        className={`btn rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 ${
+                            viewTab === 'trash'
+                                ? 'btn-danger shadow-sm'
+                                : 'bg-body-tertiary text-body-secondary border border-secondary-subtle'
+                        }`}
+                    >
+                        <i className="fa-solid fa-trash-can" aria-hidden="true"></i>
+                        <span>Sampah</span>
+                        <span
+                            className={`badge rounded-pill ${
+                                viewTab === 'trash'
+                                    ? 'bg-white text-danger'
+                                    : trashCount > 0
+                                        ? 'bg-danger-subtle text-danger'
+                                        : 'bg-secondary-subtle text-body-secondary'
+                            }`}
+                        >
+                            {trashCount}
+                        </span>
+                    </button>
+                </div>
+
+                {viewTab === 'trash' ? (
+                    <TrashTabPanel
+                        module="user"
+                        moduleLabel="Pengguna"
+                        csrfToken={csrf_token}
+                        refreshKey={trashRefreshKey}
+                        onCountChange={setTrashCount}
+                        onRestored={() => router.reload({ preserveScroll: true })}
+                    />
+                ) : (
+                <>
                 {/* KPI Summary Cards */}
                 <div className="d-grid bs-cols-1 bs-sm-cols-2 bs-lg-cols-4 gap-3">
                     <div className="bg-body rounded-4 p-3 border border-secondary-subtle shadow-sm">
@@ -549,13 +618,14 @@ export default function User({
                                                 </td>
                                                 <td className="py-3 ps-3 pe-3 text-end">
                                                     <div className="d-inline-flex align-items-center gap-1">
-                                                        <Link
-                                                            href={`/super/user/${u.id}/edit`}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => router.visit(`/super/user/${u.id}/edit`)}
                                                             className="btn btn-sm bg-body-tertiary border border-secondary-subtle text-indigo rounded-2 px-2 py-1"
                                                             title="Edit Pengguna"
                                                         >
                                                             <i className="fa-solid fa-pen-to-square fs-xs"></i>
-                                                        </Link>
+                                                        </button>
                                                         <button
                                                             type="button"
                                                             onClick={() => openStatusModal(u)}
@@ -592,41 +662,16 @@ export default function User({
                         </div>
 
                         {pageSize !== 'all' && totalPages > 1 && (
-                            <div className="d-flex align-items-center gap-1">
-                                <button
-                                    type="button"
-                                    disabled={safePage <= 1}
-                                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                    className="btn btn-sm bg-body border border-secondary-subtle text-body-secondary px-2 py-1"
-                                >
-                                    <i className="fa-solid fa-chevron-left fs-2xs"></i>
-                                </button>
-                                {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                                    <button
-                                        key={p}
-                                        type="button"
-                                        onClick={() => setCurrentPage(p)}
-                                        className={`btn btn-sm px-2 py-1 fw-bold ${
-                                            p === safePage
-                                                ? 'btn-indigo text-white'
-                                                : 'bg-body border border-secondary-subtle text-body-secondary'
-                                        }`}
-                                    >
-                                        {p}
-                                    </button>
-                                ))}
-                                <button
-                                    type="button"
-                                    disabled={safePage >= totalPages}
-                                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                    className="btn btn-sm bg-body border border-secondary-subtle text-body-secondary px-2 py-1"
-                                >
-                                    <i className="fa-solid fa-chevron-right fs-2xs"></i>
-                                </button>
-                            </div>
+                            <TablePagination
+                                currentPage={safePage}
+                                totalPages={totalPages}
+                                onPageChange={setCurrentPage}
+                            />
                         )}
                     </div>
                 </div>
+                </>
+                )}
             </div>
 
             {/* MODAL 1: Quick Status Update */}
@@ -694,9 +739,9 @@ export default function User({
                                 <div className="w-12 h-12 mx-auto rounded-4 surface-soft-rose text-danger d-flex align-items-center justify-content-center fs-4 mb-3">
                                     <i className="fa-solid fa-trash-can"></i>
                                 </div>
-                                <h6 className="fw-bold text-body">Hapus Pengguna?</h6>
+                                <h6 className="fw-bold text-body">Pindahkan ke Sampah?</h6>
                                 <p className="fs-xs text-body-secondary mb-0">
-                                    Anda akan menghapus akun <strong className="text-body">{deleteTarget.name}</strong> secara permanen.
+                                    Akun <strong className="text-body">{deleteTarget.name}</strong> akan dipindahkan ke tab <strong>Sampah</strong> dan dapat dipulihkan dalam 30 hari sebelum terhapus permanen secara otomatis.
                                 </p>
                             </div>
                             <div className="modal-footer border-secondary-subtle justify-content-center">

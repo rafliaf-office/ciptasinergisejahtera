@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useForm, usePage } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
 
 export function ChangePasswordContent({
@@ -73,13 +73,14 @@ export function ChangePasswordContent({
                 </div>
 
                 <div className="d-flex align-items-center gap-2 flex-shrink-0">
-                    <Link
-                        href={profileUrl}
+                    <button
+                        type="button"
+                        onClick={() => router.visit(profileUrl)}
                         className="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 border border-primary-subtle surface-soft-indigo fs-xs fw-semibold text-indigo"
                     >
                         <i className="fa-solid fa-user fs-xs" aria-hidden="true"></i>
                         <span>Profil Saya</span>
-                    </Link>
+                    </button>
                     <button
                         type="button"
                         onClick={handleBack}
@@ -240,13 +241,14 @@ export function ChangePasswordContent({
                     </ul>
 
                     <div className="pt-3 border-top border-secondary-subtle">
-                        <Link
-                            href={profileUrl}
+                        <button
+                            type="button"
+                            onClick={() => router.visit(profileUrl)}
                             className="w-100 d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary border border-secondary-subtle rounded-3"
                         >
                             <i className="fa-solid fa-user-pen text-indigo" aria-hidden="true"></i>
                             <span>Kelola Informasi Profil</span>
-                        </Link>
+                        </button>
                     </div>
                 </div>
             </div>

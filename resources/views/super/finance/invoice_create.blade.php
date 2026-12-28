@@ -21,10 +21,10 @@
                 <i class="fa-solid fa-wand-magic-sparkles text-indigo"></i>
                 <span>Muat Contoh PT ASSA</span>
             </button>
-            <a href="{{ route('super.finance.invoices') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary border-secondary-subtle rounded-3">
+            <button type="button" data-href="{{ route('super.finance.invoices') }}" class="d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-body-secondary bg-body-tertiary border-secondary-subtle rounded-3">
                 <i class="fa-solid fa-list text-body-secondary"></i>
                 <span>Daftar Invoice</span>
-            </a>
+            </button>
         </div>
     </div>
 

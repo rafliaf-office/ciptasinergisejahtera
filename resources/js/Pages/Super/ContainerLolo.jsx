@@ -2,6 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { router, usePage } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
+import TrashTabPanel, { useTrashCount } from '../../Components/TrashTabPanel';
+import { getLoloPrintMeta } from '../../Components/loloPrintMeta';
+import TablePagination, { TableLoadingRow } from '../../Components/TablePagination';
 
 const TABS = [
     { key: 'all', label: 'Semua LOLO', icon: 'fa-solid fa-layer-group' },
@@ -11,7 +14,7 @@ const TABS = [
 ];
 
 export default function ContainerLolo({
-    title = 'Data LOLO | Super Admin - Cipta Sinergi Sejahtera',
+    title = 'Daftar LOLO | Super Admin - Cipta Sinergi Sejahtera',
     records: initialRecords = { data: [], current_page: 1, last_page: 1, per_page: 10, total: 0, from: null, to: null },
     counts: initialCounts = { all: 0, receiving: 0, delivery: 0, relokasi: 0 },
     availableMonths: initialMonths = [],
@@ -34,11 +37,13 @@ export default function ContainerLolo({
     const [perPage, setPerPage] = useState(Number(filters.per_page || 10));
     const [loading, setLoading] = useState(false);
     const [previewItem, setPreviewItem] = useState(null);
+    const [containerPreview, setContainerPreview] = useState(null);
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [deleting, setDeleting] = useState(false);
+    const { trashCount, setTrashCount, trashRefreshKey, refreshTrashCount } = useTrashCount('lolo', csrf_token);
 
     useEffect(() => {
-        if (previewItem || deleteTarget) {
+        if (previewItem || containerPreview || deleteTarget) {
             document.body.style.overflow = 'hidden';
         } else {
             document.body.style.overflow = '';
@@ -46,16 +51,17 @@ export default function ContainerLolo({
         return () => {
             document.body.style.overflow = '';
         };
-    }, [previewItem, deleteTarget]);
+    }, [previewItem, containerPreview, deleteTarget]);
 
     const handleConfirmDelete = () => {
         if (!deleteTarget?.lolo_id || deleting) return;
-        router.delete(`/super/container/lolo/${deleteTarget.lolo_id}`, {
+        router.delete(`/super/transaction/lolo/${deleteTarget.lolo_id}`, {
             preserveScroll: true,
             onStart: () => setDeleting(true),
             onFinish: () => setDeleting(false),
             onSuccess: () => {
                 setDeleteTarget(null);
+                refreshTrashCount();
                 visitWithParams({ page: records.current_page || 1 });
             },
         });
@@ -78,7 +84,7 @@ export default function ContainerLolo({
         setActiveTab(nextTab);
         setLoading(true);
         try {
-            const res = await fetch('/super/container/lolo/data', {
+            const res = await fetch('/super/transaction/lolo/data', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -101,6 +107,11 @@ export default function ContainerLolo({
     };
 
     const handleTabChange = (tabKey) => {
+        if (tabKey === 'trash') {
+            setActiveTab('trash');
+            refreshTrashCount();
+            return;
+        }
         visitWithParams({ tab: tabKey, page: 1 });
     };
 
@@ -177,14 +188,14 @@ export default function ContainerLolo({
                 {/* Header */}
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
                     <div>
-                        <h1 className="fs-4 fw-bold text-body mb-1">Data LOLO</h1>
+                        <h1 className="fs-4 fw-bold text-body mb-1">Daftar LOLO</h1>
                         <p className="fs-xs text-body-secondary mb-0">
                             Riwayat aktivitas Lift On / Lift Off kontainer (Semua LOLO, Receiving, dan Delivery).
                         </p>
                     </div>
                     <button
                         type="button"
-                        onClick={() => router.visit('/super/container/lolo/create')}
+                        onClick={() => router.visit('/super/transaction/lolo/create')}
                         className="btn btn-primary rounded-3 px-3 py-2 fs-xs fw-semibold shadow-sm"
                     >
                         <i className="fa-solid fa-plus me-1" aria-hidden="true"></i>
@@ -220,8 +231,42 @@ export default function ContainerLolo({
                             </button>
                         );
                     })}
+                    <button
+                        type="button"
+                        onClick={() => handleTabChange('trash')}
+                        className={`btn rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 ms-auto ${
+                            activeTab === 'trash'
+                                ? 'btn-danger shadow-sm'
+                                : 'bg-body-tertiary text-body-secondary border border-secondary-subtle'
+                        }`}
+                    >
+                        <i className="fa-solid fa-trash-can" aria-hidden="true"></i>
+                        <span>Sampah</span>
+                        <span
+                            className={`badge rounded-pill ${
+                                activeTab === 'trash'
+                                    ? 'bg-white text-danger'
+                                    : trashCount > 0
+                                        ? 'bg-danger-subtle text-danger'
+                                        : 'bg-secondary-subtle text-body-secondary'
+                            }`}
+                        >
+                            {trashCount}
+                        </span>
+                    </button>
                 </div>
 
+                {activeTab === 'trash' ? (
+                    <TrashTabPanel
+                        module="lolo"
+                        moduleLabel="Daftar LOLO"
+                        csrfToken={csrf_token}
+                        refreshKey={trashRefreshKey}
+                        onCountChange={setTrashCount}
+                        onRestored={() => visitWithParams({ tab: 'all', page: 1 })}
+                    />
+                ) : (
+                <>
                 {/* Filters */}
                 <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm p-3">
                     <form onSubmit={handleSearchSubmit} className="row g-2 align-items-end">
@@ -327,7 +372,7 @@ export default function ContainerLolo({
 
                 {/* Table */}
                 <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm overflow-hidden">
-                    {items.length === 0 ? (
+                    {!loading && items.length === 0 ? (
                         <div
                             className="d-flex flex-column align-items-center justify-content-center text-center p-4"
                             style={{ minHeight: '280px' }}
@@ -341,7 +386,7 @@ export default function ContainerLolo({
                             </p>
                             <button
                                 type="button"
-                                onClick={() => router.visit('/super/container/lolo/create')}
+                                onClick={() => router.visit('/super/transaction/lolo/create')}
                                 className="btn btn-primary btn-sm rounded-3 px-3 py-2 fw-semibold"
                             >
                                 <i className="fa-solid fa-plus me-1" aria-hidden="true"></i>
@@ -358,16 +403,29 @@ export default function ContainerLolo({
                                             <th className="py-3">Movement</th>
                                             <th className="py-3">Tanggal &amp; Shift</th>
                                             <th className="py-3">No. Kontainer</th>
-                                            <th className="py-3">Kode Tipe Kontainer</th>
-                                            <th className="py-3">Status</th>
-                                            <th className="py-3">Tonase</th>
                                             <th className="py-3">Petugas</th>
                                             <th className="pe-3 py-3 text-center">Action</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {items.map((row, idx) => {
+                                        {loading ? (
+                                            <TableLoadingRow colSpan={6} label="Memuat data LOLO..." />
+                                        ) : items.map((row, idx) => {
                                             const rowNumber = (records.from || 1) + idx;
+                                            const detailList = Array.isArray(row.containers_list) && row.containers_list.length > 0
+                                                ? row.containers_list
+                                                : [
+                                                    {
+                                                        container_number: row.container_number,
+                                                        size: row.size,
+                                                        status: row.status,
+                                                        tonase: row.tonase,
+                                                        seal: row.seal,
+                                                        grade_name: row.grade_name,
+                                                        ownership_name: row.ownership_name,
+                                                        category_name: row.category_name,
+                                                    },
+                                                ];
                                             return (
                                                 <tr key={row.lolo_id || idx}>
                                                     <td className="ps-3 text-body-secondary fw-medium">{rowNumber}</td>
@@ -379,24 +437,21 @@ export default function ContainerLolo({
                                                         </div>
                                                     </td>
                                                     <td>
-                                                        <div className="fw-bold text-body font-monospace">{row.container_number}</div>
-                                                        {row.grade_name && row.grade_name !== '-' && (
-                                                            <div className="text-body-secondary">{row.grade_name}</div>
-                                                        )}
-                                                    </td>
-                                                    <td>
-                                                        <span className="fw-semibold text-body font-monospace">{row.size || '-'}</span>
-                                                    </td>
-                                                    <td>
-                                                        {renderStatusBadge(row.status)}
-                                                        {row.ownership_name && row.ownership_name !== '-' && (
-                                                            <div className="text-body-secondary mt-1">{row.ownership_name}</div>
-                                                        )}
-                                                    </td>
-                                                    <td>
-                                                        <span className="fw-semibold text-body">
-                                                            {row.tonase && row.tonase !== '-' ? `${row.tonase} Ton` : '-'}
-                                                        </span>
+                                                        <div className="d-flex flex-column gap-1">
+                                                            {detailList.map((cItem, cIdx) => (
+                                                                <button
+                                                                    key={`${row.lolo_id}-cn-${cItem.lolo_detail_id || cIdx}`}
+                                                                    type="button"
+                                                                    onClick={() => setContainerPreview({ row, container: cItem, index: cIdx })}
+                                                                    className="btn btn-link p-0 border-0 text-decoration-none d-inline-flex align-items-center gap-1 fw-bold font-monospace text-indigo align-self-start fs-xs"
+                                                                    title={`Preview ${cItem.container_number || 'Kontainer'}`}
+                                                                    aria-label={`Preview ${cItem.container_number || 'Kontainer'}`}
+                                                                >
+                                                                    <span>{cItem.container_number || '-'}</span>
+                                                                    <i className="fa-solid fa-eye fs-2xs opacity-75" aria-hidden="true"></i>
+                                                                </button>
+                                                            ))}
+                                                        </div>
                                                     </td>
                                                     <td>
                                                         <div className="fw-medium text-body">{row.staff || '-'}</div>
@@ -414,25 +469,30 @@ export default function ContainerLolo({
                                                             </button>
                                                             <button
                                                                 type="button"
-                                                                onClick={() => router.visit(`/super/container/lolo/${row.lolo_id}`)}
+                                                                onClick={() => router.visit(`/super/transaction/lolo/${row.lolo_id}`)}
                                                                 className="btn btn-sm bg-primary-subtle text-primary-emphasis border border-primary-subtle rounded-2 px-2 py-1"
                                                                 title="Halaman Detail"
                                                                 aria-label="Halaman Detail"
                                                             >
                                                                 <i className="fa-solid fa-file-lines" aria-hidden="true"></i>
                                                             </button>
+                                                            {(() => {
+                                                                const printMeta = getLoloPrintMeta(row, '/super/transaction/lolo');
+                                                                return (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => window.open(printMeta.url, '_blank')}
+                                                                        className="btn btn-sm bg-success-subtle text-success-emphasis border border-success-subtle rounded-2 px-2 py-1"
+                                                                        title={printMeta.label}
+                                                                        aria-label={printMeta.label}
+                                                                    >
+                                                                        <i className="fa-solid fa-print" aria-hidden="true"></i>
+                                                                    </button>
+                                                                );
+                                                            })()}
                                                             <button
                                                                 type="button"
-                                                                onClick={() => window.open(`/super/container/lolo/${row.lolo_id}/eir`, '_blank')}
-                                                                className="btn btn-sm bg-success-subtle text-success-emphasis border border-success-subtle rounded-2 px-2 py-1"
-                                                                title="Cetak EIR"
-                                                                aria-label="Cetak EIR"
-                                                            >
-                                                                <i className="fa-solid fa-print" aria-hidden="true"></i>
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => router.visit(`/super/container/lolo/${row.lolo_id}/edit`)}
+                                                                onClick={() => router.visit(`/super/transaction/lolo/${row.lolo_id}/edit`)}
                                                                 className="btn btn-sm bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-2 px-2 py-1"
                                                                 title="Edit Data"
                                                                 aria-label="Edit Data"
@@ -464,31 +524,18 @@ export default function ContainerLolo({
                                     <span className="fw-semibold text-body">{records.to || 0}</span> dari{' '}
                                     <span className="fw-semibold text-body">{records.total || 0}</span> data
                                 </div>
-                                <div className="d-flex align-items-center gap-1">
-                                    <button
-                                        type="button"
-                                        disabled={records.current_page <= 1}
-                                        onClick={() => goToPage(records.current_page - 1)}
-                                        className="btn btn-sm bg-body border border-secondary-subtle rounded-3 px-2"
-                                    >
-                                        <i className="fa-solid fa-chevron-left" aria-hidden="true"></i>
-                                    </button>
-                                    <span className="px-2 fw-semibold text-body">
-                                        Hal {records.current_page} / {records.last_page}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        disabled={records.current_page >= records.last_page}
-                                        onClick={() => goToPage(records.current_page + 1)}
-                                        className="btn btn-sm bg-body border border-secondary-subtle rounded-3 px-2"
-                                    >
-                                        <i className="fa-solid fa-chevron-right" aria-hidden="true"></i>
-                                    </button>
-                                </div>
+                                <TablePagination
+                                    currentPage={records.current_page || 1}
+                                    totalPages={records.last_page || 1}
+                                    onPageChange={goToPage}
+                                    disabled={loading}
+                                />
                             </div>
                         </>
                     )}
                 </div>
+                </>
+                )}
             </div>
 
             {/* Modal Preview Detail */}
@@ -619,7 +666,7 @@ export default function ContainerLolo({
                                     onClick={() => {
                                         const id = previewItem.lolo_id;
                                         setPreviewItem(null);
-                                        router.visit(`/super/container/lolo/${id}`);
+                                        router.visit(`/super/transaction/lolo/${id}`);
                                     }}
                                     className="btn btn-primary btn-sm rounded-3 px-3 fw-semibold"
                                 >
@@ -639,6 +686,146 @@ export default function ContainerLolo({
                 </div>,
                 document.body
             )}
+
+            {/* Modal Preview Per Kontainer */}
+            {containerPreview && typeof document !== 'undefined' && createPortal((() => {
+                const { row, container, index } = containerPreview;
+                const effectiveStatus = container.status || (index === 0 ? row.status : '') || '-';
+                const isFull = String(effectiveStatus).toLowerCase() === 'full';
+                const effectiveTonase = (container.tonase && container.tonase !== '-')
+                    ? container.tonase
+                    : (index === 0 && row.tonase && row.tonase !== '-' ? row.tonase : '-');
+                const effectiveSeal = isFull
+                    ? ((container.seal && container.seal !== '-')
+                        ? container.seal
+                        : (index === 0 && row.seal && row.seal !== '-' ? row.seal : '-'))
+                    : '-';
+                const effectiveGrade = (container.grade_name && container.grade_name !== '-')
+                    ? container.grade_name
+                    : (row.grade_name || '-');
+                const effectiveOwnership = (container.ownership_name && container.ownership_name !== '-')
+                    ? container.ownership_name
+                    : (row.ownership_name || '-');
+                const effectiveCategory = (container.category_name && container.category_name !== '-')
+                    ? container.category_name
+                    : '-';
+
+                return (
+                    <div
+                        className="modal fade show d-block app-modal-backdrop"
+                        tabIndex="-1"
+                        role="dialog"
+                        aria-modal="true"
+                        style={{ zIndex: 2050 }}
+                        onClick={() => setContainerPreview(null)}
+                    >
+                        <div
+                            className="modal-dialog modal-dialog-centered modal-dialog-scrollable"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="modal-content rounded-4 border-0 shadow-lg overflow-hidden">
+                                <div className="modal-header bg-body-tertiary border-bottom border-secondary-subtle px-4 py-3">
+                                    <div className="d-flex align-items-center gap-2">
+                                        <i className="fa-solid fa-eye text-indigo" aria-hidden="true"></i>
+                                        <h5 className="modal-title fs-sm fw-bold mb-0">
+                                            Preview Kontainer — <span className="font-monospace">{container.container_number || '-'}</span>
+                                        </h5>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="btn-close"
+                                        aria-label="Tutup"
+                                        onClick={() => setContainerPreview(null)}
+                                    ></button>
+                                </div>
+                                <div className="modal-body p-4">
+                                    <div className="row g-3 fs-xs">
+                                        <div className="col-6">
+                                            <div className="text-body-secondary fw-semibold mb-1">No. Kontainer</div>
+                                            <div className="fw-bold font-monospace text-body">{container.container_number || '-'}</div>
+                                        </div>
+                                        <div className="col-6">
+                                            <div className="text-body-secondary fw-semibold mb-1">Kode Tipe / Size</div>
+                                            <div className="fw-semibold font-monospace text-body">{container.size || row.size || '-'}</div>
+                                        </div>
+                                        <div className="col-6">
+                                            <div className="text-body-secondary fw-semibold mb-1">Grade</div>
+                                            <div className="fw-semibold text-body">{effectiveGrade}</div>
+                                        </div>
+                                        <div className="col-6">
+                                            <div className="text-body-secondary fw-semibold mb-1">Ownership</div>
+                                            <div className="fw-semibold text-body">{effectiveOwnership}</div>
+                                        </div>
+                                        <div className="col-6">
+                                            <div className="text-body-secondary fw-semibold mb-1">Kategori</div>
+                                            <div className="fw-semibold text-body">{effectiveCategory}</div>
+                                        </div>
+                                        <div className="col-6">
+                                            <div className="text-body-secondary fw-semibold mb-1">Status</div>
+                                            <div>{renderStatusBadge(effectiveStatus)}</div>
+                                        </div>
+                                        <div className="col-6">
+                                            <div className="text-body-secondary fw-semibold mb-1">Tonase</div>
+                                            <div className="fw-semibold font-monospace text-body">
+                                                {effectiveTonase && effectiveTonase !== '-' ? `${effectiveTonase} Ton` : '-'}
+                                            </div>
+                                        </div>
+                                        {isFull && (
+                                            <div className="col-6">
+                                                <div className="text-body-secondary fw-semibold mb-1">Nomor Seal</div>
+                                                <div className="fw-semibold font-monospace text-body">{effectiveSeal}</div>
+                                            </div>
+                                        )}
+                                        <div className="col-12">
+                                            <hr className="my-1 border-secondary-subtle" />
+                                        </div>
+                                        <div className="col-6">
+                                            <div className="text-body-secondary fw-semibold mb-1">Movement</div>
+                                            <div>{renderMovementBadge(row.movement_type)}</div>
+                                        </div>
+                                        <div className="col-6">
+                                            <div className="text-body-secondary fw-semibold mb-1">Tanggal &amp; Shift</div>
+                                            <div className="fw-semibold text-body">
+                                                {row.tanggal || '-'} • {row.jam_in_out || '-'}
+                                            </div>
+                                            <div className="text-body-secondary">{row.shift || '-'}</div>
+                                        </div>
+                                        <div className="col-6">
+                                            <div className="text-body-secondary fw-semibold mb-1">Nomor Polisi</div>
+                                            <div className="fw-semibold font-monospace text-body">{row.nomor_polisi || '-'}</div>
+                                        </div>
+                                        <div className="col-6">
+                                            <div className="text-body-secondary fw-semibold mb-1">Petugas</div>
+                                            <div className="fw-semibold text-body">{row.staff || '-'}</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="modal-footer bg-body-tertiary border-top border-secondary-subtle px-4 py-3 d-flex justify-content-between">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const id = row.lolo_id;
+                                            setContainerPreview(null);
+                                            router.visit(`/super/transaction/lolo/${id}`);
+                                        }}
+                                        className="btn btn-primary btn-sm rounded-3 px-3 fw-semibold"
+                                    >
+                                        <i className="fa-solid fa-file-lines me-1" aria-hidden="true"></i>
+                                        Buka Halaman Detail
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setContainerPreview(null)}
+                                        className="btn bg-body border border-secondary-subtle btn-sm rounded-3 px-3 fw-semibold"
+                                    >
+                                        Tutup
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })(), document.body)}
 
             {/* Modal Konfirmasi Hapus */}
             {deleteTarget && typeof document !== 'undefined' && createPortal(
@@ -669,9 +856,9 @@ export default function ContainerLolo({
                                 ></button>
                             </div>
                             <div className="modal-body p-4 fs-xs">
-                                Apakah Anda yakin ingin menghapus data LOLO untuk kontainer{' '}
-                                <span className="fw-bold font-monospace text-body">{deleteTarget.container_number}</span>?
-                                Tindakan ini tidak dapat dibatalkan.
+                                Apakah Anda yakin ingin memindahkan data LOLO untuk kontainer{' '}
+                                <span className="fw-bold font-monospace text-body">{deleteTarget.container_number}</span>{' '}
+                                ke <strong>Sampah</strong>? Data dapat dipulihkan dalam 30 hari sebelum terhapus permanen secara otomatis.
                             </div>
                             <div className="modal-footer bg-body-tertiary border-top border-secondary-subtle px-4 py-3">
                                 <button

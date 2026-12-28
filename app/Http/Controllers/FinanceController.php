@@ -368,19 +368,22 @@ class FinanceController extends Controller
 
         $movements = collect();
         if ($hasLolo) {
-            $q = DB::table('container_lolo');
+            $q = DB::table('container_lolo')
+                ->leftJoin('container_lolo_detail as cld', 'cld.lolo_id', '=', 'container_lolo.lolo_id')
+                ->leftJoin('container as c', 'c.container_id', '=', 'cld.container_id')
+                ->select('container_lolo.*', 'cld.container_id as container_id', 'c.container_number as container_number');
             if ($customerId) {
                 $hasCustNameCol = \Illuminate\Support\Facades\Schema::hasColumn('container_lolo', 'customer_name');
                 $q->where(function ($sub) use ($customerId, $customerName, $hasCustNameCol) {
-                    $sub->where('customer_id', $customerId);
+                    $sub->where('container_lolo.customer_id', $customerId);
                     if ($hasCustNameCol && !empty($customerName)) {
-                        $sub->orWhere('customer_name', 'LIKE', '%' . $customerName . '%');
+                        $sub->orWhere('container_lolo.customer_name', 'LIKE', '%' . $customerName . '%');
                     }
                 });
             }
-            $movements = $q->orderBy('tanggal_shift', 'asc')
-                ->orderByRaw("CASE WHEN movement_type = 'Receiving' OR movement_type IS NULL THEN 0 ELSE 1 END ASC")
-                ->orderBy('lolo_id', 'asc')
+            $movements = $q->orderBy('container_lolo.tanggal_shift', 'asc')
+                ->orderByRaw("CASE WHEN container_lolo.movement_type = 'Receiving' OR container_lolo.movement_type IS NULL THEN 0 ELSE 1 END ASC")
+                ->orderBy('container_lolo.lolo_id', 'asc')
                 ->get();
         }
 
