@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { router } from '@inertiajs/react';
 
 export const WASHING_STAGE_META = {
@@ -419,23 +420,31 @@ export default function WashingFileManager({
                 </div>
 
                 {list.length === 0 ? (
-                    <div className="w-100 p-3 rounded-3 border border-dashed bg-body-tertiary text-center d-flex flex-column align-items-center gap-2">
-                        <i
-                            className={`fa-${isStageUploading ? 'solid fa-spinner fa-spin' : stageKey === 'box' ? 'solid fa-box' : 'regular fa-images'} fs-4 text-body-secondary`}
-                            aria-hidden="true"
-                        ></i>
-                        <p className="fs-xs fw-semibold text-body-secondary mb-0">{meta.emptyText}</p>
-                        {!readOnly && (
-                            <button
-                                type="button"
-                                disabled={uploadingDirect}
-                                onClick={() => triggerDirectUpload(stageKey)}
-                                className={`btn btn-link btn-sm p-0 fs-xs fw-bold text-decoration-none cursor-pointer ${meta.accentCls}`}
-                            >
+                    !readOnly ? (
+                        <button
+                            type="button"
+                            disabled={uploadingDirect}
+                            onClick={() => triggerDirectUpload(stageKey)}
+                            className="w-100 p-3 rounded-3 border border-dashed bg-body-tertiary text-center d-flex flex-column align-items-center justify-content-center gap-2 cursor-pointer"
+                        >
+                            <i
+                                className={`fa-${isStageUploading ? 'solid fa-spinner fa-spin' : stageKey === 'box' ? 'solid fa-box' : 'regular fa-images'} fs-4 text-body-secondary`}
+                                aria-hidden="true"
+                            ></i>
+                            <span className="fs-xs fw-semibold text-body-secondary">{meta.emptyText}</span>
+                            <span className={`fs-xs fw-bold ${meta.accentCls}`}>
                                 {isStageUploading ? `Mengupload ${meta.shortTitle}...` : `+ Upload File ${meta.shortTitle} Sekarang`}
-                            </button>
-                        )}
-                    </div>
+                            </span>
+                        </button>
+                    ) : (
+                        <div className="w-100 p-3 rounded-3 border border-dashed bg-body-tertiary text-center d-flex flex-column align-items-center gap-2">
+                            <i
+                                className={`fa-${isStageUploading ? 'solid fa-spinner fa-spin' : stageKey === 'box' ? 'solid fa-box' : 'regular fa-images'} fs-4 text-body-secondary`}
+                                aria-hidden="true"
+                            ></i>
+                            <p className="fs-xs fw-semibold text-body-secondary mb-0">{meta.emptyText}</p>
+                        </div>
+                    )
                 ) : (
                     <div className={gridCls}>
                         {list.map((file) => (
@@ -517,10 +526,10 @@ export default function WashingFileManager({
             </div>
 
             {/* Modal Edit File Dokumentasi */}
-            {!readOnly && editingFile && (
+            {!readOnly && editingFile && typeof document !== 'undefined' && createPortal(
                 <div
                     className="modal fade show d-block app-modal-backdrop"
-                    style={{ zIndex: 9990 }}
+                    style={{ zIndex: 2050 }}
                     tabIndex="-1"
                     role="dialog"
                     aria-modal="true"
@@ -631,14 +640,15 @@ export default function WashingFileManager({
                             </form>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
             {/* Modal Konfirmasi Hapus File */}
-            {!readOnly && deletingFile && (
+            {!readOnly && deletingFile && typeof document !== 'undefined' && createPortal(
                 <div
                     className="modal fade show d-block app-modal-backdrop"
-                    style={{ zIndex: 9990 }}
+                    style={{ zIndex: 2050 }}
                     tabIndex="-1"
                     role="dialog"
                     aria-modal="true"
@@ -683,7 +693,8 @@ export default function WashingFileManager({
                             </div>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </div>
     );

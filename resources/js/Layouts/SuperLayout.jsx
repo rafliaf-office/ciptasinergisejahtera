@@ -10,6 +10,7 @@ const INERTIA_PATHS = new Set([
     '/super/dashboard',
     '/super/master-data/container',
     '/super/container/stock',
+    '/super/container/washing',
     '/super/transaction/lolo',
     '/super/transaction/lolo/create',
     '/super/container/receiving',

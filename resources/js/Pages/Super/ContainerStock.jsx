@@ -133,16 +133,16 @@ export default function ContainerStock({
 
     return (
         <SuperLayout title={title}>
-            <div className="bs-stack-4 w-100 pb-3">
+            <div className="bs-stack-4 w-100 pb-4">
                 {/* Header */}
                 <div className="bg-body rounded-4 border border-secondary-subtle p-3 p-md-4 shadow-sm d-flex flex-column flex-sm-row align-items-sm-center justify-content-sm-between gap-3">
                     <div className="d-flex align-items-center gap-3">
-                        <div className="w-12 h-12 rounded-4 btn-indigo text-white d-flex align-items-center justify-content-center shadow-sm flex-shrink-0">
-                            <i className="fa-solid fa-warehouse fs-4" aria-hidden="true"></i>
+                        <div className="w-10 h-10 rounded-3 surface-soft-indigo border border-primary-subtle d-flex align-items-center justify-content-center text-indigo flex-shrink-0">
+                            <i className="fa-solid fa-warehouse fs-5" aria-hidden="true"></i>
                         </div>
                         <div>
                             <div className="fs-2xs fw-bold text-uppercase text-indigo">Kontainer</div>
-                            <h1 className="fs-3 fw-bold text-body mb-0">Stok Kontainer</h1>
+                            <h1 className="fs-4 fw-bold text-body mb-0">Daftar Stok Kontainer</h1>
                             <p className="fs-xs text-body-secondary mt-1 mb-0">
                                 Daftar kontainer aktif yang saat ini tersimpan di Container Yard (CY).
                             </p>

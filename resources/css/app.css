@@ -1737,6 +1737,10 @@ html.dark .badge-komoditi-grade-default {
     z-index: 2050 !important;
 }
 
+.app-modal-preview-top {
+    z-index: 2100 !important;
+}
+
 /* Prevent h-100 on html/body from clipping scrolled content to 100vh when a modal opens */
 html.h-100,
 body.h-100 {

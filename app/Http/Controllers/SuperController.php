@@ -8898,7 +8898,9 @@ class SuperController extends Controller
         string $shiftFilter = '',
         int $perPage = 10,
         int $page = 1,
-        ?string $month = null
+        ?string $month = null,
+        string $userIdFilter = '',
+        bool $exportAll = false
     ): array {
         $tab = strtolower(trim($tab));
         if (!in_array($tab, ['all', 'receiving', 'delivery', 'relokasi'], true)) {
@@ -8907,6 +8909,8 @@ class SuperController extends Controller
         $search = trim($search);
         $statusFilter = trim($statusFilter);
         $shiftFilter = trim($shiftFilter);
+        $userIdFilter = trim($userIdFilter);
+        $staffUserId = (ctype_digit($userIdFilter) && (int) $userIdFilter > 0) ? (int) $userIdFilter : null;
         if (!in_array($perPage, [10, 15, 25, 50], true)) {
             $perPage = 10;
         }
@@ -8923,8 +8927,9 @@ class SuperController extends Controller
             $nextMonthStart = date('Y-m-d', strtotime($monthStart . ' +1 month'));
         }
 
-        $counts = ['all' => 0, 'receiving' => 0, 'delivery' => 0];
+        $counts = ['all' => 0, 'receiving' => 0, 'delivery' => 0, 'relokasi' => 0];
         $availableMonths = [];
+        $staffOptions = [];
         $records = [
             'data' => [],
             'current_page' => 1,
@@ -9025,6 +9030,7 @@ class SuperController extends Controller
             $selects = ['cl.lolo_id'];
 
             $optionalCols = [
+                'lolo_code',
                 'container_grade_id', 'container_ownership_id',
                 'movement_type', 'tanggal_shift', 'tanggal', 'shift', 'jam_in_out',
                 'status', 'condition', 'seal', 'tonase', 'ro_number', 'do_number', 'komoditi', 'commodity_id',
@@ -9041,6 +9047,21 @@ class SuperController extends Controller
             if ($hasUserTable) {
                 $query->leftJoin('users as u', 'cl.user_id', '=', 'u.user_id');
                 $selects[] = 'u.name as user_name';
+
+                $staffOptions = \Illuminate\Support\Facades\DB::table('container_lolo as cl_u')
+                    ->join('users as u_opt', 'cl_u.user_id', '=', 'u_opt.user_id')
+                    ->whereNotNull('cl_u.user_id')
+                    ->select('u_opt.user_id', 'u_opt.name')
+                    ->distinct()
+                    ->orderBy('u_opt.name', 'asc')
+                    ->get()
+                    ->map(fn ($u) => [
+                        'user_id' => (int) $u->user_id,
+                        'name' => trim((string) ($u->name ?? '')),
+                    ])
+                    ->filter(fn ($u) => $u['name'] !== '')
+                    ->values()
+                    ->all();
             }
             if ($hasGradeTable) {
                 $query->leftJoin('container_grades as cg', 'cl.container_grade_id', '=', 'cg.container_grade_id');
@@ -9075,6 +9096,10 @@ class SuperController extends Controller
 
             if ($shiftFilter !== '' && $this->schemaHasColumn('container_lolo', 'shift')) {
                 $query->where('cl.shift', $shiftFilter);
+            }
+
+            if ($hasUserTable && $staffUserId !== null) {
+                $query->where('cl.user_id', $staffUserId);
             }
 
             if ($search !== '') {
@@ -9125,31 +9150,102 @@ class SuperController extends Controller
             }
 
             $query->orderByDesc('cl.lolo_id');
-            $paginator = $query->paginate($perPage, ['*'], 'page', $page);
-            $pageItems = collect($paginator->items());
-            $loloIds = $pageItems->pluck('lolo_id')->map(fn ($v) => (int) $v)->filter()->values()->all();
-            $detailsByLoloId = $this->hydrateLoloDetailContainers($loloIds);
+            if ($exportAll) {
+                $pageItems = $query->get();
+                $loloIds = $pageItems->pluck('lolo_id')->map(fn ($v) => (int) $v)->filter()->values()->all();
+                $detailsByLoloId = [];
+                foreach (array_chunk($loloIds, 500) as $idChunk) {
+                    $chunkDetails = $this->hydrateLoloDetailContainers($idChunk);
+                    foreach ($chunkDetails as $k => $v) {
+                        $detailsByLoloId[$k] = $v;
+                    }
+                }
+                $mappedRows = $pageItems->map(fn ($row) => $this->mapContainerLoloRow($row, $detailsByLoloId[(int) $row->lolo_id] ?? []))->values()->all();
+                $totalExport = count($mappedRows);
+                $records = [
+                    'data' => $mappedRows,
+                    'current_page' => 1,
+                    'last_page' => 1,
+                    'per_page' => max(1, $totalExport),
+                    'total' => $totalExport,
+                    'from' => $totalExport > 0 ? 1 : null,
+                    'to' => $totalExport > 0 ? $totalExport : null,
+                ];
+            } else {
+                $paginator = $query->paginate($perPage, ['*'], 'page', $page);
+                $pageItems = collect($paginator->items());
+                $loloIds = $pageItems->pluck('lolo_id')->map(fn ($v) => (int) $v)->filter()->values()->all();
+                $detailsByLoloId = $this->hydrateLoloDetailContainers($loloIds);
 
-            $records = [
-                'data' => $pageItems->map(fn ($row) => $this->mapContainerLoloRow($row, $detailsByLoloId[(int) $row->lolo_id] ?? []))->values()->all(),
-                'current_page' => $paginator->currentPage(),
-                'last_page' => $paginator->lastPage(),
-                'per_page' => $paginator->perPage(),
-                'total' => $paginator->total(),
-                'from' => $paginator->firstItem(),
-                'to' => $paginator->lastItem(),
-            ];
+                $records = [
+                    'data' => $pageItems->map(fn ($row) => $this->mapContainerLoloRow($row, $detailsByLoloId[(int) $row->lolo_id] ?? []))->values()->all(),
+                    'current_page' => $paginator->currentPage(),
+                    'last_page' => $paginator->lastPage(),
+                    'per_page' => $paginator->perPage(),
+                    'total' => $paginator->total(),
+                    'from' => $paginator->firstItem(),
+                    'to' => $paginator->lastItem(),
+                ];
+            }
         }
+
+        $tabLabel = match ($tab) {
+            'receiving' => 'Receiving (In)',
+            'delivery' => 'Delivery (Out)',
+            'relokasi' => 'Relokasi (Out)',
+            default => 'Semua LOLO',
+        };
+        $monthLabel = 'Semua Bulan';
+        if ($month !== 'all') {
+            $monthLabel = $month;
+            foreach ($availableMonths as $mOpt) {
+                if (($mOpt['value'] ?? '') === $month) {
+                    $monthLabel = (string) $mOpt['label'];
+                    break;
+                }
+            }
+        }
+        $shiftLabel = $shiftFilter !== '' ? $shiftFilter : 'Semua Shift';
+        $staffLabel = 'Semua Petugas';
+        if ($staffUserId !== null) {
+            $staffLabel = 'User #' . $staffUserId;
+            foreach ($staffOptions as $sOpt) {
+                if ((int) ($sOpt['user_id'] ?? 0) === $staffUserId) {
+                    $staffLabel = (string) $sOpt['name'];
+                    break;
+                }
+            }
+        }
+        $summaryParts = [
+            "Movement: {$tabLabel}",
+            "Periode: {$monthLabel}",
+            "Shift: {$shiftLabel}",
+            "Petugas: {$staffLabel}",
+        ];
+        if ($search !== '') {
+            $summaryParts[] = "Cari: \"{$search}\"";
+        }
+        $filterMeta = [
+            'tab_label' => $tabLabel,
+            'month_label' => $monthLabel,
+            'shift_label' => $shiftLabel,
+            'staff_label' => $staffLabel,
+            'search' => $search,
+            'summary_text' => implode('  |  ', $summaryParts),
+        ];
 
         return [
             'records' => $records,
             'counts' => $counts,
             'availableMonths' => $availableMonths,
+            'staffOptions' => $staffOptions,
+            'filterMeta' => $filterMeta,
             'filters' => [
                 'tab' => $tab,
                 'search' => $search,
                 'status' => $statusFilter,
                 'shift' => $shiftFilter,
+                'user_id' => $staffUserId !== null ? (string) $staffUserId : '',
                 'per_page' => $perPage,
                 'month' => $month,
             ],
@@ -9161,7 +9257,7 @@ class SuperController extends Controller
         $payload = $this->fetchContainerLoloData();
 
         return Inertia::render("{$this->loloPagePrefix}/ContainerLolo", [
-            'title' => 'Daftar LOLO | Super Admin - Cipta Sinergi Sejahtera',
+            'title' => 'Daftar LOLO Kontainer | Super Admin - Cipta Sinergi Sejahtera',
             ...$payload,
         ]);
     }
@@ -9175,10 +9271,325 @@ class SuperController extends Controller
             (string) $request->input('shift', ''),
             (int) $request->input('per_page', 10),
             (int) $request->input('page', 1),
-            $request->has('month') ? (string) $request->input('month') : null
+            $request->has('month') ? (string) $request->input('month') : null,
+            (string) $request->input('user_id', '')
         );
 
         return response()->json($payload);
+    }
+
+    private function formatLoloExportRowValues(array $row): array
+    {
+        $clean = static function ($v): string {
+            $s = trim((string) ($v ?? ''));
+            return ($s === '' || $s === '-' || $s === ':') ? '' : $s;
+        };
+
+        $detailList = is_array($row['containers_list'] ?? null) && count($row['containers_list']) > 0
+            ? $row['containers_list']
+            : [[
+                'container_number' => $row['container_number'] ?? '-',
+                'size' => $row['size'] ?? '-',
+                'status' => $row['status'] ?? '-',
+                'tonase' => $row['tonase'] ?? '-',
+                'seal' => $row['seal'] ?? '-',
+            ]];
+
+        $nums = [];
+        $sizes = [];
+        $statuses = [];
+        $tonases = [];
+        $seals = [];
+        foreach ($detailList as $d) {
+            $nums[] = $clean($d['container_number'] ?? '') ?: '-';
+            $sizes[] = $clean($d['size_code'] ?? ($d['size'] ?? '')) ?: '-';
+            $statuses[] = $clean($d['status'] ?? '') ?: '-';
+            $tVal = $clean($d['tonase'] ?? '');
+            $tonases[] = $tVal !== '' ? $tVal : '-';
+            $seals[] = $clean($d['seal'] ?? '') ?: '-';
+        }
+
+        $ro = $clean($row['ro_number'] ?? '');
+        $do = $clean($row['do_number'] ?? '');
+        $docParts = [];
+        if ($ro !== '') {
+            $docParts[] = 'RO: ' . $ro;
+        }
+        if ($do !== '') {
+            $docParts[] = 'DO: ' . $do;
+        }
+        $roDoText = count($docParts) > 0 ? implode("\n", $docParts) : '-';
+
+        $pol = $clean($row['pol'] ?? '');
+        $pod = $clean($row['pod'] ?? '');
+        $polPodText = ($pol !== '' || $pod !== '') ? (($pol ?: '-') . ' → ' . ($pod ?: '-')) : '-';
+
+        $movRaw = strtolower($clean($row['movement_type'] ?? ''));
+        $movLabel = str_contains($movRaw, 'relokasi')
+            ? 'Relokasi (Out)'
+            : (str_contains($movRaw, 'delivery') ? 'Delivery (Out)' : 'Receiving (In)');
+
+        return [
+            'lolo_code' => $clean($row['lolo_code'] ?? '') ?: ('EIR-' . ($row['lolo_id'] ?? '')),
+            'movement_label' => $movLabel,
+            'movement_key' => str_contains($movRaw, 'relokasi') ? 'relokasi' : (str_contains($movRaw, 'delivery') ? 'delivery' : 'receiving'),
+            'tanggal' => $clean($row['tanggal'] ?? '') ?: '-',
+            'shift' => $clean($row['shift'] ?? '') ?: '-',
+            'jam_in_out' => $clean($row['jam_in_out'] ?? '') ?: '-',
+            'ro_do' => $roDoText,
+            'ro' => $ro,
+            'do' => $do,
+            'container_count' => count($detailList),
+            'container_number' => implode("\n", $nums),
+            'size' => implode("\n", $sizes),
+            'status' => implode("\n", $statuses),
+            'tonase' => implode("\n", $tonases),
+            'seal' => implode("\n", $seals),
+            'detail_list' => $detailList,
+            'komoditi' => $clean($row['komoditi'] ?? '') ?: '-',
+            'vessel' => $clean($row['vessel'] ?? '') ?: '-',
+            'pol_pod' => $polPodText,
+            'nomor_polisi' => $clean($row['nomor_polisi'] ?? '') ?: '-',
+            'shipper' => $clean($row['shipper'] ?? '') ?: '-',
+            'tally' => $clean($row['tally'] ?? '') ?: '-',
+            'staff' => $clean($row['staff'] ?? '') ?: '-',
+            'keterangan' => $clean($row['keterangan'] ?? '') ?: '-',
+        ];
+    }
+
+    public function container_lolo_export_excel(Request $request)
+    {
+        $payload = $this->fetchContainerLoloData(
+            (string) $request->input('tab', 'all'),
+            (string) $request->input('search', ''),
+            '',
+            (string) $request->input('shift', ''),
+            10,
+            1,
+            $request->has('month') ? (string) $request->input('month') : null,
+            (string) $request->input('user_id', ''),
+            true
+        );
+
+        $rows = $payload['records']['data'] ?? [];
+        $meta = $payload['filterMeta'] ?? [];
+        $filters = $payload['filters'] ?? [];
+        $totalBoxes = 0;
+        $formattedRows = [];
+        foreach ($rows as $row) {
+            $fmt = $this->formatLoloExportRowValues($row);
+            $totalBoxes += $fmt['container_count'];
+            $formattedRows[] = $fmt;
+        }
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('LOLO Kontainer');
+
+        $lastCol = 'T';
+
+        // Banner Title
+        $sheet->mergeCells("A1:{$lastCol}1");
+        $sheet->setCellValue('A1', 'LAPORAN DATA LOLO KONTAINER - PT. CIPTA SINERGI SEJAHTERA');
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13)->getColor()->setRGB('FFFFFF');
+        $sheet->getStyle('A1')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('1E3A8A');
+        $sheet->getStyle('A1')->getAlignment()
+            ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)
+            ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
+        $sheet->getRowDimension(1)->setRowHeight(26);
+
+        // Banner Filter Summary
+        $sheet->mergeCells("A2:{$lastCol}2");
+        $sheet->setCellValue(
+            'A2',
+            'Filter: ' . ($meta['summary_text'] ?? '-') .
+            '  |  Total: ' . count($formattedRows) . ' transaksi (' . $totalBoxes . ' kontainer)' .
+            '  |  Dicetak: ' . date('d/m/Y H:i:s') . ' WIB'
+        );
+        $sheet->getStyle('A2')->getFont()->setItalic(true)->setSize(10)->getColor()->setRGB('334155');
+        $sheet->getStyle('A2')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('EEF2FF');
+        $sheet->getStyle('A2')->getAlignment()
+            ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)
+            ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
+        $sheet->getRowDimension(2)->setRowHeight(20);
+
+        $headers = [
+            'A3' => 'No',
+            'B3' => 'Kode LOLO',
+            'C3' => 'Movement',
+            'D3' => 'Tanggal',
+            'E3' => 'Shift',
+            'F3' => 'Jam',
+            'G3' => 'No. RO / DO',
+            'H3' => 'No. Kontainer',
+            'I3' => 'Size',
+            'J3' => 'Status',
+            'K3' => 'Tonase (Ton)',
+            'L3' => 'Nomor Seal',
+            'M3' => 'Komoditi',
+            'N3' => 'Vessel / Kapal',
+            'O3' => 'POL / POD',
+            'P3' => 'No. Polisi',
+            'Q3' => 'Shipper / EMKL',
+            'R3' => 'Tally / Field',
+            'S3' => 'Petugas',
+            'T3' => 'Keterangan',
+        ];
+        foreach ($headers as $cell => $text) {
+            $sheet->setCellValue($cell, $text);
+        }
+        $sheet->getStyle("A3:{$lastCol}3")->getFont()->setBold(true)->setSize(10)->getColor()->setRGB('FFFFFF');
+        $sheet->getStyle("A3:{$lastCol}3")->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('4F46E5');
+        $sheet->getStyle("A3:{$lastCol}3")->getAlignment()
+            ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)
+            ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)
+            ->setWrapText(true);
+        $sheet->getRowDimension(3)->setRowHeight(24);
+
+        $rowNum = 4;
+        foreach ($formattedRows as $idx => $item) {
+            $sheet->setCellValue('A' . $rowNum, $idx + 1);
+            $sheet->setCellValue('B' . $rowNum, $item['lolo_code']);
+            $sheet->setCellValue('C' . $rowNum, $item['movement_label']);
+            $sheet->setCellValue('D' . $rowNum, $item['tanggal']);
+            $sheet->setCellValue('E' . $rowNum, $item['shift']);
+            $sheet->setCellValue('F' . $rowNum, $item['jam_in_out']);
+            $sheet->setCellValueExplicit('G' . $rowNum, $item['ro_do'], \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('H' . $rowNum, $item['container_number'], \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValue('I' . $rowNum, $item['size']);
+            $sheet->setCellValue('J' . $rowNum, $item['status']);
+            $sheet->setCellValueExplicit('K' . $rowNum, $item['tonase'], \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('L' . $rowNum, $item['seal'], \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValue('M' . $rowNum, $item['komoditi']);
+            $sheet->setCellValue('N' . $rowNum, $item['vessel']);
+            $sheet->setCellValue('O' . $rowNum, $item['pol_pod']);
+            $sheet->setCellValue('P' . $rowNum, $item['nomor_polisi']);
+            $sheet->setCellValue('Q' . $rowNum, $item['shipper']);
+            $sheet->setCellValue('R' . $rowNum, $item['tally']);
+            $sheet->setCellValue('S' . $rowNum, $item['staff']);
+            $sheet->setCellValue('T' . $rowNum, $item['keterangan']);
+
+            if ($idx % 2 === 1) {
+                $sheet->getStyle("A{$rowNum}:{$lastCol}{$rowNum}")->getFill()
+                    ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
+                    ->getStartColor()->setRGB('F8FAFC');
+            }
+            $rowLines = max(
+                $item['container_count'],
+                ($item['ro'] !== '' && $item['do'] !== '') ? 2 : 1
+            );
+            $sheet->getRowDimension($rowNum)->setRowHeight($rowLines > 1 ? (16 * $rowLines + 6) : 20);
+            $rowNum++;
+        }
+
+        $lastDataRow = max(4, $rowNum - 1);
+        if (count($formattedRows) === 0) {
+            $sheet->mergeCells("A4:{$lastCol}4");
+            $sheet->setCellValue('A4', 'Tidak ada data LOLO sesuai filter yang dipilih.');
+            $sheet->getStyle('A4')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle('A4')->getFont()->setItalic(true)->getColor()->setRGB('64748B');
+            $sheet->getRowDimension(4)->setRowHeight(24);
+        }
+
+        $sheet->getStyle("A3:{$lastCol}{$lastDataRow}")->applyFromArray([
+            'borders' => [
+                'allBorders' => [
+                    'borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN,
+                    'color' => ['rgb' => 'CBD5E1'],
+                ],
+            ],
+        ]);
+        $sheet->getStyle("A4:{$lastCol}{$lastDataRow}")->getAlignment()
+            ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)
+            ->setWrapText(true);
+        foreach (['A', 'C', 'D', 'F', 'I', 'J', 'K', 'O', 'P'] as $centerCol) {
+            $sheet->getStyle("{$centerCol}4:{$centerCol}{$lastDataRow}")->getAlignment()
+                ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+        }
+
+        $colWidths = [
+            'A' => 6,  'B' => 18, 'C' => 16, 'D' => 13, 'E' => 19,
+            'F' => 9,  'G' => 23, 'H' => 18, 'I' => 11, 'J' => 10,
+            'K' => 13, 'L' => 16, 'M' => 18, 'N' => 22, 'O' => 15,
+            'P' => 14, 'Q' => 22, 'R' => 15, 'S' => 15, 'T' => 28,
+        ];
+        foreach ($colWidths as $col => $w) {
+            $sheet->getColumnDimension($col)->setWidth($w);
+        }
+
+        $sheet->freezePane('A4');
+        $sheet->getPageSetup()->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE);
+        $sheet->getPageSetup()->setPaperSize(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_A4);
+        $sheet->getPageSetup()->setFitToWidth(1);
+        $sheet->getPageSetup()->setFitToHeight(0);
+
+        $tabSlug = preg_replace('/[^A-Za-z0-9_\-]/', '_', (string) ($filters['tab'] ?? 'all'));
+        $monthSlug = preg_replace('/[^A-Za-z0-9_\-]/', '_', (string) ($filters['month'] ?? date('Y-m')));
+        $fileName = "Laporan_LOLO_Kontainer_{$tabSlug}_{$monthSlug}_" . date('Ymd_His') . '.xlsx';
+
+        $writer = new Xlsx($spreadsheet);
+        return response()->streamDownload(static function () use ($writer) {
+            $writer->save('php://output');
+        }, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    public function container_lolo_export_pdf(Request $request)
+    {
+        $payload = $this->fetchContainerLoloData(
+            (string) $request->input('tab', 'all'),
+            (string) $request->input('search', ''),
+            '',
+            (string) $request->input('shift', ''),
+            10,
+            1,
+            $request->has('month') ? (string) $request->input('month') : null,
+            (string) $request->input('user_id', ''),
+            true
+        );
+
+        $rows = $payload['records']['data'] ?? [];
+        $meta = $payload['filterMeta'] ?? [];
+        $filters = $payload['filters'] ?? [];
+
+        $formattedRows = [];
+        $summary = [
+            'total_transactions' => 0,
+            'total_containers' => 0,
+            'receiving' => 0,
+            'delivery' => 0,
+            'relokasi' => 0,
+        ];
+        foreach ($rows as $row) {
+            $fmt = $this->formatLoloExportRowValues($row);
+            $summary['total_transactions']++;
+            $summary['total_containers'] += $fmt['container_count'];
+            if (isset($summary[$fmt['movement_key']])) {
+                $summary[$fmt['movement_key']]++;
+            }
+            $formattedRows[] = $fmt;
+        }
+
+        $logoPath = public_path('images/css-logo.png');
+        $pdfBytes = \App\Services\LoloPdfExporter::build(
+            $formattedRows,
+            $summary,
+            $meta,
+            date('d/m/Y H:i:s') . ' WIB',
+            file_exists($logoPath) ? $logoPath : null
+        );
+
+        $tabSlug = preg_replace('/[^A-Za-z0-9_\-]/', '_', (string) ($filters['tab'] ?? 'all'));
+        $monthSlug = preg_replace('/[^A-Za-z0-9_\-]/', '_', (string) ($filters['month'] ?? date('Y-m')));
+        $fileName = "Laporan_LOLO_Kontainer_{$tabSlug}_{$monthSlug}_" . date('Ymd_His') . '.pdf';
+        $disposition = $request->boolean('inline') ? 'inline' : 'attachment';
+
+        return response($pdfBytes, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => $disposition . '; filename="' . $fileName . '"',
+            'Content-Length' => strlen($pdfBytes),
+        ]);
     }
 
     public function container_lolo_create()
@@ -9270,6 +9681,13 @@ class SuperController extends Controller
 
         $vessels = [];
         $nopols = [];
+        $roNumbers = [];
+        $shippers = [];
+        $pols = [];
+        $pods = [];
+        $seals = [];
+        $doCodes = [];
+        $doNumbers = [];
         if ($this->isDatabaseConnected() && $this->schemaHasTable('container_lolo')) {
             if ($this->schemaHasColumn('container_lolo', 'vessel')) {
                 try {
@@ -9307,6 +9725,216 @@ class SuperController extends Controller
                     sort($nopols, SORT_NATURAL | SORT_FLAG_CASE);
                 } catch (\Throwable $e) {}
             }
+            if ($this->schemaHasColumn('container_lolo', 'ro_number')) {
+                try {
+                    $roSet = [];
+                    $rawRos = \Illuminate\Support\Facades\DB::table('container_lolo')
+                        ->selectRaw('ro_number, MAX(lolo_id) as last_id')
+                        ->whereNotNull('ro_number')
+                        ->where('ro_number', '!=', '')
+                        ->where('ro_number', '!=', '-')
+                        ->groupBy('ro_number')
+                        ->orderByDesc('last_id')
+                        ->pluck('ro_number');
+                    foreach ($rawRos as $r) {
+                        $clean = trim((string) $r);
+                        if ($clean === '' || $clean === '-') {
+                            continue;
+                        }
+                        $digits = '';
+                        if (preg_match('/^(?:R[O0]\s*)?(\d+)/i', $clean, $m)) {
+                            $digits = $m[1];
+                        } elseif (preg_match('/(\d+)/', $clean, $m)) {
+                            $digits = $m[1];
+                        }
+                        if ($digits !== '' && !isset($roSet[$digits])) {
+                            $roSet[$digits] = $digits;
+                        }
+                    }
+                    $roNumbers = array_values($roSet);
+                } catch (\Throwable $e) {}
+            }
+            $shipperCols = [];
+            if ($this->schemaHasColumn('container_lolo', 'shipper_emkl')) {
+                $shipperCols[] = 'shipper_emkl';
+            }
+            if ($this->schemaHasColumn('container_lolo', 'shipper')) {
+                $shipperCols[] = 'shipper';
+            }
+            if (!empty($shipperCols)) {
+                try {
+                    $shipperSet = [];
+                    foreach ($shipperCols as $sCol) {
+                        $rawShippers = \Illuminate\Support\Facades\DB::table('container_lolo')
+                            ->whereNotNull($sCol)
+                            ->where($sCol, '!=', '')
+                            ->where($sCol, '!=', '-')
+                            ->distinct()
+                            ->pluck($sCol);
+                        foreach ($rawShippers as $s) {
+                            $clean = trim((string) $s);
+                            if ($clean !== '' && $clean !== '-') {
+                                $shipperSet[strtolower($clean)] = $clean;
+                            }
+                        }
+                    }
+                    $shippers = array_values($shipperSet);
+                    sort($shippers, SORT_NATURAL | SORT_FLAG_CASE);
+                } catch (\Throwable $e) {}
+            }
+            if ($this->schemaHasColumn('container_lolo', 'pol')) {
+                try {
+                    $polSet = [];
+                    $rawPols = \Illuminate\Support\Facades\DB::table('container_lolo')
+                        ->whereNotNull('pol')
+                        ->where('pol', '!=', '')
+                        ->where('pol', '!=', '-')
+                        ->distinct()
+                        ->pluck('pol');
+                    foreach ($rawPols as $p) {
+                        $clean = strtoupper(trim((string) $p));
+                        if ($clean !== '' && $clean !== '-') {
+                            $polSet[strtolower($clean)] = $clean;
+                        }
+                    }
+                    $pols = array_values($polSet);
+                    sort($pols, SORT_NATURAL | SORT_FLAG_CASE);
+                } catch (\Throwable $e) {}
+            }
+            if ($this->schemaHasColumn('container_lolo', 'pod')) {
+                try {
+                    $podSet = [];
+                    $rawPods = \Illuminate\Support\Facades\DB::table('container_lolo')
+                        ->whereNotNull('pod')
+                        ->where('pod', '!=', '')
+                        ->where('pod', '!=', '-')
+                        ->distinct()
+                        ->pluck('pod');
+                    foreach ($rawPods as $p) {
+                        $clean = strtoupper(trim((string) $p));
+                        if ($clean !== '' && $clean !== '-') {
+                            $podSet[strtolower($clean)] = $clean;
+                        }
+                    }
+                    $pods = array_values($podSet);
+                    sort($pods, SORT_NATURAL | SORT_FLAG_CASE);
+                } catch (\Throwable $e) {}
+            }
+            if ($this->schemaHasColumn('container_lolo', 'do_number')) {
+                try {
+                    $doCodeSet = [];
+                    $doSeqSet = [];
+                    $rawDos = \Illuminate\Support\Facades\DB::table('container_lolo')
+                        ->selectRaw('do_number, MAX(lolo_id) as last_id')
+                        ->whereNotNull('do_number')
+                        ->where('do_number', '!=', '')
+                        ->where('do_number', '!=', '-')
+                        ->where('do_number', '!=', ':')
+                        ->groupBy('do_number')
+                        ->orderByDesc('last_id')
+                        ->pluck('do_number');
+                    foreach ($rawDos as $d) {
+                        $clean = trim((string) $d);
+                        if ($clean === '' || $clean === '-' || $clean === ':') {
+                            continue;
+                        }
+                        if (preg_match('/^D[O0]-?\s*([A-Za-z]{2,})\s*(\d+)$/i', $clean, $m)) {
+                            $code = strtoupper($m[1]);
+                            $digits = $m[2];
+                            if ($code !== '' && !isset($doCodeSet[$code])) {
+                                $doCodeSet[$code] = $code;
+                            }
+                            if ($digits !== '' && !isset($doSeqSet[$digits])) {
+                                $doSeqSet[$digits] = $digits;
+                            }
+                        }
+                    }
+                    $doCodes = array_values($doCodeSet);
+                    $doNumbers = array_values($doSeqSet);
+                } catch (\Throwable $e) {}
+            }
+            $sealSet = [];
+            if ($this->schemaHasTable('container_lolo_detail') && $this->schemaHasColumn('container_lolo_detail', 'seal')) {
+                try {
+                    $rawSeals = \Illuminate\Support\Facades\DB::table('container_lolo_detail')
+                        ->selectRaw('seal, MAX(lolo_detail_id) as last_id')
+                        ->whereNotNull('seal')
+                        ->where('seal', '!=', '')
+                        ->where('seal', '!=', '-')
+                        ->where('seal', '!=', ':')
+                        ->groupBy('seal')
+                        ->orderByDesc('last_id')
+                        ->pluck('seal');
+                    foreach ($rawSeals as $s) {
+                        $clean = strtoupper(trim((string) $s));
+                        if ($clean !== '' && $clean !== '-' && $clean !== ':') {
+                            $key = strtolower($clean);
+                            if (!isset($sealSet[$key])) {
+                                $sealSet[$key] = $clean;
+                            }
+                        }
+                    }
+                } catch (\Throwable $e) {}
+            }
+            if ($this->schemaHasColumn('container_lolo', 'seal')) {
+                try {
+                    $rawLoloSeals = \Illuminate\Support\Facades\DB::table('container_lolo')
+                        ->selectRaw('seal, MAX(lolo_id) as last_id')
+                        ->whereNotNull('seal')
+                        ->where('seal', '!=', '')
+                        ->where('seal', '!=', '-')
+                        ->where('seal', '!=', ':')
+                        ->groupBy('seal')
+                        ->orderByDesc('last_id')
+                        ->pluck('seal');
+                    foreach ($rawLoloSeals as $s) {
+                        $clean = strtoupper(trim((string) $s));
+                        if ($clean !== '' && $clean !== '-' && $clean !== ':') {
+                            $key = strtolower($clean);
+                            if (!isset($sealSet[$key])) {
+                                $sealSet[$key] = $clean;
+                            }
+                        }
+                    }
+                } catch (\Throwable $e) {}
+            }
+            $seals = array_values($sealSet);
+        }
+
+        $tallyUsers = [];
+        if (
+            $this->isDatabaseConnected()
+            && $this->schemaHasTable('users')
+            && $this->schemaHasTable('user_profile')
+            && $this->schemaHasTable('user_level')
+        ) {
+            try {
+                $tQuery = \Illuminate\Support\Facades\DB::table('users as u')
+                    ->join('user_profile as up', 'up.user_id', '=', 'u.user_id')
+                    ->join('user_level as ul', 'ul.user_level_id', '=', 'up.user_level_id')
+                    ->where(function ($q) {
+                        $q->whereRaw("LOWER(TRIM(COALESCE(ul.user_level_slug, ''))) = 'tally'")
+                          ->orWhereRaw("LOWER(TRIM(COALESCE(ul.user_level_name, ''))) = 'tally'");
+                    });
+
+                if ($this->schemaHasColumn('users', 'status')) {
+                    $tQuery->where(function ($q) {
+                        $q->where('u.status', 'active')
+                          ->orWhereNull('u.status');
+                    });
+                }
+
+                $tallyUsers = $tQuery
+                    ->orderBy('u.name', 'asc')
+                    ->get(['u.user_id', 'u.name'])
+                    ->map(fn ($u) => [
+                        'user_id' => (int) $u->user_id,
+                        'name' => trim((string) ($u->name ?? '')),
+                    ])
+                    ->filter(fn ($u) => $u['name'] !== '')
+                    ->values()
+                    ->all();
+            } catch (\Throwable $e) {}
         }
 
         return Inertia::render("{$this->loloPagePrefix}/ContainerLoloCreate", [
@@ -9319,6 +9947,14 @@ class SuperController extends Controller
             'commodities' => $commodities,
             'vessels' => $vessels,
             'nopols' => $nopols,
+            'roNumbers' => $roNumbers,
+            'shippers' => $shippers,
+            'pols' => $pols,
+            'pods' => $pods,
+            'seals' => $seals,
+            'doCodes' => $doCodes,
+            'doNumbers' => $doNumbers,
+            'tallyUsers' => $tallyUsers,
         ]);
     }
 
@@ -9507,28 +10143,69 @@ class SuperController extends Controller
                 }
             }
 
+            if (!$dbContainer && !$allowCreate) {
+                $errField = $idx > 0 ? 'extra_container_number' : 'container_number';
+                return ['error' => [$errField => "No. Kontainer {$cNum} tidak ditemukan di database master."]];
+            }
+
             if (!$dbContainer && $allowCreate) {
                 $initialCy = (strtolower(trim((string) ($validated['movement_type'] ?? 'receiving'))) === 'receiving') ? 'active' : 'inactive';
                 $masterCondition = Container::normalizeCondition(null, $validated['status'], $initialCy);
-                $dbContainer = Container::create([
+                $sizeCode = $idx > 0
+                    ? (string) ($validated['extra_size'] ?? $validated['size'] ?? '')
+                    : (string) ($validated['size'] ?? '');
+                $gradeId = $idx > 0
+                    ? (!empty($validated['extra_container_grade_id']) ? (int) $validated['extra_container_grade_id'] : (int) $validated['container_grade_id'])
+                    : (int) $validated['container_grade_id'];
+                $ownershipId = $idx > 0
+                    ? (!empty($validated['extra_container_ownership_id']) ? (int) $validated['extra_container_ownership_id'] : (int) $validated['container_ownership_id'])
+                    : (int) $validated['container_ownership_id'];
+                $categoryId = $idx > 0
+                    ? (!empty($validated['extra_container_category_id']) ? (int) $validated['extra_container_category_id'] : (!empty($validated['container_category_id']) ? (int) $validated['container_category_id'] : null))
+                    : (!empty($validated['container_category_id']) ? (int) $validated['container_category_id'] : null);
+
+                $createPayload = [
                     'container_slug' => Container::generateSlug($cNum),
                     'container_number' => $cNum,
-                    'size' => $validated['size'],
                     'condition' => $masterCondition,
                     'cy' => $initialCy,
                     'customer_id' => 1,
-                ]);
+                ];
+                if ($this->schemaHasColumn('container', 'size')) {
+                    $createPayload['size'] = $sizeCode;
+                }
+                $dbContainer = Container::create($createPayload);
 
-                if ($this->schemaHasTable('container_details')) {
-                    ContainerDetail::updateOrCreate(
-                        ['container_id' => $dbContainer->container_id],
-                        [
-                            'container_ownership_id' => (int) $validated['container_ownership_id'],
-                            'container_category_id' => !empty($validated['container_category_id']) ? (int) $validated['container_category_id'] : null,
-                            'container_grade_id' => (int) $validated['container_grade_id'],
-                            'yard' => 'Yard Depo CSS',
-                            'note' => trim((string) ($validated['keterangan'] ?? '')) ?: 'Input LOLO manual',
-                        ]
+                if ($this->schemaHasTable('container_detail')) {
+                    $sizeId = null;
+                    if ($sizeCode !== '' && $this->schemaHasTable('container_size')) {
+                        $szRow = \Illuminate\Support\Facades\DB::table('container_size')
+                            ->whereRaw('LOWER(TRIM(code)) = ?', [strtolower(trim($sizeCode))])
+                            ->first(['container_size_id']);
+                        if ($szRow) {
+                            $sizeId = (int) $szRow->container_size_id;
+                        }
+                    }
+                    $detailData = [
+                        'container_ownership_id' => $ownershipId ?: null,
+                        'container_category_id' => $categoryId,
+                        'container_grade_id' => $gradeId ?: null,
+                        'yard' => 'Yard Depo CSS',
+                        'note' => trim((string) ($validated['keterangan'] ?? '')) ?: 'Input LOLO manual',
+                        'updated_at' => now(),
+                    ];
+                    if ($sizeId !== null && $this->schemaHasColumn('container_detail', 'container_size_id')) {
+                        $detailData['container_size_id'] = $sizeId;
+                    }
+                    $existsDetail = \Illuminate\Support\Facades\DB::table('container_detail')
+                        ->where('container_id', (int) $dbContainer->container_id)
+                        ->exists();
+                    if (!$existsDetail) {
+                        $detailData['created_at'] = now();
+                    }
+                    \Illuminate\Support\Facades\DB::table('container_detail')->updateOrInsert(
+                        ['container_id' => (int) $dbContainer->container_id],
+                        $detailData
                     );
                 }
             }
@@ -9545,6 +10222,19 @@ class SuperController extends Controller
             'ids' => $resolvedIds,
             'numbers' => $resolvedNumbers,
         ];
+    }
+
+    private function resolveExistingCommodityId(?string $komoditi): ?int
+    {
+        $clean = trim((string) $komoditi);
+        if ($clean === '' || $clean === '-' || !$this->schemaHasTable('commodities')) {
+            return null;
+        }
+        $cmdRow = \Illuminate\Support\Facades\DB::table('commodities')
+            ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($clean)])
+            ->first(['commodity_id']);
+
+        return $cmdRow ? (int) $cmdRow->commodity_id : null;
     }
 
     public function container_lolo_store(Request $request)
@@ -9637,8 +10327,8 @@ class SuperController extends Controller
         if ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && !filled($validated['ro_number'] ?? null)) {
             return back()->withErrors(['ro_number' => 'No. RO wajib diisi untuk Delivery status Empty.'])->withInput();
         }
-        if ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Full' && !filled($validated['do_number'] ?? null)) {
-            return back()->withErrors(['do_number' => 'No. DO wajib diisi untuk status Full.'])->withInput();
+        if ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Full' && !filled($validated['do_number'] ?? null)) {
+            return back()->withErrors(['do_number' => 'No. DO wajib diisi untuk Delivery status Full.'])->withInput();
         }
         if ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($validated['ro_number'] ?? null) && !filled($validated['komoditi'] ?? null)) {
             return back()->withErrors(['komoditi' => 'Komoditi wajib diisi.'])->withInput();
@@ -9682,7 +10372,7 @@ class SuperController extends Controller
         }
         $timestampJamInOut = $tanggal . ' ' . $timePart;
 
-        $resolvedResult = $this->resolveAndValidateLoloContainers($validated, true);
+        $resolvedResult = $this->resolveAndValidateLoloContainers($validated, false);
         if (!empty($resolvedResult['error'])) {
             return back()->withErrors($resolvedResult['error'])->withInput();
         }
@@ -9699,17 +10389,12 @@ class SuperController extends Controller
         $cleanNopol = filled($validated['nomor_polisi'] ?? null) ? $this->formatNomorPolisi($validated['nomor_polisi']) : null;
         $vesselClean = filled($validated['vessel'] ?? null) ? trim((string) $validated['vessel']) : null;
         $roNumber = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty') ? trim((string) ($validated['ro_number'] ?? '')) : null;
-        $doNumber = ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Full') ? trim((string) ($validated['do_number'] ?? '')) : null;
+        $doNumber = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Full') ? trim((string) ($validated['do_number'] ?? '')) : null;
         $sealVal = ($validated['status'] === 'Full' && filled($validated['seal'] ?? null)) ? strtoupper(trim((string) $validated['seal'])) : null;
         $komoditi = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($roNumber)) ? trim((string) ($validated['komoditi'] ?? '')) : null;
-        $commodityId = null;
-        if (filled($komoditi) && $this->schemaHasTable('commodities')) {
-            $cmdRow = \Illuminate\Support\Facades\DB::table('commodities')
-                ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($komoditi)])
-                ->first(['commodity_id']);
-            if ($cmdRow) {
-                $commodityId = (int) $cmdRow->commodity_id;
-            }
+        $commodityId = $this->resolveExistingCommodityId($komoditi);
+        if (filled($komoditi) && $this->schemaHasTable('commodities') && $commodityId === null) {
+            return back()->withErrors(['komoditi' => "Komoditi {$komoditi} tidak ditemukan di database master."])->withInput();
         }
         $polVal = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($roNumber) && filled($validated['pol'] ?? null)) ? strtoupper(trim((string) $validated['pol'])) : null;
         $podVal = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($roNumber) && filled($validated['pod'] ?? null)) ? strtoupper(trim((string) $validated['pod'])) : null;
@@ -10332,23 +11017,17 @@ class SuperController extends Controller
         $admIn = $isReceiving ? $staffVal : '-';
         $admOut = $isDelivery ? $staffVal : '-';
         $fieldVal = (!empty($record['tally']) && $record['tally'] !== '-') ? (string) $record['tally'] : '-';
-        $fieldShift = (!empty($record['shift']) && $record['shift'] !== '-') ? (string) $record['shift'] : '-';
         $nopolVal = (!empty($record['nomor_polisi']) && $record['nomor_polisi'] !== '-') ? (string) $record['nomor_polisi'] : '-';
 
         $activityText = $isDelivery ? 'MT OUT' : ($isReceiving ? 'MT IN' : '-');
         $weightText = (!empty($record['tonase']) && $record['tonase'] !== '-') ? (string) $record['tonase'] : '';
 
-        $remarkWrapped = [
-            'Jam: ' . $jamVal,
-            'Shift: ' . $fieldShift,
-            'Nomor Polisi: ' . $nopolVal,
-        ];
-        $ketText = trim((string) ($record['keterangan'] ?? ''));
-        if ($ketText !== '' && $ketText !== '-') {
-            $remarkWrapped[] = '';
-            foreach (explode("\n", wordwrap($ketText, 50, "\n", true)) as $ketLine) {
-                $remarkWrapped[] = $ketLine;
-            }
+        $remarkWrapped = [];
+        if ($jamVal !== '-') {
+            $remarkWrapped[] = $jamVal;
+        }
+        if ($nopolVal !== '-') {
+            $remarkWrapped[] = $nopolVal;
         }
 
         $code = $record['lolo_code'] ?? ('EIR-' . $record['lolo_id']);
@@ -10408,8 +11087,61 @@ class SuperController extends Controller
         $commodityText = (!empty($record['komoditi']) && $record['komoditi'] !== '-') ? (string) $record['komoditi'] : '-';
         $pdf->SetFont('Helvetica', 'B', strlen($ownershipText) > 18 ? 6.0 : 7.5);
         $pdf->SetXY(125.5, 37.0); $pdf->Cell(27, 4.5, $ownershipText, 0, 0, 'L');
-        $pdf->SetFont('Helvetica', 'B', strlen($commodityText) > 18 ? 6.0 : 7.5);
-        $pdf->SetXY(125.5, 43.7); $pdf->Cell(27, 4.5, $commodityText, 0, 0, 'L');
+        $pdf->SetFont('Helvetica', 'B', 7.5);
+        $commodityMaxW = 28.0;
+        if ($pdf->GetStringWidth($commodityText) <= $commodityMaxW) {
+            $pdf->SetXY(125.5, 44.05);
+            $pdf->Cell($commodityMaxW, 4.5, $commodityText, 0, 0, 'L');
+        } else {
+            $words = preg_split('/\s+/', trim($commodityText));
+            $line1 = '';
+            $line2Words = [];
+            $overflowed = false;
+            foreach ($words as $wi => $word) {
+                if ($word === '') {
+                    continue;
+                }
+                if (!$overflowed) {
+                    $testLine = $line1 === '' ? $word : ($line1 . ' ' . $word);
+                    if ($pdf->GetStringWidth($testLine) <= $commodityMaxW) {
+                        $line1 = $testLine;
+                        continue;
+                    }
+                    if ($line1 === '') {
+                        $chunk = '';
+                        $wLen = strlen($word);
+                        for ($ci = 0; $ci < $wLen; $ci++) {
+                            if ($chunk !== '' && $pdf->GetStringWidth($chunk . $word[$ci]) > $commodityMaxW) {
+                                $line1 = $chunk;
+                                $line2Words[] = substr($word, $ci);
+                                break;
+                            }
+                            $chunk .= $word[$ci];
+                        }
+                        if ($line1 === '') {
+                            $line1 = $chunk;
+                        }
+                        $overflowed = true;
+                        continue;
+                    }
+                    $overflowed = true;
+                }
+                $line2Words[] = $word;
+            }
+            $line2 = trim(implode(' ', $line2Words));
+            if ($line2 !== '' && $pdf->GetStringWidth($line2) > $commodityMaxW) {
+                while ($line2 !== '' && $pdf->GetStringWidth($line2 . '...') > $commodityMaxW) {
+                    $line2 = rtrim(substr($line2, 0, -1));
+                }
+                $line2 = $line2 !== '' ? ($line2 . '...') : '';
+            }
+            $pdf->SetXY(125.0, 43.45);
+            $pdf->Cell($commodityMaxW, 2.85, $line1, 0, 0, 'L');
+            if ($line2 !== '') {
+                $pdf->SetXY(125.0, 46.30);
+                $pdf->Cell($commodityMaxW, 2.85, $line2, 0, 0, 'L');
+            }
+        }
         $pdf->SetFont('Helvetica', 'B', 7.5);
         $pdf->SetXY(175.0, 37.0); $pdf->Cell(22, 4.5, (string) ($record['pol'] ?? '-'), 0, 0, 'L');
         $pdf->SetXY(175.0, 43.7); $pdf->Cell(22, 4.5, (string) ($record['pod'] ?? '-'), 0, 0, 'L');
@@ -10422,25 +11154,52 @@ class SuperController extends Controller
         $pdf->SetXY(125.5, 57.7); $pdf->Cell(39, 4.5, 'CSS', 0, 0, 'L');
         $pdf->SetXY(180.0, 57.2); $pdf->Cell(20, 4.5, '-', 0, 0, 'L');
 
-        // Remark (8 dotted lines)
+        // Remark (dotted lines, spacing 3.56mm)
         $pdf->SetFont('Helvetica', '', 7.5);
-        for ($i = 0; $i < 8; $i++) {
+        for ($i = 0; $i < 10; $i++) {
             if (!isset($remarkWrapped[$i])) {
                 break;
             }
-            $pdf->SetXY(120.0, 64.0 + ($i * 4.0));
-            $pdf->Cell(66, 4, $remarkWrapped[$i], 0, 0, 'L');
+            $pdf->SetXY(120.0, 65.8 + ($i * 3.56));
+            $pdf->Cell(66, 3.56, $remarkWrapped[$i], 0, 0, 'L');
         }
 
         // Seal No.
         $pdf->SetFont('Helvetica', 'B', 7.5);
         $pdf->SetXY(113.5, 104.7); $pdf->Cell(39, 4.5, (string) ($record['seal'] ?? '-'), 0, 0, 'L');
 
-        // Signatures
-        $pdf->SetFont('Helvetica', 'B', 7);
+        // Hilangkan teks CUSTOMER & gambar paraf bawaan template pada kedua kolom tanda tangan
+        $pdf->SetFillColor(255, 255, 255);
+        $pdf->Rect(111.0, 110.5, 31.0, 20.8, 'F');
+        $pdf->Rect(150.0, 114.3, 43.0, 17.2, 'F');
+
+        // Ganti judul kolom kiri dari CUSTOMER menjadi SHIPPER / EMKL
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetFont('Helvetica', 'B', 7.8);
+        $pdf->SetXY(111.0, 111.2);
+        $pdf->Cell(31.0, 4.0, 'SHIPPER / EMKL', 0, 0, 'C');
+        $pdf->SetTextColor(15, 23, 42);
+
+        // Tampilkan kembali logo CSS (tanpa paraf) pada kolom CIPTA SINERGI SEJAHTERA
+        $logoPath = public_path('images/css-logo.png');
+        if (file_exists($logoPath)) {
+            $pdf->Image($logoPath, 165.5, 115.8, 15.0, 15.0);
+        }
+
+        // Signatures (auto-fit font size agar nama panjang tidak menabrak tanda kurung)
+        $fitSigFont = static function (\setasign\Fpdi\Fpdi $pdf, string $label, float $maxWidth): void {
+            $size = 7.0;
+            $pdf->SetFont('Helvetica', 'B', $size);
+            while ($size > 4.8 && $pdf->GetStringWidth($label) > $maxWidth) {
+                $size -= 0.4;
+                $pdf->SetFont('Helvetica', 'B', $size);
+            }
+        };
         $customerLabel = (!empty($record['shipper']) && $record['shipper'] !== '-') ? (string) $record['shipper'] : '';
         $staffLabel = (!empty($record['staff']) && $record['staff'] !== '-') ? (string) $record['staff'] : '';
+        $fitSigFont($pdf, $customerLabel, 26.5);
         $pdf->SetXY(112.0, 131.6); $pdf->Cell(29, 4, $customerLabel, 0, 0, 'C');
+        $fitSigFont($pdf, $staffLabel, 30.5);
         $pdf->SetXY(156.5, 131.6); $pdf->Cell(33, 4, $staffLabel, 0, 0, 'C');
 
         $pdfBytes = $pdf->Output('S');
@@ -10836,8 +11595,7 @@ class SuperController extends Controller
                 );
             }
         };
-        // Paraf Driver (selalu) & Paraf Pengirim (khusus Receiving)
-        $drawParaf(0.0);
+        // Paraf Pengirim (khusus Receiving); paraf kolom Driver dihilangkan
         if ($isReceiving) {
             $drawParaf(-65.0);
         }
@@ -10948,8 +11706,8 @@ class SuperController extends Controller
         if ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && !filled($validated['ro_number'] ?? null)) {
             return back()->withErrors(['ro_number' => 'No. RO wajib diisi untuk Delivery status Empty.'])->withInput();
         }
-        if ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Full' && !filled($validated['do_number'] ?? null)) {
-            return back()->withErrors(['do_number' => 'No. DO wajib diisi untuk status Full.'])->withInput();
+        if ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Full' && !filled($validated['do_number'] ?? null)) {
+            return back()->withErrors(['do_number' => 'No. DO wajib diisi untuk Delivery status Full.'])->withInput();
         }
         if ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($validated['ro_number'] ?? null) && !filled($validated['komoditi'] ?? null)) {
             return back()->withErrors(['komoditi' => 'Komoditi wajib diisi.'])->withInput();
@@ -10997,7 +11755,7 @@ class SuperController extends Controller
         }
         $timestampJamInOut = $tanggal . ' ' . $timePart;
 
-        $resolvedResult = $this->resolveAndValidateLoloContainers($validated, true);
+        $resolvedResult = $this->resolveAndValidateLoloContainers($validated, false);
         if (!empty($resolvedResult['error'])) {
             return back()->withErrors($resolvedResult['error'])->withInput();
         }
@@ -11014,17 +11772,12 @@ class SuperController extends Controller
         $cleanNopol = filled($validated['nomor_polisi'] ?? null) ? $this->formatNomorPolisi($validated['nomor_polisi']) : null;
         $vesselClean = filled($validated['vessel'] ?? null) ? trim((string) $validated['vessel']) : null;
         $roNumber = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty') ? trim((string) ($validated['ro_number'] ?? '')) : null;
-        $doNumber = ($validated['movement_type'] !== 'relokasi' && $validated['status'] === 'Full') ? trim((string) ($validated['do_number'] ?? '')) : null;
+        $doNumber = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Full') ? trim((string) ($validated['do_number'] ?? '')) : null;
         $sealVal = ($validated['status'] === 'Full' && filled($validated['seal'] ?? null)) ? strtoupper(trim((string) $validated['seal'])) : null;
         $komoditi = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($roNumber)) ? trim((string) ($validated['komoditi'] ?? '')) : null;
-        $commodityId = null;
-        if (filled($komoditi) && $this->schemaHasTable('commodities')) {
-            $cmdRow = \Illuminate\Support\Facades\DB::table('commodities')
-                ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($komoditi)])
-                ->first(['commodity_id']);
-            if ($cmdRow) {
-                $commodityId = (int) $cmdRow->commodity_id;
-            }
+        $commodityId = $this->resolveExistingCommodityId($komoditi);
+        if (filled($komoditi) && $this->schemaHasTable('commodities') && $commodityId === null) {
+            return back()->withErrors(['komoditi' => "Komoditi {$komoditi} tidak ditemukan di database master."])->withInput();
         }
         $polVal = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($roNumber) && filled($validated['pol'] ?? null)) ? strtoupper(trim((string) $validated['pol'])) : null;
         $podVal = ($validated['movement_type'] === 'delivery' && $validated['status'] === 'Empty' && filled($roNumber) && filled($validated['pod'] ?? null)) ? strtoupper(trim((string) $validated['pod'])) : null;
@@ -19809,23 +20562,311 @@ class SuperController extends Controller
         ];
     }
 
+    protected function fetchWashingPicOptions(): array
+    {
+        if (!$this->isDatabaseConnected() || !$this->schemaHasTable('user_washing')) {
+            return [];
+        }
+
+        try {
+            return DB::table('user_washing as uw')
+                ->leftJoin('users as u', 'u.user_id', '=', 'uw.user_id')
+                ->orderByDesc('uw.user_washing_id')
+                ->get(['uw.user_washing_id', 'uw.user_id', 'u.name', 'u.email'])
+                ->map(static fn ($w) => [
+                    'user_washing_id' => (int) $w->user_washing_id,
+                    'user_id' => (int) $w->user_id,
+                    'name' => (string) ($w->name ?? ('User #' . $w->user_id)),
+                    'email' => (string) ($w->email ?? '-'),
+                ])
+                ->values()
+                ->all();
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    protected function queryWashingTable(Request $request, ?string $fallbackStartDate = null, ?string $fallbackEndDate = null): array
+    {
+        $search = trim((string) $request->input('search', ''));
+        $washingFilter = strtolower(trim((string) $request->input('type_washing', 'all')));
+        $cleaningFilter = strtolower(trim((string) $request->input('type_cleaning', 'all')));
+        $picFilter = trim((string) $request->input('pic_washing_id', 'all'));
+
+        $startDate = $request->has('start_date')
+            ? trim((string) $request->input('start_date', ''))
+            : (string) ($fallbackStartDate ?? '');
+        $endDate = $request->has('end_date')
+            ? trim((string) $request->input('end_date', ''))
+            : (string) ($fallbackEndDate ?? '');
+
+        if ($startDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate)) {
+            $startDate = '';
+        }
+        if ($endDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate)) {
+            $endDate = '';
+        }
+        if ($startDate !== '' && $endDate !== '' && $startDate > $endDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+        }
+
+        $sortColumn = (string) $request->input('sort', 'washing_date_iso');
+        $sortDirection = strtolower((string) $request->input('dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $perPage = (int) $request->input('per_page', 10);
+        if (!in_array($perPage, [10, 25, 50, 100], true)) {
+            $perPage = 10;
+        }
+        $page = max(1, (int) $request->input('page', 1));
+
+        $empty = [
+            'records' => [
+                'data' => [],
+                'current_page' => 1,
+                'last_page' => 1,
+                'per_page' => $perPage,
+                'total' => 0,
+                'from' => 0,
+                'to' => 0,
+            ],
+            'stats' => [
+                'total' => 0,
+                'on_chassis' => 0,
+                'on_yard' => 0,
+                'sapu' => 0,
+                'cuci' => 0,
+            ],
+        ];
+
+        if (!$this->isDatabaseConnected() || !$this->schemaHasTable('container_washing')) {
+            return $empty;
+        }
+
+        $hasContainer = $this->schemaHasTable('container');
+        $hasCustomer = $hasContainer && $this->schemaHasTable('customer');
+        $hasDetail = $hasContainer && $this->schemaHasTable('container_detail');
+        $hasSize = $hasDetail && $this->schemaHasTable('container_size');
+        $hasUserWashing = $this->schemaHasTable('user_washing');
+        $hasUsers = $hasUserWashing && $this->schemaHasTable('users');
+
+        $baseQ = DB::table('container_washing as cw');
+        if ($hasContainer) {
+            $baseQ->leftJoin('container as c', 'c.container_id', '=', 'cw.container_id');
+        }
+        if ($hasCustomer) {
+            $baseQ->leftJoin('customer as cust', 'cust.customer_id', '=', 'c.customer_id');
+        }
+        if ($hasDetail) {
+            $baseQ->leftJoin('container_detail as cd', 'cd.container_id', '=', 'c.container_id');
+        }
+        if ($hasSize) {
+            $baseQ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id');
+        }
+        if ($hasUserWashing) {
+            $baseQ->leftJoin('user_washing as uw', 'uw.user_washing_id', '=', 'cw.pic_washing_id');
+        }
+        if ($hasUsers) {
+            $baseQ->leftJoin('users as u', 'u.user_id', '=', 'uw.user_id');
+        }
+
+        if ($washingFilter !== '' && $washingFilter !== 'all') {
+            $baseQ->whereRaw("LOWER(TRIM(COALESCE(cw.type_washing, ''))) = ?", [$washingFilter]);
+        }
+        if ($cleaningFilter !== '' && $cleaningFilter !== 'all') {
+            $baseQ->whereRaw("LOWER(TRIM(COALESCE(cw.type_cleaning, ''))) = ?", [$cleaningFilter]);
+        }
+        if ($picFilter !== '' && $picFilter !== 'all' && ctype_digit($picFilter)) {
+            $baseQ->where('cw.pic_washing_id', (int) $picFilter);
+        }
+        if ($startDate !== '') {
+            $baseQ->whereDate('cw.washing_date', '>=', $startDate);
+        }
+        if ($endDate !== '') {
+            $baseQ->whereDate('cw.washing_date', '<=', $endDate);
+        }
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $baseQ->where(function ($sub) use ($like, $hasContainer, $hasSize, $hasCustomer, $hasUsers) {
+                $sub->whereRaw('CAST(cw.container_washing_id AS CHAR) LIKE ?', [$like])
+                    ->orWhere('cw.type_washing', 'like', $like)
+                    ->orWhere('cw.type_cleaning', 'like', $like);
+                if ($hasContainer) {
+                    $sub->orWhere('c.container_number', 'like', $like);
+                }
+                if ($hasSize) {
+                    $sub->orWhere('cs.code', 'like', $like);
+                }
+                if ($hasCustomer) {
+                    $sub->orWhere('cust.name', 'like', $like)
+                        ->orWhere('cust.short_name', 'like', $like);
+                }
+                if ($hasUsers) {
+                    $sub->orWhere('u.name', 'like', $like)
+                        ->orWhere('u.email', 'like', $like);
+                }
+            });
+        }
+
+        $kpiRow = (clone $baseQ)->selectRaw("
+            COUNT(*) as total,
+            SUM(CASE WHEN LOWER(TRIM(COALESCE(cw.type_washing, ''))) = 'on chassis' THEN 1 ELSE 0 END) as on_chassis,
+            SUM(CASE WHEN LOWER(TRIM(COALESCE(cw.type_washing, ''))) = 'on container yard' THEN 1 ELSE 0 END) as on_yard,
+            SUM(CASE WHEN LOWER(TRIM(COALESCE(cw.type_cleaning, ''))) = 'sapu' THEN 1 ELSE 0 END) as sapu,
+            SUM(CASE WHEN LOWER(TRIM(COALESCE(cw.type_cleaning, ''))) = 'cuci' THEN 1 ELSE 0 END) as cuci
+        ")->first();
+
+        $total = (int) ($kpiRow->total ?? 0);
+        $stats = [
+            'total' => $total,
+            'on_chassis' => (int) ($kpiRow->on_chassis ?? 0),
+            'on_yard' => (int) ($kpiRow->on_yard ?? 0),
+            'sapu' => (int) ($kpiRow->sapu ?? 0),
+            'cuci' => (int) ($kpiRow->cuci ?? 0),
+        ];
+
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $safePage = min($page, $lastPage);
+        $offset = ($safePage - 1) * $perPage;
+
+        $listQ = (clone $baseQ)->select([
+            'cw.container_washing_id',
+            'cw.container_id',
+            'cw.pic_washing_id',
+            'cw.type_washing',
+            'cw.type_cleaning',
+            'cw.washing_date',
+            'cw.created_at',
+            $hasContainer ? 'c.container_number' : DB::raw('NULL as container_number'),
+            $hasContainer ? 'c.customer_id' : DB::raw('0 as customer_id'),
+            $hasSize ? 'cs.code as size_code' : DB::raw("'-' as size_code"),
+            $hasCustomer ? DB::raw("COALESCE(NULLIF(cust.short_name, ''), cust.name, '-') as customer_name") : DB::raw("'-' as customer_name"),
+            $hasUsers ? 'u.name as pic_name' : DB::raw('NULL as pic_name'),
+            $hasUsers ? 'u.email as pic_email' : DB::raw("'-' as pic_email"),
+        ]);
+
+        switch ($sortColumn) {
+            case 'container_washing_id':
+                $listQ->orderBy('cw.container_washing_id', $sortDirection);
+                break;
+            case 'container_number':
+                if ($hasContainer) {
+                    $listQ->orderBy('c.container_number', $sortDirection);
+                }
+                $listQ->orderByDesc('cw.container_washing_id');
+                break;
+            case 'pic_name':
+                if ($hasUsers) {
+                    $listQ->orderBy('u.name', $sortDirection);
+                }
+                $listQ->orderByDesc('cw.container_washing_id');
+                break;
+            case 'washing_date_iso':
+            default:
+                $listQ->orderBy('cw.washing_date', $sortDirection)
+                      ->orderBy('cw.container_washing_id', $sortDirection);
+                break;
+        }
+
+        $rows = $listQ->offset($offset)->limit($perPage)->get();
+        $washingIds = $rows->pluck('container_washing_id')->map(static fn ($id) => (int) $id)->filter()->all();
+
+        $filesByWashing = [];
+        if (!empty($washingIds) && $this->schemaHasTable('container_washing_file')) {
+            $fileRows = DB::table('container_washing_file')
+                ->whereIn('container_washing_id', $washingIds)
+                ->orderBy('container_washing_file_id', 'asc')
+                ->get();
+
+            foreach ($fileRows as $f) {
+                $wid = (int) $f->container_washing_id;
+                $path = (string) ($f->file_path ?? '');
+                $isPdf = str_contains(strtolower((string) ($f->mime_type ?? '')), 'pdf')
+                    || str_ends_with(strtolower($path), '.pdf');
+                $bytes = (int) ($f->file_size ?? 0);
+                $sizeLabel = $bytes >= 1048576
+                    ? number_format($bytes / 1048576, 2) . ' MB'
+                    : ($bytes >= 1024 ? number_format($bytes / 1024, 1) . ' KB' : $bytes . ' B');
+
+                $filesByWashing[$wid][] = [
+                    'id' => (int) $f->container_washing_file_id,
+                    'stage' => (string) ($f->stage ?? 'before'),
+                    'original_name' => (string) ($f->original_name ?? 'File'),
+                    'file_path' => $path,
+                    'url' => asset($path),
+                    'is_pdf' => $isPdf,
+                    'file_size_label' => $sizeLabel,
+                    'created_at_display' => $f->created_at ? date('d/m/Y H:i', strtotime((string) $f->created_at)) : '-',
+                ];
+            }
+        }
+
+        $items = $rows->map(static function ($item) use ($filesByWashing) {
+            $wid = (int) $item->container_washing_id;
+            $cNum = $item->container_number ?: ('Container #' . $item->container_id);
+            $picName = $item->pic_name ?: ('Team #' . $item->pic_washing_id);
+            $picInitials = collect(explode(' ', $picName))
+                ->filter()
+                ->take(2)
+                ->map(static fn ($w) => strtoupper(substr($w, 0, 1)))
+                ->implode('') ?: 'PW';
+            $files = $filesByWashing[$wid] ?? [];
+            $washTs = $item->washing_date ? strtotime((string) $item->washing_date) : false;
+            $createdTs = $item->created_at ? strtotime((string) $item->created_at) : false;
+
+            return [
+                'container_washing_id' => $wid,
+                'container_id' => (int) $item->container_id,
+                'customer_id' => (int) ($item->customer_id ?? 0),
+                'pic_washing_id' => (int) $item->pic_washing_id,
+                'container_number' => (string) $cNum,
+                'size' => (string) ($item->size_code ?: '-'),
+                'customer' => (string) ($item->customer_name ?: '-'),
+                'pic_name' => (string) $picName,
+                'pic_email' => (string) ($item->pic_email ?: '-'),
+                'pic_initials' => (string) $picInitials,
+                'type_washing' => strtolower(trim((string) ($item->type_washing ?? ''))),
+                'type_cleaning' => strtolower(trim((string) ($item->type_cleaning ?? ''))),
+                'washing_date_display' => $washTs ? date('d/m/Y H:i', $washTs) . ' WIB' : '-',
+                'washing_date_iso' => $washTs ? date('Y-m-d H:i:s', $washTs) : '',
+                'created_at_display' => $createdTs ? date('d/m/Y H:i', $createdTs) : '-',
+                'files_count' => count($files),
+                'files' => $files,
+            ];
+        })->values()->all();
+
+        return [
+            'records' => [
+                'data' => $items,
+                'current_page' => $safePage,
+                'last_page' => $lastPage,
+                'per_page' => $perPage,
+                'total' => $total,
+                'from' => $total > 0 ? $offset + 1 : 0,
+                'to' => $total > 0 ? $offset + count($items) : 0,
+            ],
+            'stats' => $stats,
+        ];
+    }
+
     public function container_washing(Request $request)
     {
-        $payload = $this->buildWashingExportPayload($request);
+        $defaultStartDate = date('Y-m-01');
+        $defaultEndDate = date('Y-m-t');
+        $result = $this->queryWashingTable($request, $defaultStartDate, $defaultEndDate);
 
-        return inertia_view('super.container_washing', [
-            'title' => 'Container Washing | Super Admin - Cipta Sinergi Sejahtera',
-            'washings' => $payload['allWashings'],
-            'washingRows' => $payload['allRows'],
-            'containerOptions' => $payload['containerOptions'],
-            'picOptions' => $payload['picOptions'],
-            'search' => $payload['search'],
-            'washingFilter' => $payload['washingFilter'],
-            'cleaningFilter' => $payload['cleaningFilter'],
-            'defaultStartDate' => date('Y-m-01'),
-            'defaultEndDate' => date('Y-m-t'),
-            'stats' => $payload['stats'],
+        return Inertia::render('Super/ContainerWashing', [
+            'title' => 'Daftar Washing Kontainer | Super Admin - Cipta Sinergi Sejahtera',
+            'records' => $result['records'],
+            'stats' => $result['stats'],
+            'picOptions' => $this->fetchWashingPicOptions(),
+            'defaultStartDate' => $defaultStartDate,
+            'defaultEndDate' => $defaultEndDate,
         ]);
+    }
+
+    public function container_washing_data(Request $request)
+    {
+        return response()->json($this->queryWashingTable($request));
     }
 
     private function resolveWashingTariffForRow(array $row, array $customerTariffsMap, array $globalTariffs): array

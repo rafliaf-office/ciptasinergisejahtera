@@ -358,15 +358,30 @@ class GateController extends SuperController
 
     public function washing(Request $request)
     {
-        $payload = $this->buildWashingExportPayload($request);
+        $defaultStartDate = date('Y-m-01');
+        $defaultEndDate = date('Y-m-t');
+        $result = $this->queryWashingTable($request, $defaultStartDate, $defaultEndDate);
 
-        return Inertia::render('Gate/ContainerWashing', [
-            'title' => 'Container Washing | Gate - Cipta Sinergi Sejahtera',
-            'washingRows' => $payload['allRows']->values()->all(),
-            'picOptions' => $payload['picOptions'],
-            'defaultStartDate' => date('Y-m-01'),
-            'defaultEndDate' => date('Y-m-t'),
+        return Inertia::render('Super/ContainerWashing', [
+            'title' => 'Daftar Washing Kontainer | Admin Gate - Cipta Sinergi Sejahtera',
+            'records' => $result['records'],
+            'stats' => $result['stats'],
+            'picOptions' => $this->fetchWashingPicOptions(),
+            'defaultStartDate' => $defaultStartDate,
+            'defaultEndDate' => $defaultEndDate,
+            'layoutRole' => 'gate',
+            'canManage' => false,
+            'canExport' => false,
+            'dataUrl' => '/gate/container/washing/data',
+            'detailBaseUrl' => '/gate/container/washing',
+            'exportExcelUrl' => null,
+            'exportPdfUrl' => null,
         ]);
+    }
+
+    public function washingData(Request $request)
+    {
+        return response()->json($this->queryWashingTable($request));
     }
 
     public function washingShow(Request $request, $id)
@@ -541,7 +556,7 @@ class GateController extends SuperController
         );
 
         return Inertia::render("{$this->loloPagePrefix}/ContainerLolo", [
-            'title' => 'Daftar LOLO | Gate - Cipta Sinergi Sejahtera',
+            'title' => 'Daftar LOLO Kontainer | Gate - Cipta Sinergi Sejahtera',
             ...$payload,
         ]);
     }
@@ -579,7 +594,8 @@ class GateController extends SuperController
             (string) $request->input('shift', ''),
             (int) $request->input('per_page', 10),
             (int) $request->input('page', 1),
-            $request->has('month') ? (string) $request->input('month') : null
+            $request->has('month') ? (string) $request->input('month') : null,
+            (string) $request->input('user_id', '')
         );
 
         return response()->json($this->attachGateApprovalsToPayload($payload));

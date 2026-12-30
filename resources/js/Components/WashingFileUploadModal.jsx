@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { router } from '@inertiajs/react';
 import { SelectedFilesPreview, WashingFileCard, WashingTargetSelector } from './WashingFileManager';
 
-export default function WashingFileUploadModal() {
+export default function WashingFileUploadModal({ onChanged = null }) {
     const [context, setContext] = useState(null);
     const [showUploadForm, setShowUploadForm] = useState(true);
     const [uploadStage, setUploadStage] = useState('before');
@@ -51,7 +52,16 @@ export default function WashingFileUploadModal() {
         };
     }, [uploading, savingEdit, deleting]);
 
-    if (!context) {
+    useEffect(() => {
+        if (!context) return undefined;
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = prevOverflow;
+        };
+    }, [context]);
+
+    if (!context || typeof document === 'undefined') {
         return null;
     }
 
@@ -70,6 +80,7 @@ export default function WashingFileUploadModal() {
             onSuccess: () => {
                 setContext(null);
                 setUploadFiles([]);
+                if (typeof onChanged === 'function') onChanged();
             },
             onFinish: () => setUploading(false),
         });
@@ -102,6 +113,7 @@ export default function WashingFileUploadModal() {
             onSuccess: () => {
                 setEditingFile(null);
                 setContext(null);
+                if (typeof onChanged === 'function') onChanged();
             },
             onFinish: () => setSavingEdit(false),
         });
@@ -118,16 +130,17 @@ export default function WashingFileUploadModal() {
                 onSuccess: () => {
                     setDeletingFile(null);
                     setContext(null);
+                    if (typeof onChanged === 'function') onChanged();
                 },
                 onFinish: () => setDeleting(false),
             }
         );
     };
 
-    return (
+    return createPortal(
         <div
             className="modal fade show d-block app-modal-backdrop"
-            style={{ zIndex: 9990 }}
+            style={{ zIndex: 2050 }}
             tabIndex="-1"
             role="dialog"
             aria-modal="true"
@@ -395,6 +408,7 @@ export default function WashingFileUploadModal() {
                     </div>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 }

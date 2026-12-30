@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { router, usePage } from '@inertiajs/react';
 import GateLayout from '../../Layouts/GateLayout';
@@ -13,12 +13,13 @@ const TABS = [
 ];
 
 export default function ContainerLolo({
-    title = 'Daftar LOLO | Gate - Cipta Sinergi Sejahtera',
+    title = 'Daftar LOLO Kontainer | Gate - Cipta Sinergi Sejahtera',
     records: initialRecords = { data: [], current_page: 1, last_page: 1, per_page: 10, total: 0, from: null, to: null },
     counts: initialCounts = { all: 0, receiving: 0, delivery: 0, relokasi: 0 },
     approvalCounts: initialApprovalCounts = { all: 0, pending: 0, approved: 0, used: 0, rejected: 0 },
     availableMonths: initialMonths = [],
-    filters = { tab: 'all', search: '', status: '', shift: '', per_page: 10, month: '' },
+    staffOptions: initialStaffOptions = [],
+    filters = { tab: 'all', search: '', user_id: '', shift: '', per_page: 10, month: '' },
 }) {
     const getCurrentYearMonth = () => {
         const now = new Date();
@@ -29,15 +30,24 @@ export default function ContainerLolo({
     const [records, setRecords] = useState(initialRecords);
     const [counts, setCounts] = useState(initialCounts);
     const [monthOptions, setMonthOptions] = useState(initialMonths);
+    const [staffOptions, setStaffOptions] = useState(initialStaffOptions);
     const [activeTab, setActiveTab] = useState(filters.tab || 'all');
     const [search, setSearch] = useState(filters.search || '');
-    const [status, setStatus] = useState(filters.status || '');
+    const [userId, setUserId] = useState(filters.user_id ? String(filters.user_id) : '');
     const [shift, setShift] = useState(filters.shift || '');
     const [month, setMonth] = useState(defaultMonth);
     const [perPage, setPerPage] = useState(Number(filters.per_page || 10));
     const [loading, setLoading] = useState(false);
     const [previewItem, setPreviewItem] = useState(null);
     const [containerPreview, setContainerPreview] = useState(null);
+    const fetchAbortRef = useRef(null);
+    const requestSeqRef = useRef(0);
+    const isFirstSearchMountRef = useRef(true);
+    const skipNextSearchEffectRef = useRef(false);
+
+    useEffect(() => () => {
+        fetchAbortRef.current?.abort();
+    }, []);
 
     // Approval states (single-use per data)
     const [approvalCounts, setApprovalCounts] = useState(initialApprovalCounts);
@@ -158,11 +168,16 @@ export default function ContainerLolo({
     const items = records?.data || [];
 
     const visitWithParams = async (overrides = {}) => {
+        fetchAbortRef.current?.abort();
+        const controller = new AbortController();
+        fetchAbortRef.current = controller;
+        const seq = ++requestSeqRef.current;
+
         const nextTab = overrides.tab !== undefined ? overrides.tab : activeTab;
         const payload = {
             tab: nextTab,
             search: (overrides.search !== undefined ? overrides.search : search).trim(),
-            status: overrides.status !== undefined ? overrides.status : status,
+            user_id: overrides.user_id !== undefined ? overrides.user_id : userId,
             shift: overrides.shift !== undefined ? overrides.shift : shift,
             month: overrides.month !== undefined ? overrides.month : month,
             per_page: overrides.per_page !== undefined ? overrides.per_page : perPage,
@@ -179,21 +194,44 @@ export default function ContainerLolo({
                     Accept: 'application/json',
                     'X-CSRF-TOKEN': csrf_token || '',
                 },
+                signal: controller.signal,
                 body: JSON.stringify(payload),
             });
-            if (res.ok) {
+            if (seq === requestSeqRef.current && res.ok) {
                 const json = await res.json();
-                if (json?.records) setRecords(json.records);
-                if (json?.counts) setCounts(json.counts);
-                if (json?.approvalCounts) setApprovalCounts(json.approvalCounts);
-                if (Array.isArray(json?.availableMonths)) setMonthOptions(json.availableMonths);
+                if (seq === requestSeqRef.current) {
+                    if (json?.records) setRecords(json.records);
+                    if (json?.counts) setCounts(json.counts);
+                    if (json?.approvalCounts) setApprovalCounts(json.approvalCounts);
+                    if (Array.isArray(json?.availableMonths)) setMonthOptions(json.availableMonths);
+                    if (Array.isArray(json?.staffOptions)) setStaffOptions(json.staffOptions);
+                }
             }
         } catch (err) {
-            console.error('Gagal memuat data LOLO:', err);
+            if (err?.name !== 'AbortError') {
+                console.error('Gagal memuat data LOLO:', err);
+            }
         } finally {
-            setLoading(false);
+            if (seq === requestSeqRef.current) {
+                setLoading(false);
+            }
         }
     };
+
+    useEffect(() => {
+        if (isFirstSearchMountRef.current) {
+            isFirstSearchMountRef.current = false;
+            return;
+        }
+        if (skipNextSearchEffectRef.current) {
+            skipNextSearchEffectRef.current = false;
+            return;
+        }
+        const timer = setTimeout(() => {
+            visitWithParams({ search, page: 1 });
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [search]);
 
     const handleTabChange = (tabKey) => {
         if (tabKey === 'approvals') {
@@ -208,20 +246,23 @@ export default function ContainerLolo({
 
     const handleSearchSubmit = (e) => {
         e.preventDefault();
-        visitWithParams({ page: 1 });
+        visitWithParams({ search, page: 1 });
     };
 
     const handleResetFilters = () => {
         const currMonth = getCurrentYearMonth();
+        if (search !== '') {
+            skipNextSearchEffectRef.current = true;
+        }
         setSearch('');
-        setStatus('');
+        setUserId('');
         setShift('');
         setMonth(currMonth);
         setPerPage(10);
         visitWithParams({
             tab: activeTab,
             search: '',
-            status: '',
+            user_id: '',
             shift: '',
             month: currMonth,
             per_page: 10,
@@ -234,6 +275,16 @@ export default function ContainerLolo({
             return;
         }
         visitWithParams({ page: pageNum });
+    };
+
+    const buildExportUrl = (basePath) => {
+        const params = new URLSearchParams();
+        params.set('tab', activeTab === 'approvals' ? 'all' : activeTab);
+        if (search.trim()) params.set('search', search.trim());
+        if (month) params.set('month', month);
+        if (shift) params.set('shift', shift);
+        if (userId) params.set('user_id', userId);
+        return `${basePath}?${params.toString()}`;
     };
 
     const renderMovementBadge = (movement) => {
@@ -273,25 +324,80 @@ export default function ContainerLolo({
         return <span className="badge bg-body-tertiary text-body border border-secondary-subtle">{st || '-'}</span>;
     };
 
+    const renderRoDoCell = (row) => {
+        const cleanDoc = (v) => {
+            const s = String(v ?? '').trim();
+            return !s || s === '-' || s === ':' ? '' : s;
+        };
+        const ro = cleanDoc(row.ro_number);
+        const doNum = cleanDoc(row.do_number);
+        if (!ro && !doNum) {
+            return <span className="text-body-secondary">-</span>;
+        }
+        return (
+            <div className="d-flex flex-column gap-1">
+                {ro && (
+                    <div className="d-inline-flex align-items-center gap-1 font-monospace fw-semibold text-body text-nowrap">
+                        <span className="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle" style={{ fontSize: '10px' }}>RO</span>
+                        <span>{ro}</span>
+                    </div>
+                )}
+                {doNum && (
+                    <div className="d-inline-flex align-items-center gap-1 font-monospace fw-semibold text-body text-nowrap">
+                        <span className="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle" style={{ fontSize: '10px' }}>DO</span>
+                        <span>{doNum}</span>
+                    </div>
+                )}
+            </div>
+        );
+    };
+
     return (
         <GateLayout title={title}>
             <div className="bs-stack-4 w-100">
-                {/* Header */}
-                <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                    <div>
-                        <h1 className="fs-4 fw-bold text-body mb-1">Daftar LOLO</h1>
-                        <p className="fs-xs text-body-secondary mb-0">
-                            Riwayat aktivitas Lift On / Lift Off kontainer (Semua LOLO, Receiving, dan Delivery).
-                        </p>
+                {/* Header Card */}
+                <div className="bg-body rounded-4 border border-secondary-subtle p-3 p-md-4 shadow-sm d-flex flex-column flex-lg-row align-items-lg-center justify-content-lg-between gap-3">
+                    <div className="d-flex align-items-center gap-3">
+                        <div className="w-10 h-10 rounded-3 surface-soft-indigo border border-primary-subtle d-flex align-items-center justify-content-center text-indigo flex-shrink-0">
+                            <i className="fa-solid fa-truck-ramp-box fs-5" aria-hidden="true"></i>
+                        </div>
+                        <div>
+                            <div className="fs-2xs fw-bold text-uppercase text-indigo">Transaksi</div>
+                            <h1 className="fs-4 fw-bold text-body mb-0">Daftar LOLO Kontainer</h1>
+                            <p className="fs-xs text-body-secondary mt-1 mb-0">
+                                Catat dan kelola riwayat aktivitas Lift On / Lift Off (LOLO) kontainer (Receiving, Delivery, dan Relokasi).
+                            </p>
+                        </div>
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => router.visit('/gate/lolo/create')}
-                        className="btn btn-primary rounded-3 px-3 py-2 fs-xs fw-semibold shadow-sm"
-                    >
-                        <i className="fa-solid fa-plus me-1" aria-hidden="true"></i>
-                        Tambah LOLO
-                    </button>
+
+                    <div className="d-flex flex-wrap align-items-center gap-2 align-self-start align-self-lg-center">
+                        <button
+                            type="button"
+                            onClick={() => window.location.assign(buildExportUrl('/gate/lolo/export-excel'))}
+                            className="btn surface-soft-emerald text-success border border-success-subtle rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 shadow-sm cursor-pointer"
+                            title="Export Excel (.xlsx) sesuai filter aktif"
+                        >
+                            <i className="fa-solid fa-file-excel" aria-hidden="true"></i>
+                            <span>Export Excel</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => window.location.assign(buildExportUrl('/gate/lolo/export-pdf'))}
+                            className="btn surface-soft-rose text-danger border border-danger-subtle rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 shadow-sm cursor-pointer"
+                            title="Export PDF (.pdf) sesuai filter aktif"
+                        >
+                            <i className="fa-solid fa-file-pdf" aria-hidden="true"></i>
+                            <span>Export PDF</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => router.visit('/gate/lolo/create')}
+                            className="btn btn-primary rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 shadow-sm cursor-pointer"
+                        >
+                            <i className="fa-solid fa-plus" aria-hidden="true"></i>
+                            <span>Tambah LOLO</span>
+                        </button>
+                    </div>
                 </div>
 
                 {/* Tabs: Semua LOLO, Receiving, Delivery, Relokasi & Pengajuan Approval */}
@@ -523,8 +629,8 @@ export default function ContainerLolo({
                 <>
                 {/* Filters */}
                 <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm p-3">
-                    <form onSubmit={handleSearchSubmit} className="row g-2 align-items-end">
-                        <div className="col-12 col-md-2">
+                    <form onSubmit={handleSearchSubmit} className="d-flex flex-wrap flex-xl-nowrap align-items-end gap-2">
+                        <div className="flex-grow-1" style={{ minWidth: '210px' }}>
                             <label className="form-label fs-xs fw-semibold mb-1">Cari Data</label>
                             <div className="input-group input-group-sm">
                                 <span className="input-group-text bg-body-tertiary">
@@ -535,11 +641,26 @@ export default function ContainerLolo({
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                     className="form-control"
-                                    placeholder="No. Kontainer, Vessel, Nopol..."
+                                    placeholder="No. Kontainer, RO/DO, Vessel, Nopol..."
                                 />
+                                {search && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            skipNextSearchEffectRef.current = true;
+                                            setSearch('');
+                                            visitWithParams({ search: '', page: 1 });
+                                        }}
+                                        className="btn bg-body-tertiary border border-start-0 border-secondary-subtle text-body-secondary px-2"
+                                        title="Hapus Pencarian"
+                                        aria-label="Hapus Pencarian"
+                                    >
+                                        <i className="fa-solid fa-xmark fs-xs" aria-hidden="true"></i>
+                                    </button>
+                                )}
                             </div>
                         </div>
-                        <div className="col-6 col-md-2">
+                        <div className="flex-shrink-0">
                             <label className="form-label fs-xs fw-semibold mb-1">Periode</label>
                             <select
                                 value={month}
@@ -548,7 +669,7 @@ export default function ContainerLolo({
                                     setMonth(val);
                                     visitWithParams({ month: val, page: 1 });
                                 }}
-                                className="form-select form-select-sm"
+                                className="form-select form-select-sm w-auto"
                             >
                                 {monthOptions.map((opt) => (
                                     <option key={opt.value} value={opt.value}>
@@ -558,23 +679,7 @@ export default function ContainerLolo({
                                 <option value="all">Semua Bulan</option>
                             </select>
                         </div>
-                        <div className="col-6 col-md-2">
-                            <label className="form-label fs-xs fw-semibold mb-1">Status</label>
-                            <select
-                                value={status}
-                                onChange={(e) => {
-                                    const val = e.target.value;
-                                    setStatus(val);
-                                    visitWithParams({ status: val, page: 1 });
-                                }}
-                                className="form-select form-select-sm"
-                            >
-                                <option value="">Semua Status</option>
-                                <option value="Empty">Empty</option>
-                                <option value="Full">Full</option>
-                            </select>
-                        </div>
-                        <div className="col-6 col-md-2">
+                        <div className="flex-shrink-0">
                             <label className="form-label fs-xs fw-semibold mb-1">Shift</label>
                             <select
                                 value={shift}
@@ -583,7 +688,7 @@ export default function ContainerLolo({
                                     setShift(val);
                                     visitWithParams({ shift: val, page: 1 });
                                 }}
-                                className="form-select form-select-sm"
+                                className="form-select form-select-sm w-auto"
                             >
                                 <option value="">Semua Shift</option>
                                 <option value="I (08.00 - 16.00)">I (08.00 - 16.00)</option>
@@ -591,7 +696,26 @@ export default function ContainerLolo({
                                 <option value="III (00.00 - 08.00)">III (00.00 - 08.00)</option>
                             </select>
                         </div>
-                        <div className="col-6 col-md-2">
+                        <div style={{ flex: '0 1 auto', minWidth: '155px' }}>
+                            <label className="form-label fs-xs fw-semibold mb-1">Petugas</label>
+                            <select
+                                value={userId}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setUserId(val);
+                                    visitWithParams({ user_id: val, page: 1 });
+                                }}
+                                className="form-select form-select-sm"
+                            >
+                                <option value="">Semua Petugas</option>
+                                {staffOptions.map((u) => (
+                                    <option key={u.user_id} value={String(u.user_id)}>
+                                        {u.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div className="flex-shrink-0">
                             <label className="form-label fs-xs fw-semibold mb-1">Tampil</label>
                             <select
                                 value={perPage}
@@ -600,7 +724,7 @@ export default function ContainerLolo({
                                     setPerPage(val);
                                     visitWithParams({ per_page: val, page: 1 });
                                 }}
-                                className="form-select form-select-sm"
+                                className="form-select form-select-sm w-auto"
                             >
                                 <option value={10}>10 baris</option>
                                 <option value={15}>15 baris</option>
@@ -608,17 +732,15 @@ export default function ContainerLolo({
                                 <option value={50}>50 baris</option>
                             </select>
                         </div>
-                        <div className="col-6 col-md-2 d-flex gap-2">
-                            <button type="submit" className="btn btn-primary btn-sm rounded-3 flex-grow-1 fw-semibold">
-                                Cari
-                            </button>
+                        <div className="flex-shrink-0">
                             <button
                                 type="button"
                                 onClick={handleResetFilters}
-                                className="btn btn-outline-secondary btn-sm rounded-3"
-                                title="Reset Filter"
+                                className="btn btn-outline-secondary btn-sm rounded-3 d-inline-flex align-items-center gap-1 px-3 fw-semibold"
+                                title="Reset Filter ke Awal"
                             >
                                 <i className="fa-solid fa-rotate-left" aria-hidden="true"></i>
+                                <span>Reset</span>
                             </button>
                         </div>
                     </form>
@@ -656,6 +778,7 @@ export default function ContainerLolo({
                                             <th className="ps-3 py-3">No</th>
                                             <th className="py-3">Movement</th>
                                             <th className="py-3">Tanggal &amp; Shift</th>
+                                            <th className="py-3">No. RO / DO</th>
                                             <th className="py-3">No. Kontainer</th>
                                             <th className="py-3">Petugas</th>
                                             <th className="pe-3 py-3 text-center">Action</th>
@@ -663,7 +786,7 @@ export default function ContainerLolo({
                                     </thead>
                                     <tbody>
                                         {loading ? (
-                                            <TableLoadingRow colSpan={6} label="Memuat data LOLO..." />
+                                            <TableLoadingRow colSpan={7} label="Memuat data LOLO..." />
                                         ) : items.map((row, idx) => {
                                             const rowNumber = (records.from || 1) + idx;
                                             const detailList = Array.isArray(row.containers_list) && row.containers_list.length > 0
@@ -690,6 +813,7 @@ export default function ContainerLolo({
                                                             {row.shift} • {row.jam_in_out}
                                                         </div>
                                                     </td>
+                                                    <td>{renderRoDoCell(row)}</td>
                                                     <td>
                                                         <div className="d-flex flex-column gap-1">
                                                             {detailList.map((cItem, cIdx) => (

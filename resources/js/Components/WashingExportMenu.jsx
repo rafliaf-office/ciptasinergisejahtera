@@ -6,6 +6,8 @@ export default function WashingExportMenu({
     pdfBaseUrl = '',
     defaultStart = '',
     defaultEnd = '',
+    activeFilters = null,
+    alignEnd = false,
 }) {
     const [isOpen, setIsOpen] = useState(false);
     const [exportStart, setExportStart] = useState(defaultStart);
@@ -22,6 +24,17 @@ export default function WashingExportMenu({
     const wrapRef = useRef(null);
 
     useEffect(() => {
+        if (activeFilters) {
+            setTableFilters({
+                search: activeFilters.search || '',
+                type_washing: activeFilters.type_washing || 'all',
+                type_cleaning: activeFilters.type_cleaning || 'all',
+                pic_washing_id: activeFilters.pic_washing_id || 'all',
+                sort: activeFilters.sort || 'washing_date_iso',
+                dir: activeFilters.dir || 'desc',
+            });
+            return undefined;
+        }
         // Read initial filter values from DOM in case cwEngine.init() ran before React mounted
         const readInitialFilters = () => ({
             search: (document.getElementById('cw-search-input')?.value || '').trim().toLowerCase(),
@@ -47,7 +60,7 @@ export default function WashingExportMenu({
 
         window.addEventListener('cw:filters-sync', handleFilterSync);
         return () => window.removeEventListener('cw:filters-sync', handleFilterSync);
-    }, []);
+    }, [activeFilters]);
 
     useEffect(() => {
         const handleClickOutside = (e) => {
@@ -105,7 +118,7 @@ export default function WashingExportMenu({
             {isOpen && (
                 <div
                     id="menu-export-washing-dropdown"
-                    className="position-absolute start-0 mt-2 rounded-4 bg-body border border-secondary-subtle shadow-lg p-3 z-40"
+                    className={`position-absolute ${alignEnd ? 'end-0' : 'start-0'} mt-2 rounded-4 bg-body border border-secondary-subtle shadow-lg p-3 z-40`}
                     style={{ width: '420px', maxWidth: 'calc(100vw - 2rem)' }}
                 >
                     <div className="mb-3 pb-3 border-bottom border-secondary-subtle">

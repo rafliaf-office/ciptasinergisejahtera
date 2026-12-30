@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 function detectIsPdf(url = '', explicitIsPdf = undefined) {
     if (typeof explicitIsPdf === 'boolean') return explicitIsPdf;
@@ -41,17 +42,18 @@ export default function FilePreviewModal() {
         };
     }, []);
 
-    if (!preview) {
+    if (!preview || typeof document === 'undefined') {
         return null;
     }
 
-    return (
+    return createPortal(
         <div
             role="dialog"
             aria-modal="true"
             aria-label={preview.title}
             onClick={() => setPreview(null)}
-            className="position-fixed inset-0 z-top app-modal-backdrop backdrop-blur-xs p-2 p-sm-4 d-flex align-items-center justify-content-center"
+            style={{ zIndex: 2100 }}
+            className="position-fixed inset-0 z-top app-modal-backdrop app-modal-preview-top backdrop-blur-xs p-2 p-sm-4 d-flex align-items-center justify-content-center"
         >
             <div
                 onClick={(e) => e.stopPropagation()}
@@ -155,6 +157,7 @@ export default function FilePreviewModal() {
                     )}
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 }

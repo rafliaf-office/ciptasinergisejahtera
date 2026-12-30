@@ -81,6 +81,8 @@ Route::middleware(['auth'])->group(function () {
             Route::prefix('transaction')->name('transaction.')->group(function () {
                 Route::get('/lolo', [SuperController::class, 'container_lolo'])->name('lolo');
                 Route::post('/lolo/data', [SuperController::class, 'container_lolo_data'])->name('lolo.data');
+                Route::get('/lolo/export-excel', [SuperController::class, 'container_lolo_export_excel'])->name('lolo.export_excel');
+                Route::get('/lolo/export-pdf', [SuperController::class, 'container_lolo_export_pdf'])->name('lolo.export_pdf');
                 Route::get('/lolo/create', [SuperController::class, 'container_lolo_create'])->name('lolo.create');
                 Route::post('/lolo', [SuperController::class, 'container_lolo_store'])->name('lolo.store');
                 Route::get('/lolo/{id}', [SuperController::class, 'container_lolo_show'])->whereNumber('id')->name('lolo.show');
@@ -196,6 +198,7 @@ Route::middleware(['auth'])->group(function () {
 
             // Container Washing CRUD (tabel container_washing)
             Route::get('/container/washing', [SuperController::class, 'container_washing'])->name('container_washing');
+            Route::post('/container/washing/data', [SuperController::class, 'container_washing_data'])->name('container_washing.data');
             Route::get('/container/washing/create', [SuperController::class, 'container_washing_create'])->name('container_washing_create');
             Route::get('/container/washing/export-excel', [SuperController::class, 'container_washing_export_excel'])->name('container_washing_export_excel');
             Route::get('/container/washing/export-pdf', [SuperController::class, 'container_washing_export_pdf'])->name('container_washing_export_pdf');
@@ -646,6 +649,7 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/container/mlo/{id}/containers', [GateController::class, 'containerMloContainers'])->whereNumber('id')->name('container_mlo_containers');
             Route::post('/container/filtered-containers/data', [GateController::class, 'container_filtered_data'])->name('container_filtered_data');
             Route::get('/container/washing', [GateController::class, 'washing'])->name('container_washing');
+            Route::post('/container/washing/data', [GateController::class, 'washingData'])->name('container_washing.data');
             Route::get('/container/washing/{id}', [GateController::class, 'washingShow'])->whereNumber('id')->name('container_washing_show');
 
             Route::get('/container/yard', [GateController::class, 'yard'])->name('container_yard');
@@ -657,6 +661,8 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/lolo/delivery', [GateController::class, 'container_lolo_delivery'])->name('lolo_delivery');
             Route::get('/lolo/relokasi', [GateController::class, 'container_lolo_relokasi'])->name('lolo_relokasi');
             Route::post('/lolo/data', [GateController::class, 'container_lolo_data'])->name('container_lolo_data');
+            Route::get('/lolo/export-excel', [GateController::class, 'container_lolo_export_excel'])->name('lolo.export_excel');
+            Route::get('/lolo/export-pdf', [GateController::class, 'container_lolo_export_pdf'])->name('lolo.export_pdf');
             Route::post('/lolo/approvals/data', [GateController::class, 'loloApprovalsData'])->name('lolo_approvals_data');
             Route::get('/lolo/create', [GateController::class, 'container_lolo_create'])->name('container_lolo_create');
             Route::post('/lolo', [GateController::class, 'container_lolo_store'])->name('container_lolo_store');

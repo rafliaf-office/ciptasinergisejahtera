@@ -2,7 +2,7 @@
 @section('title', $title ?? 'Container Washing | Super Admin - Cipta Sinergi Sejahtera')
 
 @section('super_content')
-<div class="bs-stack-4 pb-3">
+<div class="bs-stack-4 w-100 pb-4">
 
     {{-- Flash Alerts --}}
     @if(isset($errors) && $errors->any())
@@ -27,26 +27,24 @@
     @endif
 
     {{-- Header Section --}}
-    <div class="w-100 d-flex flex-column gap-3 bg-body p-3 rounded-4 border border-secondary-subtle shadow-sm">
-        <div class="d-flex align-items-center gap-3 w-100">
-            <div class="w-12 h-12 rounded-4 bg-gradient-cyan text-white d-flex align-items-center justify-content-center shadow shadow-cyan-500/20 flex-shrink-0">
-                <i class="fa-solid fa-soap fs-4"></i>
+    <div class="bg-body rounded-4 border border-secondary-subtle p-3 p-md-4 shadow-sm d-flex flex-column flex-lg-row align-items-lg-center justify-content-lg-between gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <div class="w-10 h-10 rounded-3 surface-soft-indigo border border-primary-subtle d-flex align-items-center justify-content-center text-indigo flex-shrink-0">
+                <i class="fa-solid fa-soap fs-5" aria-hidden="true"></i>
             </div>
-            <div class="flex-grow-1 min-w-0">
-                <div class="d-flex align-items-center gap-2 fs-xs fw-semibold text-uppercase text-indigo mb-1">
-                    <span>Kontainer</span>
-                    <span class="w-1 h-1 rounded-pill bg-body-secondary"></span>
-                    <span class="text-body-secondary fw-normal">Tabel container_washing</span>
-                </div>
-                <h1 class="fs-3 fw-bold text-body">Container Washing &amp; Cleaning</h1>
-                <p class="fs-xs text-body-secondary mt-1">Catat dan kelola riwayat pencucian (washing) serta pembersihan kontainer beserta PIC Team Washing.</p>
+            <div>
+                <div class="fs-2xs fw-bold text-uppercase text-indigo">Kontainer</div>
+                <h1 class="fs-4 fw-bold text-body mb-0">Daftar Washing Kontainer</h1>
+                <p class="fs-xs text-body-secondary mt-1 mb-0">
+                    Catat dan kelola riwayat pencucian (washing) serta pembersihan kontainer beserta PIC Team Washing.
+                </p>
             </div>
         </div>
 
-        <div class="w-100 d-flex flex-wrap align-items-center gap-2 pt-3 border-top border-secondary-subtle">
-            <button type="button" data-href="{{ route('super.container_washing_create') }}" class="d-inline-flex align-items-center justify-content-center gap-2 px-3 py-2 fs-xs fw-semibold text-white btn-indigo rounded-3 shadow-sm cursor-pointer">
-                <i class="fa-solid fa-plus fs-xs"></i>
-                <span>Tambah Container Washing</span>
+        <div class="d-flex flex-wrap align-items-center gap-2 align-self-start align-self-lg-center">
+            <button type="button" data-href="{{ route('super.container_washing_create') }}" class="btn btn-primary rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 shadow-sm cursor-pointer">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                <span>Tambah Washing</span>
             </button>
             {{-- ReactJS Export Menu dengan Datepicker Range --}}
             <div id="cw-export-menu-anchor"

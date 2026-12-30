@@ -23,6 +23,82 @@ const getNowDateTimeDefaults = () => {
     };
 };
 
+const getDefaultRoYear = (tanggalStr) => {
+    const m = String(tanggalStr || '').trim().match(/^(\d{4})-/);
+    if (m) return m[1].slice(-2);
+    return String(new Date().getFullYear()).slice(-2);
+};
+
+const parseRoParts = (rawRo, fallbackYear) => {
+    const yearFallback = fallbackYear || getDefaultRoYear('');
+    const cleaned = String(rawRo || '').trim();
+    if (!cleaned || cleaned === '-') {
+        return { prefix: 'RO', seq: '', suffix: 'SPPSBY/', year: yearFallback };
+    }
+    if (/^\d+$/.test(cleaned)) {
+        return { prefix: 'RO', seq: cleaned, suffix: 'SPPSBY/', year: yearFallback };
+    }
+    const m = cleaned.match(/^([A-Za-z]+)\s*(\d+)\s*([A-Za-z]+\/?)\s*(\d{2,4})?$/i);
+    if (m) {
+        const prefix = (m[1] || 'RO').toUpperCase();
+        const seq = m[2] || '';
+        let suffix = m[3] ? m[3].toUpperCase() : 'SPPSBY/';
+        const year = m[4] ? m[4].slice(-2) : yearFallback;
+        if (!suffix.endsWith('/')) {
+            suffix += '/';
+        }
+        return { prefix, seq, suffix, year };
+    }
+    return { prefix: 'RO', seq: cleaned.toUpperCase(), suffix: 'SPPSBY/', year: yearFallback };
+};
+
+const composeRoNumber = ({ prefix = 'RO', seq = '', suffix = 'SPPSBY/', year = '' }, fallbackYear = '') => {
+    const cleanSeq = String(seq || '').trim().toUpperCase();
+    if (!cleanSeq) return '';
+    const cleanPrefix = String(prefix || '').trim().toUpperCase() || 'RO';
+    const cleanSuffix = String(suffix || '').trim().toUpperCase() || 'SPPSBY/';
+    const cleanYear = String(year || '').replace(/\D/g, '').slice(-2) || String(fallbackYear || getDefaultRoYear('')).slice(-2);
+    return `${cleanPrefix}${cleanSeq}${cleanSuffix}${cleanYear}`;
+};
+
+const parseDoParts = (rawDo) => {
+    const cleaned = String(rawDo || '').trim();
+    if (!cleaned || cleaned === '-' || cleaned === ':') {
+        return { prefix: 'DO-', code: '', seq: '' };
+    }
+    const mFull = cleaned.match(/^(D[O0]-?)\s*([A-Za-z]+)\s*(\d+)$/i);
+    if (mFull) {
+        return {
+            prefix: 'DO-',
+            code: (mFull[2] || '').toUpperCase(),
+            seq: mFull[3] || '',
+        };
+    }
+    const mCodeSeq = cleaned.match(/^([A-Za-z]+)\s*(\d+)$/);
+    if (mCodeSeq) {
+        return {
+            prefix: 'DO-',
+            code: (mCodeSeq[1] || '').toUpperCase(),
+            seq: mCodeSeq[2] || '',
+        };
+    }
+    if (/^\d+$/.test(cleaned)) {
+        return { prefix: 'DO-', code: '', seq: cleaned };
+    }
+    if (/^[A-Za-z]+$/.test(cleaned)) {
+        return { prefix: 'DO-', code: cleaned.toUpperCase(), seq: '' };
+    }
+    return { prefix: 'DO-', code: cleaned.toUpperCase(), seq: '' };
+};
+
+const composeDoNumber = ({ prefix = 'DO-', code = '', seq = '' }) => {
+    const cleanSeq = String(seq || '').replace(/\D/g, '');
+    if (!cleanSeq) return '';
+    const cleanPrefix = String(prefix || '').trim().toUpperCase() || 'DO-';
+    const cleanCode = String(code || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+    return `${cleanPrefix}${cleanCode}${cleanSeq}`;
+};
+
 const createInitialForm = (userId = '') => ({
     movement_type: 'receiving',
     container_id: '',
@@ -70,6 +146,14 @@ export default function ContainerLoloCreate({
     commodities = [],
     vessels = [],
     nopols = [],
+    roNumbers = [],
+    shippers = [],
+    pols = [],
+    pods = [],
+    seals = [],
+    doCodes = [],
+    doNumbers = [],
+    tallyUsers = [],
     editRecord = null,
 }) {
     const { auth, errors = {} } = usePage().props;
@@ -116,14 +200,91 @@ export default function ContainerLoloCreate({
             komoditi: normDash(editRecord.komoditi),
             pol: normDash(editRecord.pol),
             pod: normDash(editRecord.pod),
-            tally: normDash(editRecord.tally),
+            tally: (() => {
+                const rawTally = normDash(editRecord.tally);
+                if (!rawTally) return '';
+                const matched = (Array.isArray(tallyUsers) ? tallyUsers : []).find(
+                    (u) => String(u?.name || '').trim().toLowerCase() === rawTally.toLowerCase()
+                );
+                return matched ? String(matched.name).trim() : rawTally;
+            })(),
             shipper: normDash(editRecord.shipper),
             tujuan_kepada: normDash(editRecord.tujuan_kepada) || normDash(editRecord.shipper),
             tujuan_kota: normDash(editRecord.tujuan_kota),
             keterangan: editRecord.keterangan || '',
         };
     };
+    const buildInitialRoParts = () => {
+        const initTanggal = editRecord?.lolo_id
+            ? ((!editRecord.tanggal || editRecord.tanggal === '-' ? '' : String(editRecord.tanggal)) || getNowDateTimeDefaults().tanggal_shift)
+            : getNowDateTimeDefaults().tanggal_shift;
+        const rawRo = editRecord?.lolo_id
+            ? (!editRecord.ro_number || editRecord.ro_number === '-' ? '' : String(editRecord.ro_number))
+            : '';
+        return parseRoParts(rawRo, getDefaultRoYear(initTanggal));
+    };
+    const buildInitialDoParts = () => {
+        const rawDo = editRecord?.lolo_id
+            ? (!editRecord.do_number || editRecord.do_number === '-' || editRecord.do_number === ':' ? '' : String(editRecord.do_number))
+            : '';
+        return parseDoParts(rawDo);
+    };
+    const normListVal = (v) => {
+        const s = String(v || '').trim();
+        return (!s || s === '-' || s === ':') ? '' : s;
+    };
+    const mergeUniqueStr = (base = [], extras = [], upper = false) => {
+        const seen = new Set();
+        const out = [];
+        for (const raw of [...(Array.isArray(base) ? base : []), ...extras]) {
+            const clean = normListVal(raw);
+            if (!clean) continue;
+            const finalVal = upper ? clean.toUpperCase() : clean;
+            const key = finalVal.toLowerCase();
+            if (!seen.has(key)) {
+                seen.add(key);
+                out.push(finalVal);
+            }
+        }
+        return out;
+    };
+    const [localVessels, setLocalVessels] = useState(() =>
+        mergeUniqueStr(vessels, editRecord?.lolo_id ? [editRecord.vessel] : [])
+    );
+    const [localNopols, setLocalNopols] = useState(() =>
+        mergeUniqueStr(nopols, editRecord?.lolo_id ? [editRecord.nomor_polisi] : [], true)
+    );
+    const [localRoNumbers, setLocalRoNumbers] = useState(() => {
+        const initRo = editRecord?.lolo_id ? parseRoParts(editRecord.ro_number, '').seq : '';
+        return mergeUniqueStr(roNumbers, [initRo]);
+    });
+    const [localShippers, setLocalShippers] = useState(() =>
+        mergeUniqueStr(shippers, editRecord?.lolo_id ? [editRecord.shipper] : [])
+    );
+    const [localPols, setLocalPols] = useState(() =>
+        mergeUniqueStr(pols, editRecord?.lolo_id ? [editRecord.pol] : [], true)
+    );
+    const [localPods, setLocalPods] = useState(() =>
+        mergeUniqueStr(pods, editRecord?.lolo_id ? [editRecord.pod] : [], true)
+    );
+    const [localSeals, setLocalSeals] = useState(() => {
+        const list = Array.isArray(editRecord?.containers_list) ? editRecord.containers_list : [];
+        const extras = editRecord?.lolo_id
+            ? [editRecord.seal, list[0]?.seal, list[1]?.seal]
+            : [];
+        return mergeUniqueStr(seals, extras, true);
+    });
+    const [localDoCodes, setLocalDoCodes] = useState(() => {
+        const initDo = editRecord?.lolo_id ? parseDoParts(editRecord.do_number).code : '';
+        return mergeUniqueStr(doCodes, [initDo], true);
+    });
+    const [localDoNumbers, setLocalDoNumbers] = useState(() => {
+        const initDo = editRecord?.lolo_id ? parseDoParts(editRecord.do_number).seq : '';
+        return mergeUniqueStr(doNumbers, [initDo]);
+    });
     const [form, setForm] = useState(buildInitialState);
+    const [roParts, setRoParts] = useState(buildInitialRoParts);
+    const [doParts, setDoParts] = useState(buildInitialDoParts);
     const [showSecondContainer, setShowSecondContainer] = useState(() => {
         const list = Array.isArray(editRecord?.containers_list) ? editRecord.containers_list : [];
         return list.length >= 2;
@@ -133,19 +294,54 @@ export default function ContainerLoloCreate({
     const [extraTonaseError, setExtraTonaseError] = useState('');
     const [dropdownOpen, setDropdownOpen] = useState(false);
     const [extraDropdownOpen, setExtraDropdownOpen] = useState(false);
+
+    const tallyOptions = useMemo(() => {
+        const list = (Array.isArray(tallyUsers) ? tallyUsers : [])
+            .map((u) => ({
+                key: `tally-${u.user_id ?? u.name}`,
+                name: String(u?.name || '').trim(),
+            }))
+            .filter((u) => u.name !== '');
+        const curr = String(form.tally || '').trim();
+        if (curr !== '' && !list.some((u) => u.name.toLowerCase() === curr.toLowerCase())) {
+            list.push({ key: `tally-fallback-${curr}`, name: curr });
+        }
+        return list;
+    }, [tallyUsers, form.tally]);
     const [komoditiDropdownOpen, setKomoditiDropdownOpen] = useState(false);
     const [vesselDropdownOpen, setVesselDropdownOpen] = useState(false);
     const [nopolDropdownOpen, setNopolDropdownOpen] = useState(false);
+    const [roDropdownOpen, setRoDropdownOpen] = useState(false);
+    const [shipperDropdownOpen, setShipperDropdownOpen] = useState(false);
+    const [polDropdownOpen, setPolDropdownOpen] = useState(false);
+    const [podDropdownOpen, setPodDropdownOpen] = useState(false);
+    const [doActiveDropdown, setDoActiveDropdown] = useState(null);
+    const [sealDropdownOpen, setSealDropdownOpen] = useState(false);
+    const [extraSealDropdownOpen, setExtraSealDropdownOpen] = useState(false);
     const [containerDropPos, setContainerDropPos] = useState({ openUp: false, maxHeight: 210 });
     const [extraDropPos, setExtraDropPos] = useState({ openUp: false, maxHeight: 210 });
     const [komoditiDropPos, setKomoditiDropPos] = useState({ openUp: false, maxHeight: 105 });
     const [vesselDropPos, setVesselDropPos] = useState({ openUp: false, maxHeight: 105 });
     const [nopolDropPos, setNopolDropPos] = useState({ openUp: false, maxHeight: 105 });
+    const [roDropPos, setRoDropPos] = useState({ openUp: false, maxHeight: 150 });
+    const [shipperDropPos, setShipperDropPos] = useState({ openUp: false, maxHeight: 150 });
+    const [polDropPos, setPolDropPos] = useState({ openUp: false, maxHeight: 150 });
+    const [podDropPos, setPodDropPos] = useState({ openUp: false, maxHeight: 150 });
+    const [doDropPos, setDoDropPos] = useState({ openUp: false, maxHeight: 150 });
+    const [sealDropPos, setSealDropPos] = useState({ openUp: false, maxHeight: 150 });
+    const [extraSealDropPos, setExtraSealDropPos] = useState({ openUp: false, maxHeight: 150 });
     const dropdownRef = useRef(null);
     const extraDropdownRef = useRef(null);
     const komoditiDropdownRef = useRef(null);
     const vesselDropdownRef = useRef(null);
     const nopolDropdownRef = useRef(null);
+    const roDropdownRef = useRef(null);
+    const shipperDropdownRef = useRef(null);
+    const polDropdownRef = useRef(null);
+    const podDropdownRef = useRef(null);
+    const doDropdownRef = useRef(null);
+    const sealDropdownRef = useRef(null);
+    const extraSealDropdownRef = useRef(null);
 
     const isSize40OrAbove = (sizeCode) => {
         const code = String(sizeCode || '').trim();
@@ -205,6 +401,41 @@ export default function ContainerLoloCreate({
         setNopolDropdownOpen(true);
     };
 
+    const openRoDropdown = () => {
+        setRoDropPos(computeDropdownPos(roDropdownRef.current, 150));
+        setRoDropdownOpen(true);
+    };
+
+    const openShipperDropdown = () => {
+        setShipperDropPos(computeDropdownPos(shipperDropdownRef.current, 150));
+        setShipperDropdownOpen(true);
+    };
+
+    const openPolDropdown = () => {
+        setPolDropPos(computeDropdownPos(polDropdownRef.current, 150));
+        setPolDropdownOpen(true);
+    };
+
+    const openPodDropdown = () => {
+        setPodDropPos(computeDropdownPos(podDropdownRef.current, 150));
+        setPodDropdownOpen(true);
+    };
+
+    const openDoDropdown = (mode) => {
+        setDoDropPos(computeDropdownPos(doDropdownRef.current, 150));
+        setDoActiveDropdown(mode);
+    };
+
+    const openSealDropdown = () => {
+        setSealDropPos(computeDropdownPos(sealDropdownRef.current, 150));
+        setSealDropdownOpen(true);
+    };
+
+    const openExtraSealDropdown = () => {
+        setExtraSealDropPos(computeDropdownPos(extraSealDropdownRef.current, 150));
+        setExtraSealDropdownOpen(true);
+    };
+
     const getEmptyTonnageForSize = (sizeCode) => {
         if (!sizeCode) return '';
         const matched = containerSizes.find((sz) => String(sz.code) === String(sizeCode));
@@ -258,10 +489,38 @@ export default function ContainerLoloCreate({
             setForm((prev) => ({ ...prev, tonase: sanitized }));
             return;
         }
+        const defaultYear = getDefaultRoYear(form.tanggal_shift);
+        if (field === 'movement_type' && (value === 'relokasi' || value === 'receiving')) {
+            if (value === 'relokasi') {
+                setVesselDropdownOpen(false);
+            }
+            setDoActiveDropdown(null);
+            setDoParts({ prefix: 'DO-', code: '', seq: '' });
+            setRoDropdownOpen(false);
+            setShipperDropdownOpen(false);
+            setPolDropdownOpen(false);
+            setPodDropdownOpen(false);
+            setRoParts({ prefix: 'RO', seq: '', suffix: 'SPPSBY/', year: defaultYear });
+        } else if (field === 'tanggal_shift') {
+            setRoParts((rp) => (rp.seq ? rp : { ...rp, year: getDefaultRoYear(value) }));
+        } else if (field === 'status' && value !== 'Empty') {
+            setRoDropdownOpen(false);
+            setPolDropdownOpen(false);
+            setPodDropdownOpen(false);
+            setRoParts({ prefix: 'RO', seq: '', suffix: 'SPPSBY/', year: defaultYear });
+            if (value !== 'Full') {
+                setDoActiveDropdown(null);
+                setDoParts({ prefix: 'DO-', code: '', seq: '' });
+                setSealDropdownOpen(false);
+            }
+        } else if (field === 'status' && value === 'Empty') {
+            setDoActiveDropdown(null);
+            setDoParts({ prefix: 'DO-', code: '', seq: '' });
+            setSealDropdownOpen(false);
+        }
         setForm((prev) => {
             const next = { ...prev, [field]: value };
             if (field === 'movement_type' && value === 'relokasi') {
-                setVesselDropdownOpen(false);
                 next.vessel = '';
                 next.ro_number = '';
                 next.do_number = '';
@@ -271,6 +530,7 @@ export default function ContainerLoloCreate({
                 next.pod = '';
             } else if (field === 'movement_type' && value === 'receiving') {
                 next.ro_number = '';
+                next.do_number = '';
                 next.commodity_id = '';
                 next.komoditi = '';
                 next.pol = '';
@@ -413,6 +673,9 @@ export default function ContainerLoloCreate({
             setForm((prev) => ({ ...prev, extra_tonase: sanitizeTonaseInput(value) }));
             return;
         }
+        if (field === 'extra_status' && value !== 'Full') {
+            setExtraSealDropdownOpen(false);
+        }
         setForm((prev) => {
             const next = { ...prev, [field]: value };
             if (field === 'extra_size' && prev.extra_status === 'Empty') {
@@ -452,6 +715,7 @@ export default function ContainerLoloCreate({
     const resetExtraContainer = () => {
         setShowSecondContainer(false);
         setExtraDropdownOpen(false);
+        setExtraSealDropdownOpen(false);
         setExtraTonaseError('');
         setForm((prev) => ({
             ...prev,
@@ -559,19 +823,32 @@ export default function ContainerLoloCreate({
 
     const filteredVessels = useMemo(() => {
         const q = (form.vessel || '').trim().toLowerCase();
-        if (!q) return vessels.slice(0, 50);
-        return vessels.filter((item) => String(item).toLowerCase().includes(q)).slice(0, 50);
-    }, [vessels, form.vessel]);
+        if (!q) return localVessels.slice(0, 50);
+        return localVessels.filter((item) => String(item).toLowerCase().includes(q)).slice(0, 50);
+    }, [localVessels, form.vessel]);
 
     const handleSelectVessel = (item) => {
         setForm((prev) => ({ ...prev, vessel: item }));
         setVesselDropdownOpen(false);
     };
 
+    const handleCreateNewVessel = (rawVal) => {
+        const clean = String(rawVal || '').trim();
+        if (!clean) return;
+        const existing = localVessels.find((item) => String(item).toLowerCase() === clean.toLowerCase());
+        if (existing) {
+            handleSelectVessel(existing);
+            return;
+        }
+        setLocalVessels((prev) => [clean, ...prev]);
+        setForm((prev) => ({ ...prev, vessel: clean }));
+        setVesselDropdownOpen(false);
+    };
+
     const handleVesselBlur = () => {
         const q = (form.vessel || '').trim().toLowerCase();
         if (!q) return;
-        const exact = vessels.find((item) => String(item).toLowerCase() === q);
+        const exact = localVessels.find((item) => String(item).toLowerCase() === q);
         if (exact) {
             setForm((prev) => ({ ...prev, vessel: exact }));
         }
@@ -580,28 +857,482 @@ export default function ContainerLoloCreate({
     const filteredNopols = useMemo(() => {
         const q = (form.nomor_polisi || '').trim().toUpperCase();
         const qCompact = q.replace(/\s+/g, '');
-        if (!q) return nopols.slice(0, 50);
-        return nopols
+        if (!q) return localNopols.slice(0, 50);
+        return localNopols
             .filter((item) => {
                 const up = String(item).toUpperCase();
                 return up.includes(q) || up.replace(/\s+/g, '').includes(qCompact);
             })
             .slice(0, 50);
-    }, [nopols, form.nomor_polisi]);
+    }, [localNopols, form.nomor_polisi]);
 
     const handleSelectNopol = (item) => {
         setForm((prev) => ({ ...prev, nomor_polisi: item }));
         setNopolDropdownOpen(false);
     };
 
+    const handleCreateNewNopol = (rawVal) => {
+        const clean = String(rawVal || '').trim().toUpperCase();
+        if (!clean) return;
+        const compact = clean.replace(/\s+/g, '');
+        const existing = localNopols.find((item) => String(item).toUpperCase().replace(/\s+/g, '') === compact);
+        if (existing) {
+            handleSelectNopol(existing);
+            return;
+        }
+        setLocalNopols((prev) => [clean, ...prev]);
+        setForm((prev) => ({ ...prev, nomor_polisi: clean }));
+        setNopolDropdownOpen(false);
+    };
+
     const handleNopolBlur = () => {
         const qCompact = (form.nomor_polisi || '').trim().toUpperCase().replace(/\s+/g, '');
         if (!qCompact) return;
-        const exact = nopols.find(
+        const exact = localNopols.find(
             (item) => String(item).toUpperCase().replace(/\s+/g, '') === qCompact
         );
         if (exact) {
             setForm((prev) => ({ ...prev, nomor_polisi: exact }));
+        }
+    };
+
+    const handleRoPartChange = (part, rawVal) => {
+        const defaultYear = getDefaultRoYear(form.tanggal_shift);
+        if (part === 'seq') {
+            const trimmed = String(rawVal || '').trim();
+            if (/^([A-Za-z]+)\s*(\d+)\s*([A-Za-z]+\/?)\s*(\d{2,4})?$/i.test(trimmed)) {
+                const parsed = parseRoParts(trimmed, roParts.year || defaultYear);
+                setRoParts(parsed);
+                handleChange('ro_number', composeRoNumber(parsed, defaultYear));
+                return;
+            }
+        }
+        const nextParts = { ...roParts };
+        if (part !== 'prefix' && !nextParts.prefix) {
+            nextParts.prefix = 'RO';
+        }
+        if (part !== 'suffix' && !nextParts.suffix) {
+            nextParts.suffix = 'SPPSBY/';
+        }
+        if (part !== 'year' && !nextParts.year) {
+            nextParts.year = defaultYear;
+        }
+        if (part === 'prefix') {
+            nextParts.prefix = String(rawVal || '').replace(/\s+/g, '').toUpperCase();
+        } else if (part === 'seq') {
+            nextParts.seq = String(rawVal || '').replace(/\D/g, '');
+        } else if (part === 'suffix') {
+            nextParts.suffix = String(rawVal || '').replace(/\s+/g, '').toUpperCase();
+        } else if (part === 'year') {
+            nextParts.year = String(rawVal || '').replace(/\D/g, '').slice(-2);
+        }
+        setRoParts(nextParts);
+        handleChange('ro_number', composeRoNumber(nextParts, defaultYear));
+    };
+
+    const handleRoYearBlur = () => {
+        const defaultYear = getDefaultRoYear(form.tanggal_shift);
+        if (!String(roParts.year || '').trim()) {
+            const nextParts = { ...roParts, year: defaultYear };
+            setRoParts(nextParts);
+            const composed = composeRoNumber(nextParts, defaultYear);
+            if (composed !== form.ro_number) {
+                handleChange('ro_number', composed);
+            }
+        }
+        handleRoBlur();
+    };
+
+    const filteredRoNumbers = useMemo(() => {
+        const seqQ = String(roParts.seq || '').replace(/\D/g, '');
+        if (!seqQ) return localRoNumbers.slice(0, 50);
+        const starts = [];
+        const contains = [];
+        for (const item of localRoNumbers) {
+            const raw = String(item);
+            if (raw.startsWith(seqQ)) {
+                starts.push(raw);
+            } else if (raw.includes(seqQ)) {
+                contains.push(raw);
+            }
+            if (starts.length >= 50) break;
+        }
+        return starts.concat(contains).slice(0, 50);
+    }, [localRoNumbers, roParts.seq]);
+
+    const handleSelectRo = (item) => {
+        const defaultYear = getDefaultRoYear(form.tanggal_shift);
+        const cleanDigits = String(item || '').replace(/\D/g, '');
+        const nextParts = {
+            prefix: roParts.prefix || 'RO',
+            seq: cleanDigits,
+            suffix: roParts.suffix || 'SPPSBY/',
+            year: roParts.year || defaultYear,
+        };
+        setRoParts(nextParts);
+        setForm((prev) => ({ ...prev, ro_number: composeRoNumber(nextParts, defaultYear) }));
+        setRoDropdownOpen(false);
+    };
+
+    const handleCreateNewRo = (rawVal) => {
+        const cleanDigits = String(rawVal || '').replace(/\D/g, '');
+        if (!cleanDigits) return;
+        if (!localRoNumbers.includes(cleanDigits)) {
+            setLocalRoNumbers((prev) => [cleanDigits, ...prev]);
+        }
+        handleSelectRo(cleanDigits);
+    };
+
+    const handleRoBlur = () => {
+        const seqQ = String(roParts.seq || '').replace(/\D/g, '');
+        if (!seqQ) return;
+        const defaultYear = getDefaultRoYear(form.tanggal_shift);
+        const exact = localRoNumbers.find((item) => String(item) === seqQ);
+        const nextParts = {
+            prefix: roParts.prefix || 'RO',
+            seq: exact ? String(exact) : seqQ,
+            suffix: roParts.suffix || 'SPPSBY/',
+            year: roParts.year || defaultYear,
+        };
+        setRoParts(nextParts);
+        const composed = composeRoNumber(nextParts, defaultYear);
+        if (composed !== form.ro_number) {
+            setForm((prev) => ({ ...prev, ro_number: composed }));
+        }
+    };
+
+    const filteredShippers = useMemo(() => {
+        const q = (form.shipper || '').trim().toLowerCase();
+        if (!q) return localShippers.slice(0, 50);
+        return localShippers.filter((item) => String(item).toLowerCase().includes(q)).slice(0, 50);
+    }, [localShippers, form.shipper]);
+
+    const handleSelectShipper = (item) => {
+        setForm((prev) => ({ ...prev, shipper: item }));
+        setShipperDropdownOpen(false);
+    };
+
+    const handleCreateNewShipper = (rawVal) => {
+        const clean = String(rawVal || '').trim();
+        if (!clean) return;
+        const existing = localShippers.find((item) => String(item).toLowerCase() === clean.toLowerCase());
+        if (existing) {
+            handleSelectShipper(existing);
+            return;
+        }
+        setLocalShippers((prev) => [clean, ...prev]);
+        setForm((prev) => ({ ...prev, shipper: clean }));
+        setShipperDropdownOpen(false);
+    };
+
+    const handleShipperBlur = () => {
+        const q = (form.shipper || '').trim().toLowerCase();
+        if (!q) return;
+        const exact = localShippers.find((item) => String(item).toLowerCase() === q);
+        if (exact) {
+            setForm((prev) => ({ ...prev, shipper: exact }));
+        }
+    };
+
+    const filteredPols = useMemo(() => {
+        const q = (form.pol || '').trim().toLowerCase();
+        if (!q) return localPols.slice(0, 50);
+        const starts = [];
+        const contains = [];
+        for (const item of localPols) {
+            const raw = String(item);
+            const low = raw.toLowerCase();
+            if (low.startsWith(q)) {
+                starts.push(raw);
+            } else if (low.includes(q)) {
+                contains.push(raw);
+            }
+            if (starts.length >= 50) break;
+        }
+        return starts.concat(contains).slice(0, 50);
+    }, [localPols, form.pol]);
+
+    const handleSelectPol = (item) => {
+        setForm((prev) => ({ ...prev, pol: String(item).toUpperCase() }));
+        setPolDropdownOpen(false);
+    };
+
+    const handleCreateNewPol = (rawVal) => {
+        const clean = String(rawVal || '').trim().toUpperCase();
+        if (!clean) return;
+        const existing = localPols.find((item) => String(item).toLowerCase() === clean.toLowerCase());
+        if (existing) {
+            handleSelectPol(existing);
+            return;
+        }
+        setLocalPols((prev) => [clean, ...prev]);
+        setForm((prev) => ({ ...prev, pol: clean }));
+        setPolDropdownOpen(false);
+    };
+
+    const handlePolBlur = () => {
+        const q = (form.pol || '').trim().toLowerCase();
+        if (!q) return;
+        const exact = localPols.find((item) => String(item).toLowerCase() === q);
+        if (exact) {
+            setForm((prev) => ({ ...prev, pol: String(exact).toUpperCase() }));
+        }
+    };
+
+    const filteredPods = useMemo(() => {
+        const q = (form.pod || '').trim().toLowerCase();
+        if (!q) return localPods.slice(0, 50);
+        const starts = [];
+        const contains = [];
+        for (const item of localPods) {
+            const raw = String(item);
+            const low = raw.toLowerCase();
+            if (low.startsWith(q)) {
+                starts.push(raw);
+            } else if (low.includes(q)) {
+                contains.push(raw);
+            }
+            if (starts.length >= 50) break;
+        }
+        return starts.concat(contains).slice(0, 50);
+    }, [localPods, form.pod]);
+
+    const handleSelectPod = (item) => {
+        setForm((prev) => ({ ...prev, pod: String(item).toUpperCase() }));
+        setPodDropdownOpen(false);
+    };
+
+    const handleCreateNewPod = (rawVal) => {
+        const clean = String(rawVal || '').trim().toUpperCase();
+        if (!clean) return;
+        const existing = localPods.find((item) => String(item).toLowerCase() === clean.toLowerCase());
+        if (existing) {
+            handleSelectPod(existing);
+            return;
+        }
+        setLocalPods((prev) => [clean, ...prev]);
+        setForm((prev) => ({ ...prev, pod: clean }));
+        setPodDropdownOpen(false);
+    };
+
+    const handlePodBlur = () => {
+        const q = (form.pod || '').trim().toLowerCase();
+        if (!q) return;
+        const exact = localPods.find((item) => String(item).toLowerCase() === q);
+        if (exact) {
+            setForm((prev) => ({ ...prev, pod: String(exact).toUpperCase() }));
+        }
+    };
+
+    const handleDoPartChange = (part, rawVal) => {
+        const trimmed = String(rawVal || '').trim();
+        if (part === 'code' || part === 'seq') {
+            if (/^(D[O0]-?)\s*([A-Za-z]+)\s*(\d+)$/i.test(trimmed)) {
+                const parsed = parseDoParts(trimmed);
+                setDoParts(parsed);
+                handleChange('do_number', composeDoNumber(parsed));
+                return;
+            }
+        }
+        const nextParts = { ...doParts };
+        if (part !== 'prefix' && !nextParts.prefix) {
+            nextParts.prefix = 'DO-';
+        }
+        if (part === 'prefix') {
+            nextParts.prefix = String(rawVal || '').replace(/\s+/g, '').toUpperCase();
+        } else if (part === 'code') {
+            nextParts.code = String(rawVal || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+        } else if (part === 'seq') {
+            nextParts.seq = String(rawVal || '').replace(/\D/g, '');
+        }
+        setDoParts(nextParts);
+        handleChange('do_number', composeDoNumber(nextParts));
+    };
+
+    const filteredDoCodes = useMemo(() => {
+        const q = String(doParts.code || '').trim().toUpperCase();
+        if (!q) return localDoCodes.slice(0, 50);
+        const starts = [];
+        const contains = [];
+        for (const item of localDoCodes) {
+            const raw = String(item).toUpperCase();
+            if (raw.startsWith(q)) {
+                starts.push(raw);
+            } else if (raw.includes(q)) {
+                contains.push(raw);
+            }
+            if (starts.length >= 50) break;
+        }
+        return starts.concat(contains).slice(0, 50);
+    }, [localDoCodes, doParts.code]);
+
+    const filteredDoNumbers = useMemo(() => {
+        const seqQ = String(doParts.seq || '').replace(/\D/g, '');
+        if (!seqQ) return localDoNumbers.slice(0, 50);
+        const starts = [];
+        const contains = [];
+        for (const item of localDoNumbers) {
+            const raw = String(item);
+            if (raw.startsWith(seqQ)) {
+                starts.push(raw);
+            } else if (raw.includes(seqQ)) {
+                contains.push(raw);
+            }
+            if (starts.length >= 50) break;
+        }
+        return starts.concat(contains).slice(0, 50);
+    }, [localDoNumbers, doParts.seq]);
+
+    const handleSelectDoCode = (item) => {
+        const nextParts = {
+            prefix: doParts.prefix || 'DO-',
+            code: String(item || '').replace(/[^A-Za-z]/g, '').toUpperCase(),
+            seq: doParts.seq || '',
+        };
+        setDoParts(nextParts);
+        setForm((prev) => ({ ...prev, do_number: composeDoNumber(nextParts) }));
+        setDoActiveDropdown(null);
+    };
+
+    const handleCreateNewDoCode = (rawVal) => {
+        const clean = String(rawVal || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+        if (!clean) return;
+        if (!localDoCodes.some((item) => String(item).toUpperCase() === clean)) {
+            setLocalDoCodes((prev) => [clean, ...prev]);
+        }
+        handleSelectDoCode(clean);
+    };
+
+    const handleSelectDoNumber = (item) => {
+        const nextParts = {
+            prefix: doParts.prefix || 'DO-',
+            code: doParts.code || '',
+            seq: String(item || '').replace(/\D/g, ''),
+        };
+        setDoParts(nextParts);
+        setForm((prev) => ({ ...prev, do_number: composeDoNumber(nextParts) }));
+        setDoActiveDropdown(null);
+    };
+
+    const handleCreateNewDoNumber = (rawVal) => {
+        const cleanDigits = String(rawVal || '').replace(/\D/g, '');
+        if (!cleanDigits) return;
+        if (!localDoNumbers.includes(cleanDigits)) {
+            setLocalDoNumbers((prev) => [cleanDigits, ...prev]);
+        }
+        handleSelectDoNumber(cleanDigits);
+    };
+
+    const handleDoCodeBlur = () => {
+        const codeQ = String(doParts.code || '').trim().toUpperCase();
+        const prefixVal = String(doParts.prefix || '').trim().toUpperCase() || 'DO-';
+        if (!codeQ && prefixVal === doParts.prefix) return;
+        const exact = codeQ ? localDoCodes.find((item) => String(item).toUpperCase() === codeQ) : null;
+        const nextParts = {
+            prefix: prefixVal,
+            code: exact ? String(exact).toUpperCase() : codeQ,
+            seq: doParts.seq || '',
+        };
+        setDoParts(nextParts);
+        const composed = composeDoNumber(nextParts);
+        if (composed !== form.do_number) {
+            setForm((prev) => ({ ...prev, do_number: composed }));
+        }
+    };
+
+    const handleDoSeqBlur = () => {
+        const seqQ = String(doParts.seq || '').replace(/\D/g, '');
+        if (!seqQ) return;
+        const exact = localDoNumbers.find((item) => String(item) === seqQ);
+        const nextParts = {
+            prefix: String(doParts.prefix || '').trim().toUpperCase() || 'DO-',
+            code: doParts.code || '',
+            seq: exact ? String(exact) : seqQ,
+        };
+        setDoParts(nextParts);
+        const composed = composeDoNumber(nextParts);
+        if (composed !== form.do_number) {
+            setForm((prev) => ({ ...prev, do_number: composed }));
+        }
+    };
+
+    const filteredSeals = useMemo(() => {
+        const q = (form.seal || '').trim().toUpperCase();
+        if (!q) return localSeals.slice(0, 50);
+        const starts = [];
+        const contains = [];
+        for (const item of localSeals) {
+            const raw = String(item).toUpperCase();
+            if (raw.startsWith(q)) {
+                starts.push(raw);
+            } else if (raw.includes(q)) {
+                contains.push(raw);
+            }
+            if (starts.length >= 50) break;
+        }
+        return starts.concat(contains).slice(0, 50);
+    }, [localSeals, form.seal]);
+
+    const handleSelectSeal = (item) => {
+        setForm((prev) => ({ ...prev, seal: String(item).toUpperCase() }));
+        setSealDropdownOpen(false);
+    };
+
+    const handleCreateNewSeal = (rawVal) => {
+        const clean = String(rawVal || '').trim().toUpperCase();
+        if (!clean) return;
+        if (!localSeals.some((item) => String(item).toUpperCase() === clean)) {
+            setLocalSeals((prev) => [clean, ...prev]);
+        }
+        handleSelectSeal(clean);
+    };
+
+    const handleSealBlur = () => {
+        const q = (form.seal || '').trim().toUpperCase();
+        if (!q) return;
+        const exact = localSeals.find((item) => String(item).toUpperCase() === q);
+        if (exact) {
+            setForm((prev) => ({ ...prev, seal: String(exact).toUpperCase() }));
+        }
+    };
+
+    const filteredExtraSeals = useMemo(() => {
+        const q = (form.extra_seal || '').trim().toUpperCase();
+        if (!q) return localSeals.slice(0, 50);
+        const starts = [];
+        const contains = [];
+        for (const item of localSeals) {
+            const raw = String(item).toUpperCase();
+            if (raw.startsWith(q)) {
+                starts.push(raw);
+            } else if (raw.includes(q)) {
+                contains.push(raw);
+            }
+            if (starts.length >= 50) break;
+        }
+        return starts.concat(contains).slice(0, 50);
+    }, [localSeals, form.extra_seal]);
+
+    const handleSelectExtraSeal = (item) => {
+        setForm((prev) => ({ ...prev, extra_seal: String(item).toUpperCase() }));
+        setExtraSealDropdownOpen(false);
+    };
+
+    const handleCreateNewExtraSeal = (rawVal) => {
+        const clean = String(rawVal || '').trim().toUpperCase();
+        if (!clean) return;
+        if (!localSeals.some((item) => String(item).toUpperCase() === clean)) {
+            setLocalSeals((prev) => [clean, ...prev]);
+        }
+        handleSelectExtraSeal(clean);
+    };
+
+    const handleExtraSealBlur = () => {
+        const q = (form.extra_seal || '').trim().toUpperCase();
+        if (!q) return;
+        const exact = localSeals.find((item) => String(item).toUpperCase() === q);
+        if (exact) {
+            setForm((prev) => ({ ...prev, extra_seal: String(exact).toUpperCase() }));
         }
     };
 
@@ -622,13 +1353,41 @@ export default function ContainerLoloCreate({
             if (nopolDropdownRef.current && !nopolDropdownRef.current.contains(e.target)) {
                 setNopolDropdownOpen(false);
             }
+            if (roDropdownRef.current && !roDropdownRef.current.contains(e.target)) {
+                setRoDropdownOpen(false);
+            }
+            if (shipperDropdownRef.current && !shipperDropdownRef.current.contains(e.target)) {
+                setShipperDropdownOpen(false);
+            }
+            if (polDropdownRef.current && !polDropdownRef.current.contains(e.target)) {
+                setPolDropdownOpen(false);
+            }
+            if (podDropdownRef.current && !podDropdownRef.current.contains(e.target)) {
+                setPodDropdownOpen(false);
+            }
+            if (doDropdownRef.current && !doDropdownRef.current.contains(e.target)) {
+                setDoActiveDropdown(null);
+            }
+            if (sealDropdownRef.current && !sealDropdownRef.current.contains(e.target)) {
+                setSealDropdownOpen(false);
+            }
+            if (extraSealDropdownRef.current && !extraSealDropdownRef.current.contains(e.target)) {
+                setExtraSealDropdownOpen(false);
+            }
         };
         const handleReposition = () => {
             if (dropdownOpen) setContainerDropPos(computeDropdownPos(dropdownRef.current, 210));
-        if (extraDropdownOpen) setExtraDropPos(computeDropdownPos(extraDropdownRef.current, 210));
+            if (extraDropdownOpen) setExtraDropPos(computeDropdownPos(extraDropdownRef.current, 210));
             if (komoditiDropdownOpen) setKomoditiDropPos(computeDropdownPos(komoditiDropdownRef.current, 105));
             if (vesselDropdownOpen) setVesselDropPos(computeDropdownPos(vesselDropdownRef.current, 105));
             if (nopolDropdownOpen) setNopolDropPos(computeDropdownPos(nopolDropdownRef.current, 105));
+            if (roDropdownOpen) setRoDropPos(computeDropdownPos(roDropdownRef.current, 150));
+            if (shipperDropdownOpen) setShipperDropPos(computeDropdownPos(shipperDropdownRef.current, 150));
+            if (polDropdownOpen) setPolDropPos(computeDropdownPos(polDropdownRef.current, 150));
+            if (podDropdownOpen) setPodDropPos(computeDropdownPos(podDropdownRef.current, 150));
+            if (doActiveDropdown) setDoDropPos(computeDropdownPos(doDropdownRef.current, 150));
+            if (sealDropdownOpen) setSealDropPos(computeDropdownPos(sealDropdownRef.current, 150));
+            if (extraSealDropdownOpen) setExtraSealDropPos(computeDropdownPos(extraSealDropdownRef.current, 150));
         };
         const rafId = requestAnimationFrame(handleReposition);
         document.addEventListener('mousedown', handleClickOutside);
@@ -640,7 +1399,7 @@ export default function ContainerLoloCreate({
             window.removeEventListener('resize', handleReposition);
             window.removeEventListener('scroll', handleReposition, true);
         };
-    }, [dropdownOpen, komoditiDropdownOpen, vesselDropdownOpen, nopolDropdownOpen]);
+    }, [dropdownOpen, extraDropdownOpen, komoditiDropdownOpen, vesselDropdownOpen, nopolDropdownOpen, roDropdownOpen, shipperDropdownOpen, polDropdownOpen, podDropdownOpen, doActiveDropdown, sealDropdownOpen, extraSealDropdownOpen]);
 
     const isRelokasi = form.movement_type === 'relokasi';
     const isReceiving = form.movement_type === 'receiving';
@@ -648,10 +1407,22 @@ export default function ContainerLoloCreate({
     const directionLabel = isDelivery || isRelokasi ? 'Out' : 'In';
     const isSealShown = form.status === 'Full';
     const isRoShown = isDelivery && form.status === 'Empty';
-    const isDoShown = !isRelokasi && form.status === 'Full';
+    const isDoShown = isDelivery && form.status === 'Full';
     const isShipperShown = isDelivery;
     const isKomoditiShown = isRoShown && form.ro_number.trim() !== '';
     const isPolPodShown = isKomoditiShown;
+
+    useEffect(() => {
+        if (isRoShown && !String(roParts.seq || '').trim() && !String(roParts.year || '').trim()) {
+            const defaultYear = getDefaultRoYear(form.tanggal_shift);
+            setRoParts((prev) => ({
+                prefix: prev.prefix || 'RO',
+                seq: prev.seq || '',
+                suffix: prev.suffix || 'SPPSBY/',
+                year: defaultYear,
+            }));
+        }
+    }, [isRoShown, roParts.seq, roParts.year, form.tanggal_shift]);
 
     const isThreeColTop = (isReceiving && !isDoShown) || (isDelivery && (isRoShown || isDoShown));
     const doColClass = isReceiving ? 'col-12 col-md-6' : 'col-12 col-md-4';
@@ -806,26 +1577,119 @@ export default function ContainerLoloCreate({
         return false;
     })();
 
+    const isContainerExact = Boolean(selectedContainer);
+    const isExtraContainerExact = !canMultiContainer || !showSecondContainer || Boolean(selectedExtraContainer);
+    const isSealValid = (() => {
+        if (!isSealShown) return true;
+        const q = String(form.seal || '').trim().toUpperCase();
+        if (!q) return true;
+        return localSeals.some((item) => String(item).toUpperCase() === q);
+    })();
+    const isExtraSealValid = (() => {
+        if (!canMultiContainer || !showSecondContainer || form.extra_status !== 'Full') return true;
+        const q = String(form.extra_seal || '').trim().toUpperCase();
+        if (!q) return true;
+        return localSeals.some((item) => String(item).toUpperCase() === q);
+    })();
+    const isRoValid = (() => {
+        if (!isRoShown) return true;
+        const seqQ = String(roParts.seq || '').replace(/\D/g, '');
+        if (!seqQ) return false;
+        return localRoNumbers.some((item) => String(item) === seqQ);
+    })();
+    const isDoCodeValid = (() => {
+        if (!isDoShown) return true;
+        const codeQ = String(doParts.code || '').trim().toUpperCase();
+        if (!codeQ) return false;
+        return localDoCodes.some((item) => String(item).toUpperCase() === codeQ);
+    })();
+    const isDoSeqValid = (() => {
+        if (!isDoShown) return true;
+        const seqQ = String(doParts.seq || '').replace(/\D/g, '');
+        if (!seqQ) return false;
+        return localDoNumbers.some((item) => String(item) === seqQ);
+    })();
+    const isKomoditiValid = (() => {
+        if (!isKomoditiShown) return true;
+        const q = String(form.komoditi || '').trim().toLowerCase();
+        if (!q) return false;
+        return commodities.some((item) => getCommodityName(item).trim().toLowerCase() === q);
+    })();
+    const isVesselValid = (() => {
+        if (isRelokasi) return true;
+        const q = String(form.vessel || '').trim().toLowerCase();
+        if (!q) return true;
+        return localVessels.some((item) => String(item).trim().toLowerCase() === q);
+    })();
+    const isPolValid = (() => {
+        if (!isPolPodShown) return true;
+        const q = String(form.pol || '').trim().toUpperCase();
+        if (!q) return false;
+        return localPols.some((item) => String(item).toUpperCase() === q);
+    })();
+    const isPodValid = (() => {
+        if (!isPolPodShown) return true;
+        const q = String(form.pod || '').trim().toUpperCase();
+        if (!q) return false;
+        return localPods.some((item) => String(item).toUpperCase() === q);
+    })();
+    const isNopolValid = (() => {
+        const qCompact = String(form.nomor_polisi || '').trim().toUpperCase().replace(/\s+/g, '');
+        if (!qCompact) return true;
+        return localNopols.some((item) => String(item).toUpperCase().replace(/\s+/g, '') === qCompact);
+    })();
+    const isShipperValid = (() => {
+        if (!isShipperShown) return true;
+        const q = String(form.shipper || '').trim().toLowerCase();
+        if (!q) return true;
+        return localShippers.some((item) => String(item).trim().toLowerCase() === q);
+    })();
+
+    const UNREGISTERED_MSG = "Belum ada di database. Pilih dari daftar atau klik 'Buat Data Baru'.";
+    const CONTAINER_NOT_FOUND_MSG = 'No. Kontainer tidak ditemukan di database master. Pilih dari daftar kontainer yang tersedia.';
+    const KOMODITI_NOT_FOUND_MSG = 'Komoditi tidak ditemukan di database master. Pilih dari daftar komoditi yang tersedia.';
+
+    const renderCreateNewButton = (labelText, onCreate, isFooter = false) => (
+        <button
+            type="button"
+            onMouseDown={(e) => {
+                e.preventDefault();
+                onCreate();
+            }}
+            className={`btn btn-sm surface-soft-indigo text-indigo border border-primary-subtle rounded-3 fs-xs fw-semibold d-inline-flex align-items-center justify-content-center gap-1 cursor-pointer ${isFooter ? 'w-100 rounded-0 border-0 border-top py-2' : 'mt-2'}`}
+        >
+            <i className="fa-solid fa-plus fs-2xs" aria-hidden="true"></i>
+            <span>Buat Data Baru &ldquo;{labelText}&rdquo;</span>
+        </button>
+    );
+
     const isFormComplete =
         (form.movement_type === 'receiving' || form.movement_type === 'delivery' || form.movement_type === 'relokasi') &&
         Boolean(String(form.tanggal_shift || '').trim()) &&
         Boolean(String(form.shift || '').trim()) &&
         Boolean(String(form.jam_in_out || '').trim()) &&
         Boolean(String(form.container_number || '').trim()) &&
+        isContainerExact &&
         Boolean(String(form.size || '').trim()) &&
         Boolean(String(form.container_grade_id || '').trim()) &&
         Boolean(String(form.container_ownership_id || '').trim()) &&
         (containerCategories.length === 0 || Boolean(String(form.container_category_id || '').trim())) &&
         (form.status === 'Empty' || form.status === 'Full') &&
         isTonaseValid &&
-        (!isRoShown || Boolean(String(form.ro_number || '').trim())) &&
-        (!isDoShown || Boolean(String(form.do_number || '').trim())) &&
-        (!isKomoditiShown || Boolean(String(form.komoditi || '').trim())) &&
-        (!isPolPodShown || (Boolean(String(form.pol || '').trim()) && Boolean(String(form.pod || '').trim()))) &&
+        isSealValid &&
+        (!isRoShown || (Boolean(String(form.ro_number || '').trim()) && isRoValid)) &&
+        (!isDoShown || (Boolean(String(form.do_number || '').trim()) && isDoCodeValid && isDoSeqValid)) &&
+        (!isKomoditiShown || (Boolean(String(form.komoditi || '').trim()) && isKomoditiValid)) &&
+        (!isPolPodShown || (Boolean(String(form.pol || '').trim()) && isPolValid && Boolean(String(form.pod || '').trim()) && isPodValid)) &&
+        isVesselValid &&
+        isNopolValid &&
+        isShipperValid &&
         (!isRelokasi || (Boolean(String(form.tujuan_kepada || '').trim()) && Boolean(String(form.tujuan_kota || '').trim()))) &&
         Boolean(String(form.tally || '').trim()) &&
         !isDeliveryCategoryBlocked &&
         !isDuplicateExtraContainer &&
+        isExtraContainerExact &&
+        isExtraSealValid &&
         isExtraBundleComplete;
 
     const handleSubmit = (e) => {
@@ -875,6 +1739,7 @@ export default function ContainerLoloCreate({
 
         const payload = {
             ...form,
+            container_id: form.container_id || '',
             vessel: isRelokasi ? '' : form.vessel,
             ro_number: isRoShown ? form.ro_number : '',
             do_number: isDoShown ? form.do_number : '',
@@ -884,7 +1749,7 @@ export default function ContainerLoloCreate({
             pod: isPolPodShown ? form.pod : '',
             shipper: isShipperShown ? form.shipper : '',
             seal: form.status === 'Full' ? form.seal.trim().toUpperCase() : '',
-            extra_container_id: includeExtra ? form.extra_container_id : '',
+            extra_container_id: includeExtra ? (form.extra_container_id || '') : '',
             extra_container_number: includeExtra ? form.extra_container_number.trim().toUpperCase() : '',
             extra_size: includeExtra ? form.extra_size : '',
             extra_container_grade_id: includeExtra ? form.extra_container_grade_id : '',
@@ -927,11 +1792,21 @@ export default function ContainerLoloCreate({
                 onStart: () => setSubmitting(true),
                 onFinish: () => setSubmitting(false),
                 onSuccess: () => {
-                    setForm(createInitialForm(authUserId));
+                    const freshForm = createInitialForm(authUserId);
+                    setForm(freshForm);
+                    setRoParts({ prefix: 'RO', seq: '', suffix: 'SPPSBY/', year: getDefaultRoYear(freshForm.tanggal_shift) });
+                    setDoParts({ prefix: 'DO-', code: '', seq: '' });
                     setShowSecondContainer(false);
                     setTonaseError('');
                     setDropdownOpen(false);
                     setExtraDropdownOpen(false);
+                    setRoDropdownOpen(false);
+                    setShipperDropdownOpen(false);
+                    setPolDropdownOpen(false);
+                    setPodDropdownOpen(false);
+                    setDoActiveDropdown(null);
+                    setSealDropdownOpen(false);
+                    setExtraSealDropdownOpen(false);
                 },
             }
         );
@@ -940,6 +1815,8 @@ export default function ContainerLoloCreate({
     const handleReset = () => {
         const init = buildInitialState();
         setForm(init);
+        setRoParts(buildInitialRoParts());
+        setDoParts(buildInitialDoParts());
         setShowSecondContainer(Boolean(init.extra_container_number));
         setTonaseError('');
         setDropdownOpen(false);
@@ -947,6 +1824,13 @@ export default function ContainerLoloCreate({
         setKomoditiDropdownOpen(false);
         setVesselDropdownOpen(false);
         setNopolDropdownOpen(false);
+        setRoDropdownOpen(false);
+        setShipperDropdownOpen(false);
+        setPolDropdownOpen(false);
+        setPodDropdownOpen(false);
+        setDoActiveDropdown(null);
+        setSealDropdownOpen(false);
+        setExtraSealDropdownOpen(false);
     };
 
     return (
@@ -1205,11 +2089,24 @@ export default function ContainerLoloCreate({
                                     />
                                 </div>
 
-                                <div className="col-12 col-md-4 position-relative" ref={dropdownRef}>
-                                    <label htmlFor="lolo-container-number" className="form-label fs-xs fw-semibold">
-                                        No. Kontainer <span className="text-danger">*</span>
+                                <div className="col-12 col-md-4">
+                                    <label
+                                        htmlFor="lolo-container-number"
+                                        className="form-label fs-xs fw-semibold w-100 d-inline-flex align-items-center justify-content-between gap-2"
+                                    >
+                                        <span>
+                                            No. Kontainer <span className="text-danger">*</span>
+                                        </span>
+                                        {selectedContainer && (
+                                            <span className="d-inline-flex align-items-center gap-1 fs-2xs text-success fw-medium text-truncate">
+                                                <i className="fa-solid fa-circle-check flex-shrink-0" aria-hidden="true"></i>
+                                                <span className="text-truncate">
+                                                    {selectedContainer.size} • {selectedContainer.customer}
+                                                </span>
+                                            </span>
+                                        )}
                                     </label>
-                                    <div className="position-relative">
+                                    <div className="position-relative" ref={dropdownRef}>
                                         <input
                                             id="lolo-container-number"
                                             type="text"
@@ -1236,7 +2133,8 @@ export default function ContainerLoloCreate({
                                                 }
                                                 openContainerDropdown();
                                             }}
-                                            className="form-control font-monospace pe-4"
+                                            className={`form-control font-monospace pe-4 ${form.container_number.trim() && !dropdownOpen && !isContainerExact ? 'is-invalid' : ''}`}
+                                            style={{ backgroundImage: 'none' }}
                                             placeholder="Ketik no. kontainer / customer..."
                                             required
                                         />
@@ -1257,56 +2155,50 @@ export default function ContainerLoloCreate({
                                                 <i className="fa-solid fa-xmark fs-xs" aria-hidden="true"></i>
                                             </button>
                                         )}
+
+                                        {dropdownOpen && (
+                                            <div
+                                                style={{ maxHeight: `${containerDropPos.maxHeight}px` }}
+                                                className={`position-absolute start-0 end-0 ${containerDropPos.openUp ? 'bottom-100' : 'top-100'
+                                                    } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
+                                            >
+                                                {filteredContainers.length === 0 ? (
+                                                    <div className="px-3 py-3 fs-xs text-body-secondary text-center">
+                                                        Kontainer tidak ditemukan di database.
+                                                    </div>
+                                                ) : (
+                                                    filteredContainers.map((c) => (
+                                                        <button
+                                                            key={c.container_id}
+                                                            type="button"
+                                                            onMouseDown={(e) => {
+                                                                e.preventDefault();
+                                                                handleSelectContainer(c);
+                                                            }}
+                                                            className={`w-100 text-start px-3 py-2 fs-xs d-flex align-items-center justify-content-between gap-2 bg-transparent border-0 cursor-pointer ${String(form.container_id) === String(c.container_id)
+                                                                ? 'surface-soft-indigo'
+                                                                : ''
+                                                                }`}
+                                                        >
+                                                            <div>
+                                                                <span className="fw-bold text-body font-monospace fs-sm">
+                                                                    {c.container_number}
+                                                                </span>
+                                                                <span className="ms-2 text-body-secondary">
+                                                                    {c.size} • {c.customer}
+                                                                </span>
+                                                            </div>
+                                                            <span className="fs-2xs fw-semibold px-2 py-1 rounded-2 bg-body-tertiary text-body-secondary">
+                                                                {c.status}
+                                                            </span>
+                                                        </button>
+                                                    ))
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
-
-                                    {dropdownOpen && (
-                                        <div
-                                            style={{ maxHeight: `${containerDropPos.maxHeight}px` }}
-                                            className={`position-absolute start-0 end-0 ${containerDropPos.openUp ? 'bottom-100 mb-1' : 'top-100 mt-1'
-                                                } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
-                                        >
-                                            {filteredContainers.length === 0 ? (
-                                                <div className="px-3 py-3 fs-xs text-body-secondary text-center">
-                                                    Kontainer tidak ditemukan di database.
-                                                </div>
-                                            ) : (
-                                                filteredContainers.map((c) => (
-                                                    <button
-                                                        key={c.container_id}
-                                                        type="button"
-                                                        onMouseDown={(e) => {
-                                                            e.preventDefault();
-                                                            handleSelectContainer(c);
-                                                        }}
-                                                        className={`w-100 text-start px-3 py-2 fs-xs d-flex align-items-center justify-content-between gap-2 bg-transparent border-0 cursor-pointer ${String(form.container_id) === String(c.container_id)
-                                                            ? 'surface-soft-indigo'
-                                                            : ''
-                                                            }`}
-                                                    >
-                                                        <div>
-                                                            <span className="fw-bold text-body font-monospace fs-sm">
-                                                                {c.container_number}
-                                                            </span>
-                                                            <span className="ms-2 text-body-secondary">
-                                                                {c.size} • {c.customer}
-                                                            </span>
-                                                        </div>
-                                                        <span className="fs-2xs fw-semibold px-2 py-1 rounded-2 bg-body-tertiary text-body-secondary">
-                                                            {c.status}
-                                                        </span>
-                                                    </button>
-                                                ))
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {selectedContainer && (
-                                        <div className="mt-1 d-inline-flex align-items-center gap-1 fs-2xs text-success fw-medium">
-                                            <i className="fa-solid fa-circle-check" aria-hidden="true"></i>
-                                            <span>
-                                                Terpilih: {selectedContainer.size} • {selectedContainer.customer}
-                                            </span>
-                                        </div>
+                                    {form.container_number.trim() && !dropdownOpen && !isContainerExact && (
+                                        <div className="invalid-feedback d-block fs-2xs">{CONTAINER_NOT_FOUND_MSG}</div>
                                     )}
                                 </div>
 
@@ -1464,14 +2356,76 @@ export default function ContainerLoloCreate({
                                         <label htmlFor="lolo-seal" className="form-label fs-xs fw-semibold">
                                             Nomor Seal
                                         </label>
-                                        <input
-                                            id="lolo-seal"
-                                            type="text"
-                                            value={form.seal}
-                                            onChange={(e) => handleChange('seal', e.target.value.toUpperCase())}
-                                            className="form-control font-monospace"
-                                            placeholder="Nomor Seal Kontainer"
-                                        />
+                                        <div className="position-relative" ref={sealDropdownRef}>
+                                            <input
+                                                id="lolo-seal"
+                                                type="text"
+                                                autoComplete="off"
+                                                value={form.seal}
+                                                onFocus={openSealDropdown}
+                                                onBlur={handleSealBlur}
+                                                onChange={(e) => {
+                                                    handleChange('seal', e.target.value.toUpperCase());
+                                                    openSealDropdown();
+                                                }}
+                                                className={`form-control font-monospace pe-4 ${form.seal.trim() && !sealDropdownOpen && !isSealValid ? 'is-invalid' : ''}`}
+                                                style={{ backgroundImage: 'none' }}
+                                                placeholder="Nomor Seal Kontainer"
+                                            />
+                                            {form.seal && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        handleChange('seal', '');
+                                                        openSealDropdown();
+                                                    }}
+                                                    className="position-absolute right-3 top-1/2 text-body-secondary bg-transparent border-0 p-0 cursor-pointer"
+                                                    aria-label="Hapus nomor seal"
+                                                >
+                                                    <i className="fa-solid fa-xmark fs-xs" aria-hidden="true"></i>
+                                                </button>
+                                            )}
+
+                                            {sealDropdownOpen && (
+                                                <div
+                                                    style={{ maxHeight: `${sealDropPos.maxHeight}px` }}
+                                                    className={`position-absolute start-0 end-0 ${sealDropPos.openUp ? 'bottom-100' : 'top-100'
+                                                        } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
+                                                >
+                                                    {filteredSeals.length === 0 ? (
+                                                        <div className="px-3 py-3 fs-xs text-body-secondary text-center">
+                                                            <div>Nomor seal tidak ditemukan di riwayat LOLO.</div>
+                                                            {form.seal.trim() &&
+                                                                renderCreateNewButton(form.seal.trim().toUpperCase(), () => handleCreateNewSeal(form.seal))}
+                                                        </div>
+                                                    ) : (
+                                                        <>
+                                                            {filteredSeals.map((item, idx) => (
+                                                                <button
+                                                                    key={idx}
+                                                                    type="button"
+                                                                    onMouseDown={(e) => {
+                                                                        e.preventDefault();
+                                                                        handleSelectSeal(item);
+                                                                    }}
+                                                                    className={`w-100 text-start px-3 py-2 fs-xs font-monospace bg-transparent border-0 cursor-pointer ${String(form.seal).toUpperCase() === String(item).toUpperCase()
+                                                                        ? 'surface-soft-indigo fw-semibold text-indigo'
+                                                                        : 'text-body'
+                                                                        }`}
+                                                                >
+                                                                    {item}
+                                                                </button>
+                                                            ))}
+                                                            {form.seal.trim() && !isSealValid &&
+                                                                renderCreateNewButton(form.seal.trim().toUpperCase(), () => handleCreateNewSeal(form.seal), true)}
+                                                        </>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                        {form.seal.trim() && !sealDropdownOpen && !isSealValid && (
+                                            <div className="invalid-feedback d-block fs-2xs">{UNREGISTERED_MSG}</div>
+                                        )}
                                     </div>
                                 )}
 
@@ -1513,11 +2467,24 @@ export default function ContainerLoloCreate({
                                                 </div>
 
                                                 <div className="row g-3">
-                                                    <div className="col-12 col-sm-6 col-lg-4 position-relative" ref={extraDropdownRef}>
-                                                        <label htmlFor="lolo-extra-container-number" className="form-label fs-xs fw-semibold">
-                                                            No. Kontainer ke-2 <span className="text-danger">*</span>
+                                                    <div className="col-12 col-sm-6 col-lg-4">
+                                                        <label
+                                                            htmlFor="lolo-extra-container-number"
+                                                            className="form-label fs-xs fw-semibold w-100 d-inline-flex align-items-center justify-content-between gap-2"
+                                                        >
+                                                            <span>
+                                                                No. Kontainer ke-2 <span className="text-danger">*</span>
+                                                            </span>
+                                                            {selectedExtraContainer && !(isDuplicateExtraContainer || errors.extra_container_number) && (
+                                                                <span className="d-inline-flex align-items-center gap-1 fs-2xs text-success fw-medium text-truncate">
+                                                                    <i className="fa-solid fa-circle-check flex-shrink-0" aria-hidden="true"></i>
+                                                                    <span className="text-truncate">
+                                                                        {selectedExtraContainer.size} • {selectedExtraContainer.customer}
+                                                                    </span>
+                                                                </span>
+                                                            )}
                                                         </label>
-                                                        <div className="position-relative">
+                                                        <div className="position-relative" ref={extraDropdownRef}>
                                                             <input
                                                                 id="lolo-extra-container-number"
                                                                 type="text"
@@ -1545,8 +2512,9 @@ export default function ContainerLoloCreate({
                                                                     openExtraContainerDropdown();
                                                                 }}
                                                                 className={`form-control font-monospace pe-4 ${
-                                                                    isDuplicateExtraContainer || errors.extra_container_number ? 'is-invalid' : ''
+                                                                    isDuplicateExtraContainer || errors.extra_container_number || (form.extra_container_number.trim() && !extraDropdownOpen && !isExtraContainerExact) ? 'is-invalid' : ''
                                                                 }`}
+                                                                style={{ backgroundImage: 'none' }}
                                                                 placeholder="Ketik no. kontainer ke-2..."
                                                                 required
                                                             />
@@ -1575,67 +2543,60 @@ export default function ContainerLoloCreate({
                                                                     <i className="fa-solid fa-xmark fs-xs" aria-hidden="true"></i>
                                                                 </button>
                                                             )}
+
+                                                            {extraDropdownOpen && (
+                                                                <div
+                                                                    style={{ maxHeight: `${extraDropPos.maxHeight}px` }}
+                                                                    className={`position-absolute start-0 end-0 ${
+                                                                        extraDropPos.openUp ? 'bottom-100' : 'top-100'
+                                                                    } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
+                                                                >
+                                                                    {filteredExtraContainers.length === 0 ? (
+                                                                        <div className="px-3 py-3 fs-xs text-body-secondary text-center">
+                                                                            Kontainer tidak ditemukan / sudah dipilih sebagai kontainer ke-1.
+                                                                        </div>
+                                                                    ) : (
+                                                                        filteredExtraContainers.map((c) => (
+                                                                            <button
+                                                                                key={c.container_id}
+                                                                                type="button"
+                                                                                onMouseDown={(e) => {
+                                                                                    e.preventDefault();
+                                                                                    setExtraTonaseError('');
+                                                                                    setForm((prev) => applyMatchedExtraContainer(prev, c));
+                                                                                    setExtraDropdownOpen(false);
+                                                                                }}
+                                                                                className={`w-100 text-start px-3 py-2 fs-xs d-flex align-items-center justify-content-between gap-2 bg-transparent border-0 cursor-pointer ${
+                                                                                    String(form.extra_container_id) === String(c.container_id)
+                                                                                        ? 'surface-soft-indigo'
+                                                                                        : ''
+                                                                                }`}
+                                                                            >
+                                                                                <div>
+                                                                                    <span className="fw-bold text-body font-monospace fs-sm">
+                                                                                        {c.container_number}
+                                                                                    </span>
+                                                                                    <span className="ms-2 text-body-secondary">
+                                                                                        {c.size} • {c.customer}
+                                                                                    </span>
+                                                                                </div>
+                                                                                <span className="fs-2xs fw-semibold px-2 py-1 rounded-2 bg-body-tertiary text-body-secondary">
+                                                                                    {c.status}
+                                                                                </span>
+                                                                            </button>
+                                                                        ))
+                                                                    )}
+                                                                </div>
+                                                            )}
                                                         </div>
 
-                                                        {extraDropdownOpen && (
-                                                            <div
-                                                                style={{ maxHeight: `${extraDropPos.maxHeight}px` }}
-                                                                className={`position-absolute start-0 end-0 ${
-                                                                    extraDropPos.openUp ? 'bottom-100 mb-1' : 'top-100 mt-1'
-                                                                } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
-                                                            >
-                                                                {filteredExtraContainers.length === 0 ? (
-                                                                    <div className="px-3 py-3 fs-xs text-body-secondary text-center">
-                                                                        Kontainer tidak ditemukan / sudah dipilih sebagai kontainer ke-1.
-                                                                    </div>
-                                                                ) : (
-                                                                    filteredExtraContainers.map((c) => (
-                                                                        <button
-                                                                            key={c.container_id}
-                                                                            type="button"
-                                                                            onMouseDown={(e) => {
-                                                                                e.preventDefault();
-                                                                                setExtraTonaseError('');
-                                                                                setForm((prev) => applyMatchedExtraContainer(prev, c));
-                                                                                setExtraDropdownOpen(false);
-                                                                            }}
-                                                                            className={`w-100 text-start px-3 py-2 fs-xs d-flex align-items-center justify-content-between gap-2 bg-transparent border-0 cursor-pointer ${
-                                                                                String(form.extra_container_id) === String(c.container_id)
-                                                                                    ? 'surface-soft-indigo'
-                                                                                    : ''
-                                                                            }`}
-                                                                        >
-                                                                            <div>
-                                                                                <span className="fw-bold text-body font-monospace fs-sm">
-                                                                                    {c.container_number}
-                                                                                </span>
-                                                                                <span className="ms-2 text-body-secondary">
-                                                                                    {c.size} • {c.customer}
-                                                                                </span>
-                                                                            </div>
-                                                                            <span className="fs-2xs fw-semibold px-2 py-1 rounded-2 bg-body-tertiary text-body-secondary">
-                                                                                {c.status}
-                                                                            </span>
-                                                                        </button>
-                                                                    ))
-                                                                )}
-                                                            </div>
-                                                        )}
-
-                                                        {(isDuplicateExtraContainer || errors.extra_container_number) ? (
+                                                        {(isDuplicateExtraContainer || errors.extra_container_number || (form.extra_container_number.trim() && !extraDropdownOpen && !isExtraContainerExact)) && (
                                                             <div className="invalid-feedback d-block fs-2xs">
                                                                 {isDuplicateExtraContainer
                                                                     ? 'No. Kontainer ke-2 tidak boleh sama dengan No. Kontainer ke-1.'
-                                                                    : errors.extra_container_number}
+                                                                    : errors.extra_container_number || CONTAINER_NOT_FOUND_MSG}
                                                             </div>
-                                                        ) : selectedExtraContainer ? (
-                                                            <div className="mt-1 d-inline-flex align-items-center gap-1 fs-2xs text-success fw-medium">
-                                                                <i className="fa-solid fa-circle-check" aria-hidden="true"></i>
-                                                                <span>
-                                                                    Terpilih: {selectedExtraContainer.size} • {selectedExtraContainer.customer}
-                                                                </span>
-                                                            </div>
-                                                        ) : null}
+                                                        )}
                                                     </div>
 
                                                     <div className="col-12 col-sm-6 col-lg-4">
@@ -1803,16 +2764,75 @@ export default function ContainerLoloCreate({
                                                             <label htmlFor="lolo-extra-seal" className="form-label fs-xs fw-semibold">
                                                                 Nomor Seal
                                                             </label>
-                                                            <input
-                                                                id="lolo-extra-seal"
-                                                                type="text"
-                                                                value={form.extra_seal}
-                                                                onChange={(e) => handleExtraChange('extra_seal', e.target.value.toUpperCase())}
-                                                                className={`form-control font-monospace ${errors.extra_seal ? 'is-invalid' : ''}`}
-                                                                placeholder="Nomor Seal Kontainer ke-2"
-                                                            />
-                                                            {errors.extra_seal && (
-                                                                <div className="invalid-feedback d-block fs-2xs">{errors.extra_seal}</div>
+                                                            <div className="position-relative" ref={extraSealDropdownRef}>
+                                                                <input
+                                                                    id="lolo-extra-seal"
+                                                                    type="text"
+                                                                    autoComplete="off"
+                                                                    value={form.extra_seal}
+                                                                    onFocus={openExtraSealDropdown}
+                                                                    onBlur={handleExtraSealBlur}
+                                                                    onChange={(e) => {
+                                                                        handleExtraChange('extra_seal', e.target.value.toUpperCase());
+                                                                        openExtraSealDropdown();
+                                                                    }}
+                                                                    className={`form-control font-monospace pe-4 ${errors.extra_seal || (form.extra_seal.trim() && !extraSealDropdownOpen && !isExtraSealValid) ? 'is-invalid' : ''}`}
+                                                                    style={{ backgroundImage: 'none' }}
+                                                                    placeholder="Nomor Seal Kontainer ke-2"
+                                                                />
+                                                                {form.extra_seal && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            handleExtraChange('extra_seal', '');
+                                                                            openExtraSealDropdown();
+                                                                        }}
+                                                                        className="position-absolute right-3 top-1/2 text-body-secondary bg-transparent border-0 p-0 cursor-pointer"
+                                                                        aria-label="Hapus nomor seal kontainer ke-2"
+                                                                    >
+                                                                        <i className="fa-solid fa-xmark fs-xs" aria-hidden="true"></i>
+                                                                    </button>
+                                                                )}
+
+                                                                {extraSealDropdownOpen && (
+                                                                    <div
+                                                                        style={{ maxHeight: `${extraSealDropPos.maxHeight}px` }}
+                                                                        className={`position-absolute start-0 end-0 ${extraSealDropPos.openUp ? 'bottom-100' : 'top-100'
+                                                                            } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
+                                                                    >
+                                                                        {filteredExtraSeals.length === 0 ? (
+                                                                            <div className="px-3 py-3 fs-xs text-body-secondary text-center">
+                                                                                <div>Nomor seal tidak ditemukan di riwayat LOLO.</div>
+                                                                                {form.extra_seal.trim() &&
+                                                                                    renderCreateNewButton(form.extra_seal.trim().toUpperCase(), () => handleCreateNewExtraSeal(form.extra_seal))}
+                                                                            </div>
+                                                                        ) : (
+                                                                            <>
+                                                                                {filteredExtraSeals.map((item, idx) => (
+                                                                                    <button
+                                                                                        key={idx}
+                                                                                        type="button"
+                                                                                        onMouseDown={(e) => {
+                                                                                            e.preventDefault();
+                                                                                            handleSelectExtraSeal(item);
+                                                                                        }}
+                                                                                        className={`w-100 text-start px-3 py-2 fs-xs font-monospace bg-transparent border-0 cursor-pointer ${String(form.extra_seal).toUpperCase() === String(item).toUpperCase()
+                                                                                            ? 'surface-soft-indigo fw-semibold text-indigo'
+                                                                                            : 'text-body'
+                                                                                            }`}
+                                                                                    >
+                                                                                        {item}
+                                                                                    </button>
+                                                                                ))}
+                                                                                {form.extra_seal.trim() && !isExtraSealValid &&
+                                                                                    renderCreateNewButton(form.extra_seal.trim().toUpperCase(), () => handleCreateNewExtraSeal(form.extra_seal), true)}
+                                                                            </>
+                                                                        )}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                            {(errors.extra_seal || (form.extra_seal.trim() && !extraSealDropdownOpen && !isExtraSealValid)) && (
+                                                                <div className="invalid-feedback d-block fs-2xs">{errors.extra_seal || UNREGISTERED_MSG}</div>
                                                             )}
                                                         </div>
                                                     )}
@@ -1824,42 +2844,312 @@ export default function ContainerLoloCreate({
 
                                 {isRoShown && (
                                     <div className="col-12 col-md-4">
-                                        <label className="form-label fs-xs fw-semibold">
-                                            No. RO <span className="text-danger">*</span>
+                                        <label
+                                            htmlFor="lolo-ro-number"
+                                            className="form-label fs-xs fw-semibold w-100 d-inline-flex align-items-center justify-content-between gap-2"
+                                        >
+                                            <span>
+                                                No. RO <span className="text-danger">*</span>
+                                            </span>
+                                            {form.ro_number && (
+                                                <span className="fs-2xs font-monospace fw-semibold text-body-secondary text-truncate">
+                                                    {form.ro_number}
+                                                </span>
+                                            )}
                                         </label>
-                                        <input
-                                            type="text"
-                                            value={form.ro_number}
-                                            onChange={(e) => handleChange('ro_number', e.target.value)}
-                                            className="form-control font-monospace"
-                                            placeholder="Nomor Release Order"
-                                            required
-                                        />
+                                        <div className="position-relative" ref={roDropdownRef}>
+                                            <div className="input-group">
+                                                <input
+                                                    type="text"
+                                                    aria-label="Prefix RO"
+                                                    value={roParts.prefix}
+                                                    onChange={(e) => handleRoPartChange('prefix', e.target.value)}
+                                                    onBlur={handleRoBlur}
+                                                    className="form-control font-monospace text-center bg-body-tertiary px-1"
+                                                    style={{ flex: '0 0 2.75rem', maxWidth: '2.75rem' }}
+                                                    placeholder="RO"
+                                                />
+                                                <input
+                                                    id="lolo-ro-number"
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    autoComplete="off"
+                                                    aria-label="Nomor urut RO"
+                                                    value={roParts.seq}
+                                                    onFocus={openRoDropdown}
+                                                    onBlur={handleRoBlur}
+                                                    onChange={(e) => {
+                                                        handleRoPartChange('seq', e.target.value);
+                                                        openRoDropdown();
+                                                    }}
+                                                    className={`form-control font-monospace ${roParts.seq.trim() && !roDropdownOpen && !isRoValid ? 'is-invalid' : ''}`}
+                                                    style={{ minWidth: '4.5rem' }}
+                                                    placeholder="Nomor..."
+                                                    required
+                                                />
+                                                <input
+                                                    type="text"
+                                                    aria-label="Kode cabang RO"
+                                                    value={roParts.suffix}
+                                                    onChange={(e) => handleRoPartChange('suffix', e.target.value)}
+                                                    onBlur={handleRoBlur}
+                                                    className="form-control font-monospace text-center bg-body-tertiary px-1"
+                                                    style={{ flex: '0 0 5.5rem', maxWidth: '5.5rem' }}
+                                                    placeholder="SPPSBY/"
+                                                />
+                                                <input
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    maxLength={2}
+                                                    aria-label="Tahun RO (2 digit)"
+                                                    value={roParts.year}
+                                                    onChange={(e) => handleRoPartChange('year', e.target.value)}
+                                                    onBlur={handleRoYearBlur}
+                                                    className="form-control font-monospace text-center bg-body-tertiary px-1"
+                                                    style={{ flex: '0 0 2.75rem', maxWidth: '2.75rem' }}
+                                                    placeholder={getDefaultRoYear(form.tanggal_shift)}
+                                                    required
+                                                />
+                                                {roParts.seq && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const defaultYear = getDefaultRoYear(form.tanggal_shift);
+                                                            setRoParts({ prefix: 'RO', seq: '', suffix: 'SPPSBY/', year: defaultYear });
+                                                            handleChange('ro_number', '');
+                                                            openRoDropdown();
+                                                        }}
+                                                        className="btn bg-body-tertiary border border-secondary-subtle text-body-secondary px-2 cursor-pointer"
+                                                        aria-label="Hapus nomor RO"
+                                                    >
+                                                        <i className="fa-solid fa-xmark fs-xs" aria-hidden="true"></i>
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            {roDropdownOpen && (
+                                                <div
+                                                    style={{ maxHeight: `${roDropPos.maxHeight}px` }}
+                                                    className={`position-absolute start-0 end-0 ${roDropPos.openUp ? 'bottom-100' : 'top-100'
+                                                        } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
+                                                >
+                                                    {filteredRoNumbers.length === 0 ? (
+                                                        <div className="px-3 py-3 fs-xs text-body-secondary text-center">
+                                                            <div>No. RO tidak ditemukan di riwayat LOLO.</div>
+                                                            {String(roParts.seq || '').replace(/\D/g, '') &&
+                                                                renderCreateNewButton(
+                                                                    String(roParts.seq).replace(/\D/g, ''),
+                                                                    () => handleCreateNewRo(roParts.seq)
+                                                                )}
+                                                        </div>
+                                                    ) : (
+                                                        <>
+                                                            {filteredRoNumbers.map((item, idx) => (
+                                                                <button
+                                                                    key={idx}
+                                                                    type="button"
+                                                                    onMouseDown={(e) => {
+                                                                        e.preventDefault();
+                                                                        handleSelectRo(item);
+                                                                    }}
+                                                                    className={`w-100 text-start px-3 py-2 fs-xs font-monospace bg-transparent border-0 cursor-pointer ${String(roParts.seq) === String(item)
+                                                                        ? 'surface-soft-indigo fw-semibold text-indigo'
+                                                                        : 'text-body'
+                                                                        }`}
+                                                                >
+                                                                    {item}
+                                                                </button>
+                                                            ))}
+                                                            {String(roParts.seq || '').replace(/\D/g, '') && !isRoValid &&
+                                                                renderCreateNewButton(
+                                                                    String(roParts.seq).replace(/\D/g, ''),
+                                                                    () => handleCreateNewRo(roParts.seq),
+                                                                    true
+                                                                )}
+                                                        </>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                        {String(roParts.seq || '').trim() && !roDropdownOpen && !isRoValid && (
+                                            <div className="invalid-feedback d-block fs-2xs">{UNREGISTERED_MSG}</div>
+                                        )}
                                     </div>
                                 )}
 
                                 {isDoShown && (
                                     <div className={doColClass}>
-                                        <label className="form-label fs-xs fw-semibold">
-                                            No. DO <span className="text-danger">*</span>
+                                        <label
+                                            htmlFor="lolo-do-code"
+                                            className="form-label fs-xs fw-semibold w-100 d-inline-flex align-items-center justify-content-between gap-2"
+                                        >
+                                            <span>
+                                                No. DO <span className="text-danger">*</span>
+                                            </span>
+                                            {form.do_number && (
+                                                <span className="fs-2xs font-monospace fw-semibold text-body-secondary text-truncate">
+                                                    {form.do_number}
+                                                </span>
+                                            )}
                                         </label>
-                                        <input
-                                            type="text"
-                                            value={form.do_number}
-                                            onChange={(e) => handleChange('do_number', e.target.value)}
-                                            className="form-control font-monospace"
-                                            placeholder="Nomor Delivery Order"
-                                            required
-                                        />
+                                        <div className="position-relative" ref={doDropdownRef}>
+                                            <div className="input-group">
+                                                <input
+                                                    type="text"
+                                                    aria-label="Prefix DO"
+                                                    value={doParts.prefix}
+                                                    onChange={(e) => handleDoPartChange('prefix', e.target.value)}
+                                                    onBlur={handleDoCodeBlur}
+                                                    className="form-control font-monospace text-center bg-body-tertiary px-1"
+                                                    style={{ flex: '0 0 3.25rem', maxWidth: '3.25rem' }}
+                                                    placeholder="DO-"
+                                                />
+                                                <input
+                                                    id="lolo-do-code"
+                                                    type="text"
+                                                    autoComplete="off"
+                                                    aria-label="Kode DO"
+                                                    value={doParts.code}
+                                                    onFocus={() => openDoDropdown('code')}
+                                                    onBlur={handleDoCodeBlur}
+                                                    onChange={(e) => {
+                                                        handleDoPartChange('code', e.target.value);
+                                                        openDoDropdown('code');
+                                                    }}
+                                                    className={`form-control font-monospace px-2 ${doParts.code.trim() && doActiveDropdown !== 'code' && !isDoCodeValid ? 'is-invalid' : ''}`}
+                                                    style={{ flex: '0 1 6.5rem', minWidth: '5.25rem' }}
+                                                    placeholder="BJMSBY"
+                                                    required
+                                                />
+                                                <input
+                                                    id="lolo-do-number"
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    autoComplete="off"
+                                                    aria-label="Nomor urut DO"
+                                                    value={doParts.seq}
+                                                    onFocus={() => openDoDropdown('seq')}
+                                                    onBlur={handleDoSeqBlur}
+                                                    onChange={(e) => {
+                                                        handleDoPartChange('seq', e.target.value);
+                                                        openDoDropdown('seq');
+                                                    }}
+                                                    className={`form-control font-monospace ${doParts.seq.trim() && doActiveDropdown !== 'seq' && !isDoSeqValid ? 'is-invalid' : ''}`}
+                                                    style={{ minWidth: '5rem' }}
+                                                    placeholder="110264"
+                                                    required
+                                                />
+                                                {(doParts.code || doParts.seq) && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setDoParts({ prefix: 'DO-', code: '', seq: '' });
+                                                            handleChange('do_number', '');
+                                                            openDoDropdown('code');
+                                                        }}
+                                                        className="btn bg-body-tertiary border border-secondary-subtle text-body-secondary px-2 cursor-pointer"
+                                                        aria-label="Hapus nomor DO"
+                                                    >
+                                                        <i className="fa-solid fa-xmark fs-xs" aria-hidden="true"></i>
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            {doActiveDropdown && (
+                                                <div
+                                                    style={{ maxHeight: `${doDropPos.maxHeight}px` }}
+                                                    className={`position-absolute start-0 end-0 ${doDropPos.openUp ? 'bottom-100' : 'top-100'
+                                                        } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
+                                                >
+                                                    {doActiveDropdown === 'code' ? (
+                                                        filteredDoCodes.length === 0 ? (
+                                                            <div className="px-3 py-3 fs-xs text-body-secondary text-center">
+                                                                <div>Kode DO tidak ditemukan di riwayat LOLO.</div>
+                                                                {String(doParts.code || '').replace(/[^A-Za-z]/g, '') &&
+                                                                    renderCreateNewButton(
+                                                                        String(doParts.code).replace(/[^A-Za-z]/g, '').toUpperCase(),
+                                                                        () => handleCreateNewDoCode(doParts.code)
+                                                                    )}
+                                                            </div>
+                                                        ) : (
+                                                            <>
+                                                                {filteredDoCodes.map((item, idx) => (
+                                                                    <button
+                                                                        key={idx}
+                                                                        type="button"
+                                                                        onMouseDown={(e) => {
+                                                                            e.preventDefault();
+                                                                            handleSelectDoCode(item);
+                                                                        }}
+                                                                        className={`w-100 text-start px-3 py-2 fs-xs font-monospace bg-transparent border-0 cursor-pointer ${String(doParts.code).toUpperCase() === String(item).toUpperCase()
+                                                                            ? 'surface-soft-indigo fw-semibold text-indigo'
+                                                                            : 'text-body'
+                                                                            }`}
+                                                                    >
+                                                                        {item}
+                                                                    </button>
+                                                                ))}
+                                                                {String(doParts.code || '').replace(/[^A-Za-z]/g, '') && !isDoCodeValid &&
+                                                                    renderCreateNewButton(
+                                                                        String(doParts.code).replace(/[^A-Za-z]/g, '').toUpperCase(),
+                                                                        () => handleCreateNewDoCode(doParts.code),
+                                                                        true
+                                                                    )}
+                                                            </>
+                                                        )
+                                                    ) : (
+                                                        filteredDoNumbers.length === 0 ? (
+                                                            <div className="px-3 py-3 fs-xs text-body-secondary text-center">
+                                                                <div>Nomor DO tidak ditemukan di riwayat LOLO.</div>
+                                                                {String(doParts.seq || '').replace(/\D/g, '') &&
+                                                                    renderCreateNewButton(
+                                                                        String(doParts.seq).replace(/\D/g, ''),
+                                                                        () => handleCreateNewDoNumber(doParts.seq)
+                                                                    )}
+                                                            </div>
+                                                        ) : (
+                                                            <>
+                                                                {filteredDoNumbers.map((item, idx) => (
+                                                                    <button
+                                                                        key={idx}
+                                                                        type="button"
+                                                                        onMouseDown={(e) => {
+                                                                            e.preventDefault();
+                                                                            handleSelectDoNumber(item);
+                                                                        }}
+                                                                        className={`w-100 text-start px-3 py-2 fs-xs font-monospace bg-transparent border-0 cursor-pointer ${String(doParts.seq) === String(item)
+                                                                            ? 'surface-soft-indigo fw-semibold text-indigo'
+                                                                            : 'text-body'
+                                                                            }`}
+                                                                    >
+                                                                        {item}
+                                                                    </button>
+                                                                ))}
+                                                                {String(doParts.seq || '').replace(/\D/g, '') && !isDoSeqValid &&
+                                                                    renderCreateNewButton(
+                                                                        String(doParts.seq).replace(/\D/g, ''),
+                                                                        () => handleCreateNewDoNumber(doParts.seq),
+                                                                        true
+                                                                    )}
+                                                            </>
+                                                        )
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                        {((doParts.code.trim() && doActiveDropdown !== 'code' && !isDoCodeValid) ||
+                                            (doParts.seq.trim() && doActiveDropdown !== 'seq' && !isDoSeqValid)) && (
+                                            <div className="invalid-feedback d-block fs-2xs">{UNREGISTERED_MSG}</div>
+                                        )}
                                     </div>
                                 )}
 
                                 {isKomoditiShown && (
-                                    <div className="col-12 col-md-4 position-relative" ref={komoditiDropdownRef}>
+                                    <div className="col-12 col-md-4">
                                         <label htmlFor="lolo-komoditi" className="form-label fs-xs fw-semibold">
                                             Komoditi <span className="text-danger">*</span>
                                         </label>
-                                        <div className="position-relative">
+                                        <div className="position-relative" ref={komoditiDropdownRef}>
                                             <input
                                                 id="lolo-komoditi"
                                                 type="text"
@@ -1877,7 +3167,8 @@ export default function ContainerLoloCreate({
                                                     }));
                                                     openKomoditiDropdown();
                                                 }}
-                                                className="form-control pe-4"
+                                                className={`form-control pe-4 ${form.komoditi.trim() && !komoditiDropdownOpen && !isKomoditiValid ? 'is-invalid' : ''}`}
+                                                style={{ backgroundImage: 'none' }}
                                                 placeholder="Ketik atau pilih komoditi..."
                                                 required={isKomoditiShown}
                                             />
@@ -1894,53 +3185,53 @@ export default function ContainerLoloCreate({
                                                     <i className="fa-solid fa-xmark fs-xs" aria-hidden="true"></i>
                                                 </button>
                                             )}
-                                        </div>
 
-                                        {komoditiDropdownOpen && (
-                                            <div
-                                                style={{ maxHeight: `${komoditiDropPos.maxHeight}px` }}
-                                                className={`position-absolute start-0 end-0 ${komoditiDropPos.openUp ? 'bottom-100 mb-1' : 'top-100 mt-1'
-                                                    } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
-                                            >
-                                                {filteredCommodities.length === 0 ? (
-                                                    <div className="px-3 py-3 fs-xs text-body-secondary text-center">
-                                                        Komoditi tidak ditemukan di database.
-                                                    </div>
-                                                ) : (
-                                                    filteredCommodities.map((item, idx) => {
-                                                        const itemName = getCommodityName(item);
-                                                        return (
-                                                            <button
-                                                                key={getCommodityId(item) || idx}
-                                                                type="button"
-                                                                onMouseDown={(e) => {
-                                                                    e.preventDefault();
-                                                                    handleSelectKomoditi(item);
-                                                                }}
-                                                                className={`w-100 text-start px-3 py-2 fs-xs bg-transparent border-0 cursor-pointer ${String(form.komoditi).toLowerCase() === itemName.toLowerCase()
-                                                                    ? 'surface-soft-indigo fw-semibold text-indigo'
-                                                                    : 'text-body'
-                                                                    }`}
-                                                            >
-                                                                {itemName}
-                                                            </button>
-                                                        );
-                                                    })
-                                                )}
-                                            </div>
+                                            {komoditiDropdownOpen && (
+                                                <div
+                                                    style={{ maxHeight: `${komoditiDropPos.maxHeight}px` }}
+                                                    className={`position-absolute start-0 end-0 ${komoditiDropPos.openUp ? 'bottom-100' : 'top-100'
+                                                        } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
+                                                >
+                                                    {filteredCommodities.length === 0 ? (
+                                                        <div className="px-3 py-3 fs-xs text-body-secondary text-center">
+                                                            Komoditi tidak ditemukan di database.
+                                                        </div>
+                                                    ) : (
+                                                        filteredCommodities.map((item, idx) => {
+                                                            const itemName = getCommodityName(item);
+                                                            return (
+                                                                <button
+                                                                    key={getCommodityId(item) || idx}
+                                                                    type="button"
+                                                                    onMouseDown={(e) => {
+                                                                        e.preventDefault();
+                                                                        handleSelectKomoditi(item);
+                                                                    }}
+                                                                    className={`w-100 text-start px-3 py-2 fs-xs bg-transparent border-0 cursor-pointer ${String(form.komoditi).toLowerCase() === itemName.toLowerCase()
+                                                                        ? 'surface-soft-indigo fw-semibold text-indigo'
+                                                                        : 'text-body'
+                                                                        }`}
+                                                                >
+                                                                    {itemName}
+                                                                </button>
+                                                            );
+                                                        })
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                        {form.komoditi.trim() && !komoditiDropdownOpen && !isKomoditiValid && (
+                                            <div className="invalid-feedback d-block fs-2xs">{KOMODITI_NOT_FOUND_MSG}</div>
                                         )}
                                     </div>
                                 )}
 
                                 {!isRelokasi && (
-                                    <div
-                                        className={`${vesselColClass} position-relative`}
-                                        ref={vesselDropdownRef}
-                                    >
+                                    <div className={vesselColClass}>
                                         <label htmlFor="lolo-vessel" className="form-label fs-xs fw-semibold">
                                             Vessel / Kapal
                                         </label>
-                                        <div className="position-relative">
+                                        <div className="position-relative" ref={vesselDropdownRef}>
                                             <input
                                                 id="lolo-vessel"
                                                 type="text"
@@ -1952,7 +3243,8 @@ export default function ContainerLoloCreate({
                                                     handleChange('vessel', e.target.value);
                                                     openVesselDropdown();
                                                 }}
-                                                className="form-control pe-4"
+                                                className={`form-control pe-4 ${form.vessel.trim() && !vesselDropdownOpen && !isVesselValid ? 'is-invalid' : ''}`}
+                                                style={{ backgroundImage: 'none' }}
                                                 placeholder="Ketik atau pilih nama kapal..."
                                             />
                                             {form.vessel && (
@@ -1968,37 +3260,46 @@ export default function ContainerLoloCreate({
                                                     <i className="fa-solid fa-xmark fs-xs" aria-hidden="true"></i>
                                                 </button>
                                             )}
-                                        </div>
 
-                                        {vesselDropdownOpen && (
-                                            <div
-                                                style={{ maxHeight: `${vesselDropPos.maxHeight}px` }}
-                                                className={`position-absolute start-0 end-0 ${vesselDropPos.openUp ? 'bottom-100 mb-1' : 'top-100 mt-1'
-                                                    } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
-                                            >
-                                                {filteredVessels.length === 0 ? (
-                                                    <div className="px-3 py-3 fs-xs text-body-secondary text-center">
-                                                        Vessel tidak ditemukan di riwayat LOLO.
-                                                    </div>
-                                                ) : (
-                                                    filteredVessels.map((item, idx) => (
-                                                        <button
-                                                            key={idx}
-                                                            type="button"
-                                                            onMouseDown={(e) => {
-                                                                e.preventDefault();
-                                                                handleSelectVessel(item);
-                                                            }}
-                                                            className={`w-100 text-start px-3 py-2 fs-xs bg-transparent border-0 cursor-pointer ${String(form.vessel).toLowerCase() === String(item).toLowerCase()
-                                                                ? 'surface-soft-indigo fw-semibold text-indigo'
-                                                                : 'text-body'
-                                                                }`}
-                                                        >
-                                                            {item}
-                                                        </button>
-                                                    ))
-                                                )}
-                                            </div>
+                                            {vesselDropdownOpen && (
+                                                <div
+                                                    style={{ maxHeight: `${vesselDropPos.maxHeight}px` }}
+                                                    className={`position-absolute start-0 end-0 ${vesselDropPos.openUp ? 'bottom-100' : 'top-100'
+                                                        } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
+                                                >
+                                                    {filteredVessels.length === 0 ? (
+                                                        <div className="px-3 py-3 fs-xs text-body-secondary text-center">
+                                                            <div>Vessel tidak ditemukan di riwayat LOLO.</div>
+                                                            {form.vessel.trim() &&
+                                                                renderCreateNewButton(form.vessel.trim(), () => handleCreateNewVessel(form.vessel))}
+                                                        </div>
+                                                    ) : (
+                                                        <>
+                                                            {filteredVessels.map((item, idx) => (
+                                                                <button
+                                                                    key={idx}
+                                                                    type="button"
+                                                                    onMouseDown={(e) => {
+                                                                        e.preventDefault();
+                                                                        handleSelectVessel(item);
+                                                                    }}
+                                                                    className={`w-100 text-start px-3 py-2 fs-xs bg-transparent border-0 cursor-pointer ${String(form.vessel).toLowerCase() === String(item).toLowerCase()
+                                                                        ? 'surface-soft-indigo fw-semibold text-indigo'
+                                                                        : 'text-body'
+                                                                        }`}
+                                                                >
+                                                                    {item}
+                                                                </button>
+                                                            ))}
+                                                            {form.vessel.trim() && !isVesselValid &&
+                                                                renderCreateNewButton(form.vessel.trim(), () => handleCreateNewVessel(form.vessel), true)}
+                                                        </>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                        {form.vessel.trim() && !vesselDropdownOpen && !isVesselValid && (
+                                            <div className="invalid-feedback d-block fs-2xs">{UNREGISTERED_MSG}</div>
                                         )}
                                     </div>
                                 )}
@@ -2009,42 +3310,163 @@ export default function ContainerLoloCreate({
                                             <label htmlFor="lolo-pol" className="form-label fs-xs fw-semibold">
                                                 POL <span className="text-danger">*</span>
                                             </label>
-                                            <input
-                                                id="lolo-pol"
-                                                type="text"
-                                                value={form.pol}
-                                                onChange={(e) => handleChange('pol', e.target.value.toUpperCase())}
-                                                className="form-control font-monospace"
-                                                placeholder="Port of Loading (Contoh: IDSUB)"
-                                                required
-                                            />
+                                            <div className="position-relative" ref={polDropdownRef}>
+                                                <input
+                                                    id="lolo-pol"
+                                                    type="text"
+                                                    autoComplete="off"
+                                                    value={form.pol}
+                                                    onFocus={openPolDropdown}
+                                                    onBlur={handlePolBlur}
+                                                    onChange={(e) => {
+                                                        handleChange('pol', e.target.value.toUpperCase());
+                                                        openPolDropdown();
+                                                    }}
+                                                    className={`form-control font-monospace pe-4 ${form.pol.trim() && !polDropdownOpen && !isPolValid ? 'is-invalid' : ''}`}
+                                                    style={{ backgroundImage: 'none' }}
+                                                    placeholder="Port of Loading (Contoh: IDSUB)"
+                                                    required
+                                                />
+                                                {form.pol && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            handleChange('pol', '');
+                                                            openPolDropdown();
+                                                        }}
+                                                        className="position-absolute right-3 top-1/2 text-body-secondary bg-transparent border-0 p-0 cursor-pointer"
+                                                        aria-label="Hapus POL"
+                                                    >
+                                                        <i className="fa-solid fa-xmark fs-xs" aria-hidden="true"></i>
+                                                    </button>
+                                                )}
+
+                                                {polDropdownOpen && (
+                                                    <div
+                                                        style={{ maxHeight: `${polDropPos.maxHeight}px` }}
+                                                        className={`position-absolute start-0 end-0 ${polDropPos.openUp ? 'bottom-100' : 'top-100'
+                                                            } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
+                                                    >
+                                                        {filteredPols.length === 0 ? (
+                                                            <div className="px-3 py-3 fs-xs text-body-secondary text-center">
+                                                                <div>POL tidak ditemukan di riwayat LOLO.</div>
+                                                                {form.pol.trim() &&
+                                                                    renderCreateNewButton(form.pol.trim().toUpperCase(), () => handleCreateNewPol(form.pol))}
+                                                            </div>
+                                                        ) : (
+                                                            <>
+                                                                {filteredPols.map((item, idx) => (
+                                                                    <button
+                                                                        key={idx}
+                                                                        type="button"
+                                                                        onMouseDown={(e) => {
+                                                                            e.preventDefault();
+                                                                            handleSelectPol(item);
+                                                                        }}
+                                                                        className={`w-100 text-start px-3 py-2 fs-xs font-monospace bg-transparent border-0 cursor-pointer ${String(form.pol).toUpperCase() === String(item).toUpperCase()
+                                                                            ? 'surface-soft-indigo fw-semibold text-indigo'
+                                                                            : 'text-body'
+                                                                            }`}
+                                                                    >
+                                                                        {item}
+                                                                    </button>
+                                                                ))}
+                                                                {form.pol.trim() && !isPolValid &&
+                                                                    renderCreateNewButton(form.pol.trim().toUpperCase(), () => handleCreateNewPol(form.pol), true)}
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            {form.pol.trim() && !polDropdownOpen && !isPolValid && (
+                                                <div className="invalid-feedback d-block fs-2xs">{UNREGISTERED_MSG}</div>
+                                            )}
                                         </div>
 
                                         <div className="col-12 col-md-4">
                                             <label htmlFor="lolo-pod" className="form-label fs-xs fw-semibold">
                                                 POD <span className="text-danger">*</span>
                                             </label>
-                                            <input
-                                                id="lolo-pod"
-                                                type="text"
-                                                value={form.pod}
-                                                onChange={(e) => handleChange('pod', e.target.value.toUpperCase())}
-                                                className="form-control font-monospace"
-                                                placeholder="Port of Discharge (Contoh: IDJKT)"
-                                                required
-                                            />
+                                            <div className="position-relative" ref={podDropdownRef}>
+                                                <input
+                                                    id="lolo-pod"
+                                                    type="text"
+                                                    autoComplete="off"
+                                                    value={form.pod}
+                                                    onFocus={openPodDropdown}
+                                                    onBlur={handlePodBlur}
+                                                    onChange={(e) => {
+                                                        handleChange('pod', e.target.value.toUpperCase());
+                                                        openPodDropdown();
+                                                    }}
+                                                    className={`form-control font-monospace pe-4 ${form.pod.trim() && !podDropdownOpen && !isPodValid ? 'is-invalid' : ''}`}
+                                                    style={{ backgroundImage: 'none' }}
+                                                    placeholder="Port of Discharge (Contoh: IDJKT)"
+                                                    required
+                                                />
+                                                {form.pod && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            handleChange('pod', '');
+                                                            openPodDropdown();
+                                                        }}
+                                                        className="position-absolute right-3 top-1/2 text-body-secondary bg-transparent border-0 p-0 cursor-pointer"
+                                                        aria-label="Hapus POD"
+                                                    >
+                                                        <i className="fa-solid fa-xmark fs-xs" aria-hidden="true"></i>
+                                                    </button>
+                                                )}
+
+                                                {podDropdownOpen && (
+                                                    <div
+                                                        style={{ maxHeight: `${podDropPos.maxHeight}px` }}
+                                                        className={`position-absolute start-0 end-0 ${podDropPos.openUp ? 'bottom-100' : 'top-100'
+                                                            } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
+                                                    >
+                                                        {filteredPods.length === 0 ? (
+                                                            <div className="px-3 py-3 fs-xs text-body-secondary text-center">
+                                                                <div>POD tidak ditemukan di riwayat LOLO.</div>
+                                                                {form.pod.trim() &&
+                                                                    renderCreateNewButton(form.pod.trim().toUpperCase(), () => handleCreateNewPod(form.pod))}
+                                                            </div>
+                                                        ) : (
+                                                            <>
+                                                                {filteredPods.map((item, idx) => (
+                                                                    <button
+                                                                        key={idx}
+                                                                        type="button"
+                                                                        onMouseDown={(e) => {
+                                                                            e.preventDefault();
+                                                                            handleSelectPod(item);
+                                                                        }}
+                                                                        className={`w-100 text-start px-3 py-2 fs-xs font-monospace bg-transparent border-0 cursor-pointer ${String(form.pod).toUpperCase() === String(item).toUpperCase()
+                                                                            ? 'surface-soft-indigo fw-semibold text-indigo'
+                                                                            : 'text-body'
+                                                                            }`}
+                                                                    >
+                                                                        {item}
+                                                                    </button>
+                                                                ))}
+                                                                {form.pod.trim() && !isPodValid &&
+                                                                    renderCreateNewButton(form.pod.trim().toUpperCase(), () => handleCreateNewPod(form.pod), true)}
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            {form.pod.trim() && !podDropdownOpen && !isPodValid && (
+                                                <div className="invalid-feedback d-block fs-2xs">{UNREGISTERED_MSG}</div>
+                                            )}
                                         </div>
                                     </>
                                 )}
 
-                                <div
-                                    className={`${nopolColClass} position-relative`}
-                                    ref={nopolDropdownRef}
-                                >
+                                <div className={nopolColClass}>
                                     <label htmlFor="lolo-nopol" className="form-label fs-xs fw-semibold">
                                         Nomor Polisi Truk
                                     </label>
-                                    <div className="position-relative">
+                                    <div className="position-relative" ref={nopolDropdownRef}>
                                         <input
                                             id="lolo-nopol"
                                             type="text"
@@ -2056,7 +3478,8 @@ export default function ContainerLoloCreate({
                                                 handleChange('nomor_polisi', e.target.value.toUpperCase());
                                                 openNopolDropdown();
                                             }}
-                                            className="form-control font-monospace pe-4"
+                                            className={`form-control font-monospace pe-4 ${form.nomor_polisi.trim() && !nopolDropdownOpen && !isNopolValid ? 'is-invalid' : ''}`}
+                                            style={{ backgroundImage: 'none' }}
                                             placeholder="Contoh: L 1234 AB"
                                         />
                                         {form.nomor_polisi && (
@@ -2072,37 +3495,46 @@ export default function ContainerLoloCreate({
                                                 <i className="fa-solid fa-xmark fs-xs" aria-hidden="true"></i>
                                             </button>
                                         )}
-                                    </div>
 
-                                    {nopolDropdownOpen && (
-                                        <div
-                                            style={{ maxHeight: `${nopolDropPos.maxHeight}px` }}
-                                            className={`position-absolute start-0 end-0 ${nopolDropPos.openUp ? 'bottom-100 mb-1' : 'top-100 mt-1'
-                                                } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
-                                        >
-                                            {filteredNopols.length === 0 ? (
-                                                <div className="px-3 py-3 fs-xs text-body-secondary text-center">
-                                                    Nomor polisi tidak ditemukan di riwayat LOLO.
-                                                </div>
-                                            ) : (
-                                                filteredNopols.map((item, idx) => (
-                                                    <button
-                                                        key={idx}
-                                                        type="button"
-                                                        onMouseDown={(e) => {
-                                                            e.preventDefault();
-                                                            handleSelectNopol(item);
-                                                        }}
-                                                        className={`w-100 text-start px-3 py-2 fs-xs font-monospace bg-transparent border-0 cursor-pointer ${String(form.nomor_polisi).toUpperCase() === String(item).toUpperCase()
-                                                            ? 'surface-soft-indigo fw-semibold text-indigo'
-                                                            : 'text-body'
-                                                            }`}
-                                                    >
-                                                        {item}
-                                                    </button>
-                                                ))
-                                            )}
-                                        </div>
+                                        {nopolDropdownOpen && (
+                                            <div
+                                                style={{ maxHeight: `${nopolDropPos.maxHeight}px` }}
+                                                className={`position-absolute start-0 end-0 ${nopolDropPos.openUp ? 'bottom-100' : 'top-100'
+                                                    } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
+                                            >
+                                                {filteredNopols.length === 0 ? (
+                                                    <div className="px-3 py-3 fs-xs text-body-secondary text-center">
+                                                        <div>Nomor polisi tidak ditemukan di riwayat LOLO.</div>
+                                                        {form.nomor_polisi.trim() &&
+                                                            renderCreateNewButton(form.nomor_polisi.trim().toUpperCase(), () => handleCreateNewNopol(form.nomor_polisi))}
+                                                    </div>
+                                                ) : (
+                                                    <>
+                                                        {filteredNopols.map((item, idx) => (
+                                                            <button
+                                                                key={idx}
+                                                                type="button"
+                                                                onMouseDown={(e) => {
+                                                                    e.preventDefault();
+                                                                    handleSelectNopol(item);
+                                                                }}
+                                                                className={`w-100 text-start px-3 py-2 fs-xs font-monospace bg-transparent border-0 cursor-pointer ${String(form.nomor_polisi).toUpperCase() === String(item).toUpperCase()
+                                                                    ? 'surface-soft-indigo fw-semibold text-indigo'
+                                                                    : 'text-body'
+                                                                    }`}
+                                                            >
+                                                                {item}
+                                                            </button>
+                                                        ))}
+                                                        {form.nomor_polisi.trim() && !isNopolValid &&
+                                                            renderCreateNewButton(form.nomor_polisi.trim().toUpperCase(), () => handleCreateNewNopol(form.nomor_polisi), true)}
+                                                    </>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                    {form.nomor_polisi.trim() && !nopolDropdownOpen && !isNopolValid && (
+                                        <div className="invalid-feedback d-block fs-2xs">{UNREGISTERED_MSG}</div>
                                     )}
                                 </div>
 
@@ -2118,9 +3550,11 @@ export default function ContainerLoloCreate({
                                         required
                                     >
                                         <option value="">-- Pilih Tally / Field --</option>
-                                        <option value="Sefian">Sefian</option>
-                                        <option value="Rudy">Rudy</option>
-                                        <option value="Ebnu">Ebnu</option>
+                                        {tallyOptions.map((u) => (
+                                            <option key={u.key} value={u.name}>
+                                                {u.name}
+                                            </option>
+                                        ))}
                                     </select>
                                 </div>
 
@@ -2163,14 +3597,76 @@ export default function ContainerLoloCreate({
                                         <label htmlFor="lolo-shipper" className="form-label fs-xs fw-semibold">
                                             Shipper / EMKL
                                         </label>
-                                        <input
-                                            id="lolo-shipper"
-                                            type="text"
-                                            value={form.shipper}
-                                            onChange={(e) => handleChange('shipper', e.target.value)}
-                                            className="form-control"
-                                            placeholder="Nama Shipper / EMKL..."
-                                        />
+                                        <div className="position-relative" ref={shipperDropdownRef}>
+                                            <input
+                                                id="lolo-shipper"
+                                                type="text"
+                                                autoComplete="off"
+                                                value={form.shipper}
+                                                onFocus={openShipperDropdown}
+                                                onBlur={handleShipperBlur}
+                                                onChange={(e) => {
+                                                    handleChange('shipper', e.target.value);
+                                                    openShipperDropdown();
+                                                }}
+                                                className={`form-control pe-4 ${form.shipper.trim() && !shipperDropdownOpen && !isShipperValid ? 'is-invalid' : ''}`}
+                                                style={{ backgroundImage: 'none' }}
+                                                placeholder="Ketik atau pilih nama Shipper / EMKL..."
+                                            />
+                                            {form.shipper && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        handleChange('shipper', '');
+                                                        openShipperDropdown();
+                                                    }}
+                                                    className="position-absolute right-3 top-1/2 text-body-secondary bg-transparent border-0 p-0 cursor-pointer"
+                                                    aria-label="Hapus shipper / EMKL"
+                                                >
+                                                    <i className="fa-solid fa-xmark fs-xs" aria-hidden="true"></i>
+                                                </button>
+                                            )}
+
+                                            {shipperDropdownOpen && (
+                                                <div
+                                                    style={{ maxHeight: `${shipperDropPos.maxHeight}px` }}
+                                                    className={`position-absolute start-0 end-0 ${shipperDropPos.openUp ? 'bottom-100' : 'top-100'
+                                                        } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
+                                                >
+                                                    {filteredShippers.length === 0 ? (
+                                                        <div className="px-3 py-3 fs-xs text-body-secondary text-center">
+                                                            <div>Shipper / EMKL tidak ditemukan di riwayat LOLO.</div>
+                                                            {form.shipper.trim() &&
+                                                                renderCreateNewButton(form.shipper.trim(), () => handleCreateNewShipper(form.shipper))}
+                                                        </div>
+                                                    ) : (
+                                                        <>
+                                                            {filteredShippers.map((item, idx) => (
+                                                                <button
+                                                                    key={idx}
+                                                                    type="button"
+                                                                    onMouseDown={(e) => {
+                                                                        e.preventDefault();
+                                                                        handleSelectShipper(item);
+                                                                    }}
+                                                                    className={`w-100 text-start px-3 py-2 fs-xs bg-transparent border-0 cursor-pointer ${String(form.shipper).toLowerCase() === String(item).toLowerCase()
+                                                                        ? 'surface-soft-indigo fw-semibold text-indigo'
+                                                                        : 'text-body'
+                                                                        }`}
+                                                                >
+                                                                    {item}
+                                                                </button>
+                                                            ))}
+                                                            {form.shipper.trim() && !isShipperValid &&
+                                                                renderCreateNewButton(form.shipper.trim(), () => handleCreateNewShipper(form.shipper), true)}
+                                                        </>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                        {form.shipper.trim() && !shipperDropdownOpen && !isShipperValid && (
+                                            <div className="invalid-feedback d-block fs-2xs">{UNREGISTERED_MSG}</div>
+                                        )}
                                     </div>
                                 )}
 

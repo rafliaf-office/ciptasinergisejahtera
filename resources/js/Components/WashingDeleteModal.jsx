@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { router } from '@inertiajs/react';
 
 export default function WashingDeleteModal() {
@@ -27,7 +28,16 @@ export default function WashingDeleteModal() {
         };
     }, [deleting]);
 
-    if (!target) {
+    useEffect(() => {
+        if (!target) return undefined;
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = prevOverflow;
+        };
+    }, [target]);
+
+    if (!target || typeof document === 'undefined') {
         return null;
     }
 
@@ -46,10 +56,10 @@ export default function WashingDeleteModal() {
         );
     };
 
-    return (
+    return createPortal(
         <div
             className="modal fade show d-block app-modal-backdrop"
-            style={{ zIndex: 9990 }}
+            style={{ zIndex: 2050 }}
             tabIndex="-1"
             role="dialog"
             aria-modal="true"
@@ -102,6 +112,7 @@ export default function WashingDeleteModal() {
                     </div>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 }
