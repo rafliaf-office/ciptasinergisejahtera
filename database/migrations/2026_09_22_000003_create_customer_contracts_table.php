@@ -13,10 +13,10 @@ return new class extends Migration
     {
         if (!Schema::hasTable('customer_contracts')) {
             Schema::create('customer_contracts', function (Blueprint $table) {
-                $table->id('contract_id');
-                $table->string('contract_number')->unique();
+                $table->id();
+                $table->string('contract_number');
                 $table->string('title');
-                $table->unsignedInteger('customer_id')->nullable();
+                $table->unsignedBigInteger('customer_id')->nullable();
                 $table->string('customer_name')->nullable();
                 $table->string('contract_type')->default('hybrid'); // 'container', 'cargo', 'hybrid'
                 $table->date('start_date');

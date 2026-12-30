@@ -12,17 +12,32 @@ return new class extends Migration
      */
     public function up(): void
     {
-        if (!Schema::hasTable('container_lolo') || !Schema::hasColumn('container_lolo', 'container_id')) {
-            return;
-        }
-
         if (!Schema::hasTable('container_lolo_detail')) {
             Schema::create('container_lolo_detail', function (Blueprint $table) {
-                $table->id();
-                $table->unsignedBigInteger('lolo_id')->index();
-                $table->unsignedBigInteger('container_id')->nullable()->index();
+                $table->integer('lolo_detail_id', true);
+                $table->integer('lolo_id')->nullable();
+                $table->integer('container_id')->nullable();
+                $table->string('status')->nullable();
+                $table->string('tonase')->nullable();
+                $table->string('seal')->nullable();
                 $table->timestamps();
+
+                $table->foreign('lolo_id', 'FK_container_lolo_detail_21739132')
+                    ->references('lolo_id')
+                    ->on('container_lolo')
+                    ->onDelete('cascade')
+                    ->onUpdate('cascade');
+
+                $table->foreign('container_id', 'FK_container_lolo_detail_1237983712301')
+                    ->references('container_id')
+                    ->on('container')
+                    ->onDelete('cascade')
+                    ->onUpdate('cascade');
             });
+        }
+
+        if (!Schema::hasTable('container_lolo') || !Schema::hasColumn('container_lolo', 'container_id')) {
+            return;
         }
 
         $loloFkCol = null;

@@ -8,51 +8,53 @@ return new class extends Migration
 {
     /**
      * Run the migrations.
+     * Consolidated table replacing legacy container_receiving & container_delivery.
      */
     public function up(): void
     {
-        Schema::create('container_receiving', function (Blueprint $table) {
-            $table->id('receiving_id');
-            $table->unsignedBigInteger('customer_id')->nullable();
-            $table->unsignedBigInteger('container_id')->nullable();
-            
-            // 29 Columns matching Excel specification & Operations
-            $table->string('tanggal')->nullable();
-            $table->string('shift')->nullable();
-            $table->string('customer_name')->nullable();
-            $table->string('container_number')->index();
-            $table->string('seal')->nullable();
-            $table->string('size')->nullable();
-            $table->string('status')->nullable(); // Full / Loaded, Empty, Available, Under Repair
-            $table->string('grade')->nullable();
-            $table->string('tonase')->nullable();
-            $table->string('ro_number')->nullable();
-            $table->string('vessel')->nullable();
-            $table->string('jam_in_out')->nullable(); // Jam Masuk / Inbound
-            $table->string('do_number')->nullable();
-            $table->string('nomor_polisi')->nullable();
-            $table->string('staff')->nullable();
-            $table->string('movement_type')->default('Receiving'); // Receiving or Delivery
-            $table->string('block')->nullable();
-            $table->string('row')->nullable();
-            $table->string('tier')->nullable();
-            $table->string('group_box')->nullable();
-            $table->text('keterangan')->nullable();
-            $table->string('status_activity')->nullable(); // STATUS proses / gate
-            $table->string('time_stamp')->nullable();
-            $table->string('stock_cy')->nullable();
-            $table->string('harga_lolo')->nullable();
-            $table->string('teus')->nullable();
-            $table->string('tanggal_tagihan')->nullable();
-            $table->string('bulan_tagihan')->nullable();
-            
-            // Duplicate tracking & differentiator
-            $table->boolean('is_duplicate')->default(false)->index();
-            $table->string('duplicate_tag')->nullable(); // e.g. "Re-entry #2 (2026-09-10)"
-            $table->integer('cycle_count')->default(1);
-            
-            $table->timestamps();
-        });
+        if (!Schema::hasTable('container_lolo')) {
+            Schema::create('container_lolo', function (Blueprint $table) {
+                $table->integer('lolo_id', true);
+                $table->string('lolo_code')->nullable();
+                $table->date('tanggal_shift')->nullable();
+                $table->time('jam_in_out')->nullable();
+                $table->dateTime('tanggal_tagihan')->nullable();
+                $table->string('shift')->nullable();
+                $table->integer('user_id')->nullable();
+                $table->string('staff')->nullable();
+                $table->integer('customer_id')->nullable();
+                $table->integer('commodity_id')->nullable();
+                $table->string('condition')->nullable();
+                $table->string('ro_number')->nullable();
+                $table->string('do_number')->nullable();
+                $table->string('shipper_emkl')->nullable();
+                $table->string('nomor_polisi')->nullable();
+                $table->string('vessel')->nullable();
+                $table->string('pol')->nullable();
+                $table->string('pod')->nullable();
+                $table->string('tujuan_kepada')->nullable();
+                $table->string('tujuan_kota')->nullable();
+                $table->string('field')->nullable();
+                $table->string('movement_type')->default('Receiving');
+                $table->string('note')->nullable();
+                $table->text('keterangan')->nullable();
+                $table->string('status_activity')->nullable();
+                $table->string('harga_lolo')->nullable();
+                $table->boolean('is_duplicate')->default(false);
+                $table->string('duplicate_tag')->nullable();
+                $table->integer('cycle_count')->default(1);
+                $table->string('container_lolo_slug')->nullable();
+                $table->timestamps();
+
+                $table->index('is_duplicate', 'container_receiving_is_duplicate_index');
+                $table->index('commodity_id', 'container_lolo_commodity_id_index');
+                $table->foreign('customer_id', 'FK_container_lolo_127839121')
+                    ->references('customer_id')
+                    ->on('customer')
+                    ->onDelete('cascade')
+                    ->onUpdate('cascade');
+            });
+        }
     }
 
     /**
@@ -60,6 +62,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('container_receiving');
+        Schema::dropIfExists('container_lolo');
     }
 };

@@ -1,9 +1,8 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -12,8 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // 1. Pastikan tabel container_categories memiliki kategori untuk setiap kepemilikan
-        if (Schema::hasTable('container_categories')) {
+        if (!Schema::hasTable('container') || !Schema::hasColumn('container', 'container_category_id')) {
+            return;
+        }
+
+        if (Schema::hasTable('container_categories') && Schema::hasColumn('container_categories', 'code')) {
             $categoriesToInsert = [
                 [
                     'code' => 'ICON',
@@ -66,71 +68,25 @@ return new class extends Migration
             }
         }
 
-        // 2. Modifikasi kolom container_category_id di tabel container agar INT UNSIGNED NULL (kompatibel untuk Foreign Key)
-        if (Schema::hasTable('container') && Schema::hasColumn('container', 'container_category_id')) {
-            DB::statement("ALTER TABLE `container` MODIFY `container_category_id` INT UNSIGNED NULL;");
+        DB::statement("ALTER TABLE `container` MODIFY `container_category_id` INT UNSIGNED NULL;");
 
-            // Ambil ID kategori masing-masing
-            $iconCat = DB::table('container_categories')->where('code', 'ICON')->orWhere('name', 'ICON')->first();
-            $pelangganCat = DB::table('container_categories')->where('code', 'PELANGGAN')->orWhere('name', 'Pelanggan')->first();
-            $bgrCat = DB::table('container_categories')->where('code', 'BGR')->orWhere('name', 'BGR')->first();
+        $existingFk = DB::select("
+            SELECT CONSTRAINT_NAME
+            FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'container'
+              AND CONSTRAINT_NAME = 'fk_container_container_category'
+        ");
 
-            // 3. Update data container_category_id berdasarkan kolom kepemilikan dan ownership
-            if ($iconCat) {
-                DB::table('container')
-                    ->where(function ($query) {
-                        $query->where('kepemilikan', 'ICON')
-                              ->orWhere('ownership', 'ICON');
-                    })
-                    ->update(['container_category_id' => $iconCat->container_category_id]);
-            }
-
-            if ($pelangganCat) {
-                DB::table('container')
-                    ->where(function ($query) {
-                        $query->where('kepemilikan', 'Pelanggan')
-                              ->orWhere('ownership', 'CUSTOMER');
-                    })
-                    ->update(['container_category_id' => $pelangganCat->container_category_id]);
-            }
-
-            if ($bgrCat) {
-                DB::table('container')
-                    ->where(function ($query) {
-                        $query->where('kepemilikan', 'BGR')
-                              ->orWhere('ownership', 'BGR');
-                    })
-                    ->update(['container_category_id' => $bgrCat->container_category_id]);
-            }
-
-            // Fallback untuk container yang container_category_id nya masih 0 atau null
-            if ($pelangganCat) {
-                DB::table('container')
-                    ->where('container_category_id', 0)
-                    ->orWhereNull('container_category_id')
-                    ->update(['container_category_id' => $pelangganCat->container_category_id]);
-            }
-
-            // 4. Tambahkan Foreign Key Constraint ke container_categories
-            // Cek apakah foreign key sudah ada sebelumnya
-            $existingFk = DB::select("
-                SELECT CONSTRAINT_NAME
-                FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
-                WHERE TABLE_SCHEMA = DATABASE()
-                  AND TABLE_NAME = 'container'
-                  AND CONSTRAINT_NAME = 'fk_container_container_category'
+        if (empty($existingFk)) {
+            DB::statement("
+                ALTER TABLE `container`
+                ADD CONSTRAINT `fk_container_container_category`
+                FOREIGN KEY (`container_category_id`)
+                REFERENCES `container_categories` (`container_category_id`)
+                ON DELETE SET NULL
+                ON UPDATE CASCADE;
             ");
-
-            if (empty($existingFk)) {
-                DB::statement("
-                    ALTER TABLE `container`
-                    ADD CONSTRAINT `fk_container_container_category`
-                    FOREIGN KEY (`container_category_id`)
-                    REFERENCES `container_categories` (`container_category_id`)
-                    ON DELETE SET NULL
-                    ON UPDATE CASCADE;
-                ");
-            }
         }
     }
 

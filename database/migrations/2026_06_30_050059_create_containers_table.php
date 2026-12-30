@@ -11,22 +11,24 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('containers', function (Blueprint $table) {
-            $table->id();
-            $table->string('container_number')->unique();
-            $table->string('size'); // 20ft, 40ft, 45ft
-            $table->string('block'); // Blok A, B, C, dst.
-            $table->integer('slot'); // Posisi horizontal
-            $table->integer('row');  // Posisi vertikal
-            $table->integer('tier'); // Tingkatan (Stacking)
-            $table->enum('status', ['stacking', 'stuffing', 'stripping', 'available']);
-            $table->foreignId('user_id')->constrained()->onDelete('cascade'); // Customer owner
-            $table->timestamps();
-        });
+        if (!Schema::hasTable('container')) {
+            Schema::create('container', function (Blueprint $table) {
+                $table->integer('container_id', true);
+                $table->string('container_slug')->nullable();
+                $table->string('container_number')->unique('containers_container_number_unique');
+                $table->enum('condition', ['stuffing', 'stripping', 'available', 'depot out'])->nullable()->default('available');
+                $table->string('cy')->default('inactive')->index('container_cy_index');
+                $table->integer('customer_id');
+                $table->dateTime('created_at')->nullable();
+                $table->dateTime('updated_at')->nullable();
+
+                $table->index('customer_id', 'FK_container');
+            });
+        }
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('containers');
+        Schema::dropIfExists('container');
     }
 };

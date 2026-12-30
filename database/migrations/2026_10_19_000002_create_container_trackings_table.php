@@ -11,23 +11,31 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('container_trackings', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('container_id')->nullable()->index();
-            $table->string('container_number', 50)->index();
-            $table->string('prefix', 10)->index();
-            $table->string('status', 100);
-            $table->text('description');
-            $table->dateTime('tracked_at')->index();
-            $table->string('depot', 255)->nullable();
-            $table->string('location', 255)->nullable();
-            $table->string('voyage', 255)->nullable();
-            $table->string('user', 255)->nullable();
-            $table->boolean('is_current')->default(false)->index();
-            $table->integer('step_order')->default(1);
-            $table->json('extra_data')->nullable();
-            $table->timestamps();
-        });
+        if (!Schema::hasTable('container_trackings')) {
+            Schema::create('container_trackings', function (Blueprint $table) {
+                $table->integer('container_tracking_id', true);
+                $table->integer('container_id')->nullable()->index();
+                $table->string('container_number', 50)->index();
+                $table->string('prefix', 10)->index();
+                $table->string('status', 100);
+                $table->text('description');
+                $table->dateTime('tracked_at')->index();
+                $table->string('depot', 255)->nullable();
+                $table->string('location', 255)->nullable();
+                $table->string('voyage', 255)->nullable();
+                $table->string('user', 255)->nullable();
+                $table->boolean('is_current')->default(false)->index();
+                $table->integer('step_order')->default(1);
+                $table->json('extra_data')->nullable();
+                $table->timestamps();
+
+                $table->foreign('container_id', 'fk_container_trackings_container_id')
+                    ->references('container_id')
+                    ->on('container')
+                    ->onDelete('cascade')
+                    ->onUpdate('cascade');
+            });
+        }
     }
 
     /**

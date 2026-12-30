@@ -85,7 +85,7 @@ return new class extends Migration
                 $table->timestamps();
 
                 if (Schema::hasTable('customer')) {
-                    $table->foreign('customer_id')->references('customer_id')->on('customer')->nullOnDelete();
+                    $table->foreign('customer_id')->references('customer_id')->on('customer')->onDelete('cascade')->onUpdate('cascade');
                 }
                 if (Schema::hasTable('warehouses')) {
                     $table->foreign('warehouse_id')->references('warehouse_id')->on('warehouses')->nullOnDelete();
@@ -126,7 +126,7 @@ return new class extends Migration
                 $table->timestamps();
 
                 if (Schema::hasTable('customer')) {
-                    $table->foreign('customer_id')->references('customer_id')->on('customer')->nullOnDelete();
+                    $table->foreign('customer_id')->references('customer_id')->on('customer')->onDelete('cascade')->onUpdate('cascade');
                 }
                 if (Schema::hasTable('warehouses')) {
                     $table->foreign('warehouse_id')->references('warehouse_id')->on('warehouses')->nullOnDelete();
@@ -160,7 +160,7 @@ return new class extends Migration
                 $table->timestamps();
 
                 if (Schema::hasTable('customer')) {
-                    $table->foreign('customer_id')->references('customer_id')->on('customer')->nullOnDelete();
+                    $table->foreign('customer_id')->references('customer_id')->on('customer')->onDelete('cascade')->onUpdate('cascade');
                 }
                 if (Schema::hasTable('warehouses')) {
                     $table->foreign('warehouse_id')->references('warehouse_id')->on('warehouses')->nullOnDelete();

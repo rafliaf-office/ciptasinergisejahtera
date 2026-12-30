@@ -1,9 +1,8 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -12,8 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // 1. Pastikan tabel container_grade memiliki data grade standar
-        if (Schema::hasTable('container_grade')) {
+        if (!Schema::hasTable('container') || !Schema::hasColumn('container', 'container_grade_id')) {
+            return;
+        }
+
+        if (Schema::hasTable('container_grade') && Schema::hasColumn('container_grade', 'code')) {
             $gradesToInsert = [
                 [
                     'code' => 'GRADE_A_PREMIUM',
@@ -75,83 +77,25 @@ return new class extends Migration
             }
         }
 
-        // 2. Modifikasi kolom container_grade_id di tabel container agar INT UNSIGNED NULL (kompatibel untuk Foreign Key)
-        if (Schema::hasTable('container') && Schema::hasColumn('container', 'container_grade_id')) {
-            DB::statement("ALTER TABLE `container` MODIFY `container_grade_id` INT UNSIGNED NULL;");
+        DB::statement("ALTER TABLE `container` MODIFY `container_grade_id` INT UNSIGNED NULL;");
 
-            // Ambil ID grade masing-masing
-            $gradePremiumId = DB::table('container_grade')->where('code', 'GRADE_A_PREMIUM')->value('container_grade_id') ?? 1;
-            $gradeBiasaId = DB::table('container_grade')->where('code', 'GRADE_A_BIASA')->value('container_grade_id') ?? 2;
-            $gradeBId = DB::table('container_grade')->where('code', 'GRADE_B')->value('container_grade_id') ?? 3;
-            $gradeCId = DB::table('container_grade')->where('code', 'GRADE_C')->value('container_grade_id') ?? 4;
+        $existingFk = DB::select("
+            SELECT CONSTRAINT_NAME
+            FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'container'
+              AND CONSTRAINT_NAME = 'fk_container_container_grade'
+        ");
 
-            // 3. Update data container_grade_id berdasarkan data grade dari container_detail / container_lolo
-            $containers = DB::table('container')->get();
-
-            foreach ($containers as $c) {
-                // Cari grade dari container_detail terbaru
-                $detail = DB::table('container_detail')
-                    ->where('container_id', $c->container_id)
-                    ->orderBy('container_detail_id', 'desc')
-                    ->first();
-
-                $rawGrade = $detail ? $detail->grade : null;
-
-                // Jika belum ada di detail, cari di container_lolo
-                if (empty($rawGrade) && Schema::hasTable('container_lolo')) {
-                    $lolo = DB::table('container_lolo')
-                        ->where('container_number', $c->container_number)
-                        ->first();
-                    if ($lolo && !empty($lolo->grade)) {
-                        $rawGrade = $lolo->grade;
-                    }
-                }
-
-                $g = strtoupper(trim((string)$rawGrade));
-
-                if (str_contains($g, 'PREMIUM')) {
-                    $targetGid = $gradePremiumId;
-                } elseif ($g === 'B' || preg_match('/\bGRADE\s*B\b/', $g)) {
-                    $targetGid = $gradeBId;
-                } elseif ($g === 'C' || preg_match('/\bGRADE\s*C\b/', $g)) {
-                    $targetGid = $gradeCId;
-                } elseif (str_contains($g, 'B') && !str_contains($g, 'BIASA') && !str_contains($g, 'BGR') && !str_contains($g, 'BLOCK')) {
-                    $targetGid = $gradeBId;
-                } else {
-                    // Cargo Worthy, DRY, GP, HQ/HC, Grade A, A, atau standar operasional umum
-                    $targetGid = $gradeBiasaId;
-                }
-
-                DB::table('container')
-                    ->where('container_id', $c->container_id)
-                    ->update(['container_grade_id' => $targetGid]);
-            }
-
-            // Fallback untuk container yang container_grade_id masih 0 atau null
-            DB::table('container')
-                ->where('container_grade_id', 0)
-                ->orWhereNull('container_grade_id')
-                ->update(['container_grade_id' => $gradeBiasaId]);
-
-            // 4. Tambahkan Foreign Key Constraint ke container_grade
-            $existingFk = DB::select("
-                SELECT CONSTRAINT_NAME
-                FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
-                WHERE TABLE_SCHEMA = DATABASE()
-                  AND TABLE_NAME = 'container'
-                  AND CONSTRAINT_NAME = 'fk_container_container_grade'
+        if (empty($existingFk)) {
+            DB::statement("
+                ALTER TABLE `container`
+                ADD CONSTRAINT `fk_container_container_grade`
+                FOREIGN KEY (`container_grade_id`)
+                REFERENCES `container_grade` (`container_grade_id`)
+                ON DELETE SET NULL
+                ON UPDATE CASCADE;
             ");
-
-            if (empty($existingFk)) {
-                DB::statement("
-                    ALTER TABLE `container`
-                    ADD CONSTRAINT `fk_container_container_grade`
-                    FOREIGN KEY (`container_grade_id`)
-                    REFERENCES `container_grade` (`container_grade_id`)
-                    ON DELETE SET NULL
-                    ON UPDATE CASCADE;
-                ");
-            }
         }
     }
 

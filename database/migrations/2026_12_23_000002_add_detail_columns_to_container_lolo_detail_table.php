@@ -16,26 +16,14 @@ return new class extends Migration
         }
 
         Schema::table('container_lolo_detail', function (Blueprint $table) {
-            if (!Schema::hasColumn('container_lolo_detail', 'size')) {
-                $table->string('size', 30)->nullable()->after('container_id');
-            }
-            if (!Schema::hasColumn('container_lolo_detail', 'container_grade_id')) {
-                $table->unsignedBigInteger('container_grade_id')->nullable()->after('size');
-            }
-            if (!Schema::hasColumn('container_lolo_detail', 'container_ownership_id')) {
-                $table->unsignedBigInteger('container_ownership_id')->nullable()->after('container_grade_id');
-            }
-            if (!Schema::hasColumn('container_lolo_detail', 'container_category_id')) {
-                $table->unsignedBigInteger('container_category_id')->nullable()->after('container_ownership_id');
-            }
             if (!Schema::hasColumn('container_lolo_detail', 'status')) {
-                $table->string('status', 30)->nullable()->after('container_category_id');
+                $table->string('status', 255)->nullable()->after('container_id');
             }
             if (!Schema::hasColumn('container_lolo_detail', 'tonase')) {
-                $table->string('tonase', 30)->nullable()->after('status');
+                $table->string('tonase', 255)->nullable()->after('status');
             }
             if (!Schema::hasColumn('container_lolo_detail', 'seal')) {
-                $table->string('seal', 100)->nullable()->after('tonase');
+                $table->string('seal', 255)->nullable()->after('tonase');
             }
         });
     }
@@ -50,7 +38,7 @@ return new class extends Migration
         }
 
         $dropCols = [];
-        foreach (['size', 'container_grade_id', 'container_ownership_id', 'container_category_id', 'status', 'tonase', 'seal'] as $col) {
+        foreach (['status', 'tonase', 'seal'] as $col) {
             if (Schema::hasColumn('container_lolo_detail', $col)) {
                 $dropCols[] = $col;
             }

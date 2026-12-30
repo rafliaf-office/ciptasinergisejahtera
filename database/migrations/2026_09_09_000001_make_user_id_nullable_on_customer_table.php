@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -12,44 +11,42 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // For MySQL: alter table customer so user_id is nullable
-        if (Schema::hasTable('customer') && Schema::hasColumn('customer', 'user_id')) {
-            // Check if foreign key constraint exists and adjust
-            try {
-                // Drop foreign key if exists
-                Schema::table('customer', function (Blueprint $table) {
-                    try {
-                        $table->dropForeign(['user_id']);
-                    } catch (\Throwable $e) {
-                        // Ignore if FK name is different
-                    }
-                });
-            } catch (\Throwable $e) {
-                // Ignore
-            }
+        if (!Schema::hasTable('customer') || !Schema::hasColumn('customer', 'user_id')) {
+            return;
+        }
 
-            // Raw SQL or Schema builder to make user_id nullable
-            try {
-                DB::statement('ALTER TABLE `customer` MODIFY `user_id` INT NULL DEFAULT NULL');
-            } catch (\Throwable $e) {
-                Schema::table('customer', function (Blueprint $table) {
-                    $table->integer('user_id')->nullable()->change();
-                });
-            }
+        $fks = DB::select("
+            SELECT CONSTRAINT_NAME
+            FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'customer'
+              AND COLUMN_NAME = 'user_id'
+              AND REFERENCED_TABLE_NAME IS NOT NULL
+        ");
 
-            // Re-add foreign key matching actual database constraint
-            try {
-                Schema::table('customer', function (Blueprint $table) {
-                    $table->foreign('user_id', 'customer_user_id_foreign')
-                        ->references('user_id')
-                        ->on('users')
-                        ->onDelete('cascade')
-                        ->onUpdate('cascade');
-                });
-            } catch (\Throwable $e) {
-                // Ignore if constraint cannot be added
+        $hasTargetFk = false;
+        foreach ($fks as $fk) {
+            if ($fk->CONSTRAINT_NAME === 'FK_customer_8970798') {
+                $hasTargetFk = true;
+            } else {
+                DB::statement("ALTER TABLE `customer` DROP FOREIGN KEY `{$fk->CONSTRAINT_NAME}`");
             }
         }
+
+        if ($hasTargetFk) {
+            DB::statement("ALTER TABLE `customer` DROP FOREIGN KEY `FK_customer_8970798`");
+        }
+
+        DB::statement('ALTER TABLE `customer` MODIFY `user_id` INT NULL DEFAULT NULL');
+
+        DB::statement("
+            ALTER TABLE `customer`
+            ADD CONSTRAINT `FK_customer_8970798`
+            FOREIGN KEY (`user_id`)
+            REFERENCES `users` (`user_id`)
+            ON DELETE CASCADE
+            ON UPDATE CASCADE
+        ");
     }
 
     /**
@@ -57,20 +54,23 @@ return new class extends Migration
      */
     public function down(): void
     {
-        if (Schema::hasTable('customer') && Schema::hasColumn('customer', 'user_id')) {
-            try {
-                Schema::table('customer', function (Blueprint $table) {
-                    $table->dropForeign(['user_id']);
-                });
-            } catch (\Throwable $e) {
-                // Ignore
-            }
-
-            try {
-                DB::statement('ALTER TABLE `customer` MODIFY `user_id` INT NOT NULL');
-            } catch (\Throwable $e) {
-                // Ignore
-            }
+        if (!Schema::hasTable('customer') || !Schema::hasColumn('customer', 'user_id')) {
+            return;
         }
+
+        $fks = DB::select("
+            SELECT CONSTRAINT_NAME
+            FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'customer'
+              AND COLUMN_NAME = 'user_id'
+              AND REFERENCED_TABLE_NAME IS NOT NULL
+        ");
+
+        foreach ($fks as $fk) {
+            DB::statement("ALTER TABLE `customer` DROP FOREIGN KEY `{$fk->CONSTRAINT_NAME}`");
+        }
+
+        DB::statement('ALTER TABLE `customer` MODIFY `user_id` INT NULL DEFAULT NULL');
     }
 };

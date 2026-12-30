@@ -39,10 +39,10 @@ return new class extends Migration
                   AND `container_id` NOT IN (SELECT `container_id` FROM `container`)
             ");
 
-            if (!$fkExists('container_detail', 'fk_container_detail_container_id')) {
+            if (!$fkExists('container_detail', 'fk_container_detail_container_id_1273819321')) {
                 DB::statement("
                     ALTER TABLE `container_detail`
-                    ADD CONSTRAINT `fk_container_detail_container_id`
+                    ADD CONSTRAINT `fk_container_detail_container_id_1273819321`
                     FOREIGN KEY (`container_id`)
                     REFERENCES `container` (`container_id`)
                     ON DELETE CASCADE
@@ -141,7 +141,7 @@ return new class extends Migration
             }
         };
 
-        $dropFkIfExists('container_detail', 'fk_container_detail_container_id');
+        $dropFkIfExists('container_detail', 'fk_container_detail_container_id_1273819321');
         $dropFkIfExists('container_logs', 'fk_container_logs_container_id');
         $dropFkIfExists('container_lolo', 'fk_container_lolo_container_id');
         $dropFkIfExists('container_trackings', 'fk_container_trackings_container_id');

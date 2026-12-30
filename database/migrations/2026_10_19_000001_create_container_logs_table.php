@@ -11,23 +11,31 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('container_logs', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('container_id')->nullable()->index();
-            $table->string('container_number', 50)->index();
-            $table->string('prefix', 10)->index();
-            $table->dateTime('tanggal')->index();
-            $table->string('status', 100);
-            $table->string('user', 255)->default('System');
-            $table->text('catatan')->nullable();
-            $table->string('depot', 255)->nullable();
-            $table->string('vendor', 255)->nullable();
-            $table->string('voyage', 255)->nullable();
-            $table->string('no_release', 100)->nullable();
-            $table->string('activity_type', 50)->nullable();
-            $table->json('extra_data')->nullable();
-            $table->timestamps();
-        });
+        if (!Schema::hasTable('container_logs')) {
+            Schema::create('container_logs', function (Blueprint $table) {
+                $table->integer('container_log_id', true);
+                $table->integer('container_id')->nullable()->index();
+                $table->string('container_number', 50)->index();
+                $table->string('prefix', 10)->index();
+                $table->dateTime('tanggal')->index();
+                $table->string('status', 100);
+                $table->string('user', 255)->default('System');
+                $table->text('catatan')->nullable();
+                $table->string('depot', 255)->nullable();
+                $table->string('vendor', 255)->nullable();
+                $table->string('voyage', 255)->nullable();
+                $table->string('no_release', 100)->nullable();
+                $table->string('activity_type', 50)->nullable();
+                $table->json('extra_data')->nullable();
+                $table->timestamps();
+
+                $table->foreign('container_id', 'fk_container_logs_container_id')
+                    ->references('container_id')
+                    ->on('container')
+                    ->onDelete('cascade')
+                    ->onUpdate('cascade');
+            });
+        }
     }
 
     /**

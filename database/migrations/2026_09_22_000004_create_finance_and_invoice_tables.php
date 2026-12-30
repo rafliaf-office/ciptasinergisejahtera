@@ -16,7 +16,7 @@ return new class extends Migration
             Schema::create('invoices', function (Blueprint $table) {
                 $table->id('invoice_id');
                 $table->string('invoice_number')->unique();
-                $table->unsignedInteger('customer_id')->nullable();
+                $table->integer('customer_id')->nullable();
                 $table->string('customer_name')->nullable();
                 $table->string('customer_code')->nullable();
                 $table->unsignedBigInteger('contract_id')->nullable();
@@ -39,6 +39,12 @@ return new class extends Migration
                 $table->text('terms_and_conditions')->nullable();
                 $table->string('created_by')->nullable();
                 $table->timestamps();
+
+                $table->foreign('customer_id', 'FK_invoices_customer_2193811231')
+                    ->references('customer_id')
+                    ->on('customer')
+                    ->onDelete('cascade')
+                    ->onUpdate('cascade');
             });
         }
 
