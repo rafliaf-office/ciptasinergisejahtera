@@ -1,8 +1,8 @@
 <?php
 
+use App\Support\MigrationForeignKeyHelper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -28,36 +28,28 @@ return new class extends Migration
                 $table->string('contract_number')->nullable();
                 $table->text('notes')->nullable();
                 $table->timestamps();
-
-                $table->foreign('user_id', 'FK_customer_8970798')
-                    ->references('user_id')
-                    ->on('users')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
             });
         }
 
-        if (Schema::hasTable('container') && Schema::hasColumn('container', 'customer_id')) {
-            $exists = DB::select("
-                SELECT CONSTRAINT_NAME
-                FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
-                WHERE TABLE_SCHEMA = DATABASE()
-                  AND TABLE_NAME = 'container'
-                  AND CONSTRAINT_NAME = 'FK_container'
-                  AND CONSTRAINT_TYPE = 'FOREIGN KEY'
-            ");
+        MigrationForeignKeyHelper::addForeignKey(
+            'customer',
+            'user_id',
+            'users',
+            'user_id',
+            'FK_customer_8970798',
+            'CASCADE',
+            'CASCADE'
+        );
 
-            if (empty($exists)) {
-                DB::statement("
-                    ALTER TABLE `container`
-                    ADD CONSTRAINT `FK_container`
-                    FOREIGN KEY (`customer_id`)
-                    REFERENCES `customer` (`customer_id`)
-                    ON DELETE CASCADE
-                    ON UPDATE CASCADE
-                ");
-            }
-        }
+        MigrationForeignKeyHelper::addForeignKey(
+            'container',
+            'customer_id',
+            'customer',
+            'customer_id',
+            'FK_container',
+            'CASCADE',
+            'CASCADE'
+        );
     }
 
     /**
@@ -65,21 +57,7 @@ return new class extends Migration
      */
     public function down(): void
     {
-        if (Schema::hasTable('container')) {
-            $exists = DB::select("
-                SELECT CONSTRAINT_NAME
-                FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
-                WHERE TABLE_SCHEMA = DATABASE()
-                  AND TABLE_NAME = 'container'
-                  AND CONSTRAINT_NAME = 'FK_container'
-                  AND CONSTRAINT_TYPE = 'FOREIGN KEY'
-            ");
-
-            if (!empty($exists)) {
-                DB::statement("ALTER TABLE `container` DROP FOREIGN KEY `FK_container`");
-            }
-        }
-
+        MigrationForeignKeyHelper::dropForeignKeyIfExists('container', 'FK_container');
         Schema::dropIfExists('customer');
     }
 };

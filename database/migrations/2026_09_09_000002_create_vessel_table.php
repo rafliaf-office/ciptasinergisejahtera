@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\MigrationForeignKeyHelper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -32,16 +33,18 @@ return new class extends Migration
                 $table->string('status')->default('Active / Sailing');
                 $table->text('notes')->nullable();
                 $table->timestamps();
-
-                if (Schema::hasTable('customer')) {
-                    $table->foreign('customer_id', 'vessel_customer_id_foreign')
-                        ->references('customer_id')
-                        ->on('customer')
-                        ->onDelete('cascade')
-                        ->onUpdate('cascade');
-                }
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'vessel',
+            'customer_id',
+            'customer',
+            'customer_id',
+            'vessel_customer_id_foreign',
+            'CASCADE',
+            'CASCADE'
+        );
     }
 
     /**

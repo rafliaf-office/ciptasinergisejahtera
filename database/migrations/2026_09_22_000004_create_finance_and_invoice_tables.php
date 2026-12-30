@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\MigrationForeignKeyHelper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -39,14 +40,18 @@ return new class extends Migration
                 $table->text('terms_and_conditions')->nullable();
                 $table->string('created_by')->nullable();
                 $table->timestamps();
-
-                $table->foreign('customer_id', 'FK_invoices_customer_2193811231')
-                    ->references('customer_id')
-                    ->on('customer')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'invoices',
+            'customer_id',
+            'customer',
+            'customer_id',
+            'FK_invoices_customer_2193811231',
+            'CASCADE',
+            'CASCADE'
+        );
 
         // 2. Tabel Invoice Items / Rincian Tagihan
         if (!Schema::hasTable('invoice_items')) {
@@ -65,10 +70,18 @@ return new class extends Migration
                 $table->integer('billable_days')->default(0);
                 $table->decimal('total_price', 15, 2)->default(0);
                 $table->timestamps();
-
-                $table->foreign('invoice_id')->references('invoice_id')->on('invoices')->onDelete('cascade');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'invoice_items',
+            'invoice_id',
+            'invoices',
+            'invoice_id',
+            'invoice_items_invoice_id_foreign',
+            'CASCADE',
+            null
+        );
 
         // 3. Tabel Financial Transactions / Arus Kas & Biaya Beban Operasional (P&L)
         if (!Schema::hasTable('financial_transactions')) {

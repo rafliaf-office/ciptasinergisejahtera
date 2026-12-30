@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\MigrationForeignKeyHelper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -48,13 +49,18 @@ return new class extends Migration
 
                 $table->index('is_duplicate', 'container_receiving_is_duplicate_index');
                 $table->index('commodity_id', 'container_lolo_commodity_id_index');
-                $table->foreign('customer_id', 'FK_container_lolo_127839121')
-                    ->references('customer_id')
-                    ->on('customer')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_lolo',
+            'customer_id',
+            'customer',
+            'customer_id',
+            'FK_container_lolo_127839121',
+            'CASCADE',
+            'CASCADE'
+        );
     }
 
     /**

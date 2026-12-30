@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\MigrationForeignKeyHelper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -22,19 +23,29 @@ return new class extends Migration
                 $table->text('notes')->nullable();
                 $table->timestamps();
 
-                $table->foreign('container_block_id', 'fk_cbfv_block')
-                    ->references('container_block_id')
-                    ->on('container_block')
-                    ->onDelete('cascade');
-
-                $table->foreign('vessel_id', 'fk_cbfv_vessel')
-                    ->references('vessel_id')
-                    ->on('vessel')
-                    ->onDelete('set null');
-
                 $table->index(['container_block_id', 'is_active', 'fifo_order'], 'idx_cbfv_block_active_order');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_block_fifo_vessels',
+            'container_block_id',
+            'container_block',
+            'container_block_id',
+            'fk_cbfv_block',
+            'CASCADE',
+            null
+        );
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_block_fifo_vessels',
+            'vessel_id',
+            'vessel',
+            'vessel_id',
+            'fk_cbfv_vessel',
+            'SET NULL',
+            null
+        );
     }
 
     public function down(): void

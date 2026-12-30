@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\MigrationForeignKeyHelper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -27,14 +28,18 @@ return new class extends Migration
                 $table->text('log_description')->nullable();
                 $table->timestamp('created_at');
                 $table->timestamp('updated_at');
-
-                $table->foreign('user_id', 'FK_user_logs')
-                    ->references('user_id')
-                    ->on('users')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'user_logs',
+            'user_id',
+            'users',
+            'user_id',
+            'FK_user_logs',
+            'CASCADE',
+            'CASCADE'
+        );
 
         if (!Schema::hasTable('user_washing')) {
             Schema::create('user_washing', function (Blueprint $table) {
@@ -42,14 +47,18 @@ return new class extends Migration
                 $table->integer('user_id');
                 $table->dateTime('created_at');
                 $table->dateTime('updated_at');
-
-                $table->foreign('user_id', 'FK_user_washing')
-                    ->references('user_id')
-                    ->on('users')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'user_washing',
+            'user_id',
+            'users',
+            'user_id',
+            'FK_user_washing',
+            'CASCADE',
+            'CASCADE'
+        );
     }
 
     public function down(): void

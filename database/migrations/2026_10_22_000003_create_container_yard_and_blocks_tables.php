@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\MigrationForeignKeyHelper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -45,14 +46,18 @@ return new class extends Migration
                 $table->text('description')->nullable();
                 $table->boolean('is_active')->default(true);
                 $table->timestamps();
-
-                $table->foreign('container_yard_id', 'FK_container_block')
-                    ->references('container_yard_id')
-                    ->on('container_yard')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_block',
+            'container_yard_id',
+            'container_yard',
+            'container_yard_id',
+            'FK_container_block',
+            'CASCADE',
+            'CASCADE'
+        );
 
         // 3. Create container_block_detail table
         if (!Schema::hasTable('container_block_detail')) {
@@ -63,20 +68,28 @@ return new class extends Migration
                 $table->string('slot');
                 $table->string('row');
                 $table->string('tier');
-
-                $table->foreign('container_block_id', 'FK_container_block_detail')
-                    ->references('container_block_id')
-                    ->on('container_block')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
-
-                $table->foreign('container_id', 'FK_container_block_detail_9898')
-                    ->references('container_id')
-                    ->on('container')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_block_detail',
+            'container_block_id',
+            'container_block',
+            'container_block_id',
+            'FK_container_block_detail',
+            'CASCADE',
+            'CASCADE'
+        );
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_block_detail',
+            'container_id',
+            'container',
+            'container_id',
+            'FK_container_block_detail_9898',
+            'CASCADE',
+            'CASCADE'
+        );
 
         // 4. Create container_block_plots table
         if (!Schema::hasTable('container_block_plots')) {
@@ -94,20 +107,28 @@ return new class extends Migration
                 $table->string('plot_status', 30)->default('Active');
                 $table->text('notes')->nullable();
                 $table->timestamps();
-
-                $table->foreign('vessel_id', 'FK_container_block_plots')
-                    ->references('vessel_id')
-                    ->on('vessel')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
-
-                $table->foreign('container_block_id', 'FK_container_block_plots_11223311')
-                    ->references('container_block_id')
-                    ->on('container_block')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_block_plots',
+            'vessel_id',
+            'vessel',
+            'vessel_id',
+            'FK_container_block_plots',
+            'CASCADE',
+            'CASCADE'
+        );
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_block_plots',
+            'container_block_id',
+            'container_block',
+            'container_block_id',
+            'FK_container_block_plots_11223311',
+            'CASCADE',
+            'CASCADE'
+        );
 
         // 5. Seed container_yard (Depo A & Depo B)
         $now = now();
@@ -147,9 +168,16 @@ return new class extends Migration
             return;
         }
 
+        $depoAId = $depoA->container_yard_id ?? $depoA->id ?? null;
+        $depoBId = $depoB->container_yard_id ?? $depoB->id ?? null;
+
+        if (!$depoAId || !$depoBId) {
+            return;
+        }
+
         $blocks = [
             [
-                'container_yard_id' => $depoA->container_yard_id,
+                'container_yard_id' => $depoAId,
                 'block_code' => 'A',
                 'name' => 'Blok A',
                 'category_type' => 'EMPTY',
@@ -162,7 +190,7 @@ return new class extends Migration
                 'description' => 'Depo A - Blok A Stacking Empty Container (4 Slot × 6 Row, 4 Tier)',
             ],
             [
-                'container_yard_id' => $depoA->container_yard_id,
+                'container_yard_id' => $depoAId,
                 'block_code' => 'B',
                 'name' => 'Blok B',
                 'category_type' => 'EMPTY',
@@ -175,7 +203,7 @@ return new class extends Migration
                 'description' => 'Depo A - Blok B Stacking Empty Container (4 Slot × 6 Row, 4 Tier)',
             ],
             [
-                'container_yard_id' => $depoA->container_yard_id,
+                'container_yard_id' => $depoAId,
                 'block_code' => 'C',
                 'name' => 'Blok C',
                 'category_type' => 'EMPTY',
@@ -188,7 +216,7 @@ return new class extends Migration
                 'description' => 'Depo A - Blok C Stacking Empty Container (4 Slot × 6 Row, 4 Tier)',
             ],
             [
-                'container_yard_id' => $depoA->container_yard_id,
+                'container_yard_id' => $depoAId,
                 'block_code' => 'D',
                 'name' => 'Blok D',
                 'category_type' => 'EMPTY',
@@ -201,7 +229,7 @@ return new class extends Migration
                 'description' => 'Depo A - Blok D Stacking Empty Container (4 Slot × 6 Row, 4 Tier)',
             ],
             [
-                'container_yard_id' => $depoA->container_yard_id,
+                'container_yard_id' => $depoAId,
                 'block_code' => 'E',
                 'name' => 'Blok E',
                 'category_type' => 'EMPTY',
@@ -214,7 +242,7 @@ return new class extends Migration
                 'description' => 'Depo A - Blok E Stacking Empty Container (4 Slot × 6 Row, 4 Tier)',
             ],
             [
-                'container_yard_id' => $depoB->container_yard_id,
+                'container_yard_id' => $depoBId,
                 'block_code' => 'F',
                 'name' => 'Blok F',
                 'category_type' => 'FULL',
@@ -227,7 +255,7 @@ return new class extends Migration
                 'description' => 'Depo B - Blok F Stacking Full Container (8 Slot × 4 Row, 4 Tier)',
             ],
             [
-                'container_yard_id' => $depoB->container_yard_id,
+                'container_yard_id' => $depoBId,
                 'block_code' => 'G',
                 'name' => 'Blok G',
                 'category_type' => 'FULL',
@@ -240,7 +268,7 @@ return new class extends Migration
                 'description' => 'Depo B - Blok G Stacking Full Container (8 Slot × 4 Row, 4 Tier)',
             ],
             [
-                'container_yard_id' => $depoB->container_yard_id,
+                'container_yard_id' => $depoBId,
                 'block_code' => 'H',
                 'name' => 'Blok H',
                 'category_type' => 'FULL',
@@ -253,7 +281,7 @@ return new class extends Migration
                 'description' => 'Depo B - Blok H Stacking Full Container dekat area stuffing & gudang (4 Slot × 6 Row, 4 Tier)',
             ],
             [
-                'container_yard_id' => $depoB->container_yard_id,
+                'container_yard_id' => $depoBId,
                 'block_code' => 'I',
                 'name' => 'Blok I',
                 'category_type' => 'EMPTY',
@@ -266,7 +294,7 @@ return new class extends Migration
                 'description' => 'Depo B - Blok I Stacking Empty Container dekat washing repair (3 Slot × 4 Row, 4 Tier)',
             ],
             [
-                'container_yard_id' => $depoB->container_yard_id,
+                'container_yard_id' => $depoBId,
                 'block_code' => 'J',
                 'name' => 'Blok J',
                 'category_type' => 'EMPTY',

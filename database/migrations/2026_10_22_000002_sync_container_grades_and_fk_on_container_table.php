@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\MigrationForeignKeyHelper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -77,26 +78,15 @@ return new class extends Migration
             }
         }
 
-        DB::statement("ALTER TABLE `container` MODIFY `container_grade_id` INT UNSIGNED NULL;");
-
-        $existingFk = DB::select("
-            SELECT CONSTRAINT_NAME
-            FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
-            WHERE TABLE_SCHEMA = DATABASE()
-              AND TABLE_NAME = 'container'
-              AND CONSTRAINT_NAME = 'fk_container_container_grade'
-        ");
-
-        if (empty($existingFk)) {
-            DB::statement("
-                ALTER TABLE `container`
-                ADD CONSTRAINT `fk_container_container_grade`
-                FOREIGN KEY (`container_grade_id`)
-                REFERENCES `container_grade` (`container_grade_id`)
-                ON DELETE SET NULL
-                ON UPDATE CASCADE;
-            ");
-        }
+        MigrationForeignKeyHelper::addForeignKey(
+            'container',
+            'container_grade_id',
+            'container_grade',
+            'container_grade_id',
+            'fk_container_container_grade',
+            'SET NULL',
+            'CASCADE'
+        );
     }
 
     /**
@@ -104,18 +94,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        if (Schema::hasTable('container')) {
-            $existingFk = DB::select("
-                SELECT CONSTRAINT_NAME
-                FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
-                WHERE TABLE_SCHEMA = DATABASE()
-                  AND TABLE_NAME = 'container'
-                  AND CONSTRAINT_NAME = 'fk_container_container_grade'
-            ");
-
-            if (!empty($existingFk)) {
-                DB::statement("ALTER TABLE `container` DROP FOREIGN KEY `fk_container_container_grade`;");
-            }
-        }
+        MigrationForeignKeyHelper::dropForeignKeyIfExists('container', 'fk_container_container_grade');
     }
 };

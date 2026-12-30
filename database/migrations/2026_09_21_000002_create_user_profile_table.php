@@ -1,8 +1,8 @@
 <?php
 
+use App\Support\MigrationForeignKeyHelper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -29,33 +29,17 @@ return new class extends Migration
 
                 $table->unique('user_id', 'user_profile_user_id_unique');
             });
-
-            // Ambil tipe data asli dari users.user_id
-            $userColumn = DB::selectOne("
-                SELECT COLUMN_TYPE
-                FROM INFORMATION_SCHEMA.COLUMNS
-                WHERE TABLE_SCHEMA = DATABASE()
-                  AND TABLE_NAME = 'users'
-                  AND COLUMN_NAME = 'user_id'
-            ");
-
-            if ($userColumn) {
-                $columnType = $userColumn->COLUMN_TYPE;
-
-                // Samakan tipe data user_profile.user_id dengan users.user_id
-                DB::statement("ALTER TABLE `user_profile` MODIFY `user_id` {$columnType} NOT NULL");
-            }
-
-            // Tambahkan foreign key setelah tipe data dipastikan identik
-            DB::statement("
-                ALTER TABLE `user_profile`
-                ADD CONSTRAINT `user_profile_user_id_foreign`
-                FOREIGN KEY (`user_id`)
-                REFERENCES `users` (`user_id`)
-                ON DELETE CASCADE
-                ON UPDATE CASCADE
-            ");
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'user_profile',
+            'user_id',
+            'users',
+            'user_id',
+            'FK_user_profile_99753211',
+            'CASCADE',
+            'CASCADE'
+        );
     }
 
     /**

@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\MigrationForeignKeyHelper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -27,14 +28,18 @@ return new class extends Migration
                 $table->integer('customer_id');
                 $table->dateTime('created_at')->nullable();
                 $table->dateTime('updated_at')->nullable();
-
-                $table->foreign('customer_id', 'FK_container_ownership')
-                    ->references('customer_id')
-                    ->on('customer')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_ownership',
+            'customer_id',
+            'customer',
+            'customer_id',
+            'FK_container_ownership',
+            'CASCADE',
+            'CASCADE'
+        );
 
         if (!Schema::hasTable('container_detail')) {
             Schema::create('container_detail', function (Blueprint $table) {
@@ -49,44 +54,68 @@ return new class extends Migration
                 $table->string('note')->nullable();
                 $table->dateTime('created_at')->nullable();
                 $table->dateTime('updated_at')->nullable();
-
-                $table->foreign('container_category_id', 'FK_container_detail')
-                    ->references('container_category_id')
-                    ->on('container_categories')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
-
-                $table->foreign('container_grade_id', 'FK_container_detail_1237198231')
-                    ->references('container_grade_id')
-                    ->on('container_grade')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
-
-                $table->foreign('container_size_id', 'FK_container_detail_9090897756')
-                    ->references('container_size_id')
-                    ->on('container_size')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
-
-                $table->foreign('container_ownership_id', 'FK_container_detail_128318972391')
-                    ->references('container_ownership_id')
-                    ->on('container_ownership')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
-
-                $table->foreign('container_id', 'fk_container_detail_container_id_1273819321')
-                    ->references('container_id')
-                    ->on('container')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
-
-                $table->foreign('container_mlo_id', 'FK_container_detail_mlo_2791831293')
-                    ->references('mlo_id')
-                    ->on('container_mlo')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_detail',
+            'container_category_id',
+            'container_categories',
+            'container_category_id',
+            'FK_container_detail',
+            'CASCADE',
+            'CASCADE'
+        );
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_detail',
+            'container_grade_id',
+            'container_grade',
+            'container_grade_id',
+            'FK_container_detail_1237198231',
+            'CASCADE',
+            'CASCADE'
+        );
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_detail',
+            'container_size_id',
+            'container_size',
+            'container_size_id',
+            'FK_container_detail_9090897756',
+            'CASCADE',
+            'CASCADE'
+        );
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_detail',
+            'container_ownership_id',
+            'container_ownership',
+            'container_ownership_id',
+            'FK_container_detail_128318972391',
+            'CASCADE',
+            'CASCADE'
+        );
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_detail',
+            'container_id',
+            'container',
+            'container_id',
+            'fk_container_detail_container_id_1273819321',
+            'CASCADE',
+            'CASCADE'
+        );
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_detail',
+            'container_mlo_id',
+            'container_mlo',
+            'mlo_id',
+            'FK_container_detail_mlo_2791831293',
+            'CASCADE',
+            'CASCADE'
+        );
     }
 
     public function down(): void

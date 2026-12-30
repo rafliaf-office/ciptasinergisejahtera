@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\MigrationForeignKeyHelper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -28,14 +29,18 @@ return new class extends Migration
                 $table->string('activity_type', 50)->nullable();
                 $table->json('extra_data')->nullable();
                 $table->timestamps();
-
-                $table->foreign('container_id', 'fk_container_logs_container_id')
-                    ->references('container_id')
-                    ->on('container')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_logs',
+            'container_id',
+            'container',
+            'container_id',
+            'fk_container_logs_container_id',
+            'CASCADE',
+            'CASCADE'
+        );
     }
 
     /**

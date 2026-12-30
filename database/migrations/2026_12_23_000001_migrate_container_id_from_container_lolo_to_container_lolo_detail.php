@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\MigrationForeignKeyHelper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -21,20 +22,28 @@ return new class extends Migration
                 $table->string('tonase')->nullable();
                 $table->string('seal')->nullable();
                 $table->timestamps();
-
-                $table->foreign('lolo_id', 'FK_container_lolo_detail_21739132')
-                    ->references('lolo_id')
-                    ->on('container_lolo')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
-
-                $table->foreign('container_id', 'FK_container_lolo_detail_1237983712301')
-                    ->references('container_id')
-                    ->on('container')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_lolo_detail',
+            'lolo_id',
+            'container_lolo',
+            'lolo_id',
+            'FK_container_lolo_detail_21739132',
+            'CASCADE',
+            'CASCADE'
+        );
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_lolo_detail',
+            'container_id',
+            'container',
+            'container_id',
+            'FK_container_lolo_detail_1237983712301',
+            'CASCADE',
+            'CASCADE'
+        );
 
         if (!Schema::hasTable('container_lolo') || !Schema::hasColumn('container_lolo', 'container_id')) {
             return;

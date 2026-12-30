@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\MigrationForeignKeyHelper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -13,14 +14,18 @@ return new class extends Migration
                 $table->integer('container_damage_id', true);
                 $table->integer('container_lolo_id');
                 $table->timestamps();
-
-                $table->foreign('container_lolo_id', 'FK_container_damage_12311123')
-                    ->references('lolo_id')
-                    ->on('container_lolo')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_damage',
+            'container_lolo_id',
+            'container_lolo',
+            'lolo_id',
+            'FK_container_damage_12311123',
+            'CASCADE',
+            'CASCADE'
+        );
 
         if (!Schema::hasTable('container_washing')) {
             Schema::create('container_washing', function (Blueprint $table) {
@@ -32,20 +37,28 @@ return new class extends Migration
                 $table->dateTime('washing_date')->nullable();
                 $table->dateTime('created_at');
                 $table->dateTime('updated_at');
-
-                $table->foreign('container_id', 'FK_container_washing')
-                    ->references('container_id')
-                    ->on('container')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
-
-                $table->foreign('pic_washing_id', 'FK_container_washing_fk_2')
-                    ->references('user_washing_id')
-                    ->on('user_washing')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_washing',
+            'container_id',
+            'container',
+            'container_id',
+            'FK_container_washing',
+            'CASCADE',
+            'CASCADE'
+        );
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_washing',
+            'pic_washing_id',
+            'user_washing',
+            'user_washing_id',
+            'FK_container_washing_fk_2',
+            'CASCADE',
+            'CASCADE'
+        );
 
         if (!Schema::hasTable('container_washing_file')) {
             Schema::create('container_washing_file', function (Blueprint $table) {
@@ -58,14 +71,18 @@ return new class extends Migration
                 $table->unsignedInteger('file_size')->nullable();
                 $table->dateTime('created_at');
                 $table->dateTime('updated_at');
-
-                $table->foreign('container_washing_id', 'FK_container_washing_file')
-                    ->references('container_washing_id')
-                    ->on('container_washing')
-                    ->onDelete('cascade')
-                    ->onUpdate('cascade');
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey(
+            'container_washing_file',
+            'container_washing_id',
+            'container_washing',
+            'container_washing_id',
+            'FK_container_washing_file',
+            'CASCADE',
+            'CASCADE'
+        );
     }
 
     public function down(): void

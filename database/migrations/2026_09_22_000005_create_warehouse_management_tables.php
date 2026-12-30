@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\MigrationForeignKeyHelper;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -48,15 +49,11 @@ return new class extends Migration
                 $table->integer('customer_id')->nullable(); // Jika disewa/direservasi khusus oleh customer
                 $table->text('notes')->nullable();
                 $table->timestamps();
-
-                if (Schema::hasTable('warehouses')) {
-                    $table->foreign('warehouse_id')->references('warehouse_id')->on('warehouses')->onDelete('cascade');
-                }
-                if (Schema::hasTable('customer')) {
-                    $table->foreign('customer_id')->references('customer_id')->on('customer')->nullOnDelete();
-                }
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey('warehouse_locations', 'warehouse_id', 'warehouses', 'warehouse_id', 'warehouse_locations_warehouse_id_foreign', 'CASCADE', null);
+        MigrationForeignKeyHelper::addForeignKey('warehouse_locations', 'customer_id', 'customer', 'customer_id', 'warehouse_locations_customer_id_foreign', 'SET NULL', null);
 
         // 3. Table: warehouse_items (Daftar Barang / Inventaris Gudang)
         if (!Schema::hasTable('warehouse_items')) {
@@ -83,18 +80,12 @@ return new class extends Migration
                 $table->string('barcode')->nullable(); // Barcode code/string
                 $table->text('notes')->nullable();
                 $table->timestamps();
-
-                if (Schema::hasTable('customer')) {
-                    $table->foreign('customer_id')->references('customer_id')->on('customer')->onDelete('cascade')->onUpdate('cascade');
-                }
-                if (Schema::hasTable('warehouses')) {
-                    $table->foreign('warehouse_id')->references('warehouse_id')->on('warehouses')->nullOnDelete();
-                }
-                if (Schema::hasTable('warehouse_locations')) {
-                    $table->foreign('warehouse_location_id')->references('location_id')->on('warehouse_locations')->nullOnDelete();
-                }
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey('warehouse_items', 'customer_id', 'customer', 'customer_id', 'warehouse_items_customer_id_foreign', 'CASCADE', 'CASCADE');
+        MigrationForeignKeyHelper::addForeignKey('warehouse_items', 'warehouse_id', 'warehouses', 'warehouse_id', 'warehouse_items_warehouse_id_foreign', 'SET NULL', null);
+        MigrationForeignKeyHelper::addForeignKey('warehouse_items', 'warehouse_location_id', 'warehouse_locations', 'location_id', 'warehouse_items_warehouse_location_id_foreign', 'SET NULL', null);
 
         // 4. Table: warehouse_leases (Sewa Gudang / Warehouse Lease & Rental)
         if (!Schema::hasTable('warehouse_leases')) {
@@ -124,15 +115,11 @@ return new class extends Migration
                 $table->text('terms_and_conditions')->nullable();
                 $table->text('notes')->nullable();
                 $table->timestamps();
-
-                if (Schema::hasTable('customer')) {
-                    $table->foreign('customer_id')->references('customer_id')->on('customer')->onDelete('cascade')->onUpdate('cascade');
-                }
-                if (Schema::hasTable('warehouses')) {
-                    $table->foreign('warehouse_id')->references('warehouse_id')->on('warehouses')->nullOnDelete();
-                }
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey('warehouse_leases', 'customer_id', 'customer', 'customer_id', 'warehouse_leases_customer_id_foreign', 'CASCADE', 'CASCADE');
+        MigrationForeignKeyHelper::addForeignKey('warehouse_leases', 'warehouse_id', 'warehouses', 'warehouse_id', 'warehouse_leases_warehouse_id_foreign', 'SET NULL', null);
 
         // 5. Table: warehouse_movements (Mutasi / Penerimaan & Pengeluaran Barang Masuk & Keluar)
         if (!Schema::hasTable('warehouse_movements')) {
@@ -158,18 +145,12 @@ return new class extends Migration
                 $table->string('status')->default('Completed'); // 'Completed', 'Pending', 'Cancelled'
                 $table->text('notes')->nullable();
                 $table->timestamps();
-
-                if (Schema::hasTable('customer')) {
-                    $table->foreign('customer_id')->references('customer_id')->on('customer')->onDelete('cascade')->onUpdate('cascade');
-                }
-                if (Schema::hasTable('warehouses')) {
-                    $table->foreign('warehouse_id')->references('warehouse_id')->on('warehouses')->nullOnDelete();
-                }
-                if (Schema::hasTable('warehouse_items')) {
-                    $table->foreign('warehouse_item_id')->references('item_id')->on('warehouse_items')->nullOnDelete();
-                }
             });
         }
+
+        MigrationForeignKeyHelper::addForeignKey('warehouse_movements', 'customer_id', 'customer', 'customer_id', 'warehouse_movements_customer_id_foreign', 'CASCADE', 'CASCADE');
+        MigrationForeignKeyHelper::addForeignKey('warehouse_movements', 'warehouse_id', 'warehouses', 'warehouse_id', 'warehouse_movements_warehouse_id_foreign', 'SET NULL', null);
+        MigrationForeignKeyHelper::addForeignKey('warehouse_movements', 'warehouse_item_id', 'warehouse_items', 'item_id', 'warehouse_movements_warehouse_item_id_foreign', 'SET NULL', null);
     }
 
     /**
