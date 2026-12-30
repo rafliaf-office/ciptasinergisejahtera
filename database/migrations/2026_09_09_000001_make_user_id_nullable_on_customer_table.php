@@ -33,14 +33,18 @@ return new class extends Migration
                 DB::statement('ALTER TABLE `customer` MODIFY `user_id` INT NULL DEFAULT NULL');
             } catch (\Throwable $e) {
                 Schema::table('customer', function (Blueprint $table) {
-                    $table->unsignedBigInteger('user_id')->nullable()->change();
+                    $table->integer('user_id')->nullable()->change();
                 });
             }
 
-            // Re-add foreign key with ON DELETE SET NULL
+            // Re-add foreign key matching actual database constraint
             try {
                 Schema::table('customer', function (Blueprint $table) {
-                    $table->foreign('user_id')->references('user_id')->on('users')->nullOnDelete();
+                    $table->foreign('user_id', 'customer_user_id_foreign')
+                        ->references('user_id')
+                        ->on('users')
+                        ->onDelete('cascade')
+                        ->onUpdate('cascade');
                 });
             } catch (\Throwable $e) {
                 // Ignore if constraint cannot be added

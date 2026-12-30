@@ -14,7 +14,9 @@ return new class extends Migration
     {
         // Alter enum column status on 'users' table to support active, inactive, banned, verify
         $tableName = 'users';
-        DB::statement("ALTER TABLE `{$tableName}` MODIFY COLUMN `status` ENUM('active', 'inactive', 'banned', 'verify') NOT NULL DEFAULT 'active'");
+        if (Schema::hasTable($tableName) && Schema::hasColumn($tableName, 'status')) {
+            DB::statement("ALTER TABLE `{$tableName}` MODIFY COLUMN `status` ENUM('active', 'inactive', 'banned', 'verify') NOT NULL DEFAULT 'active'");
+        }
     }
 
     /**
@@ -23,6 +25,8 @@ return new class extends Migration
     public function down(): void
     {
         $tableName = 'users';
-        DB::statement("ALTER TABLE `{$tableName}` MODIFY COLUMN `status` ENUM('verify', 'active', 'banned') NOT NULL DEFAULT 'active'");
+        if (Schema::hasTable($tableName) && Schema::hasColumn($tableName, 'status')) {
+            DB::statement("ALTER TABLE `{$tableName}` MODIFY COLUMN `status` ENUM('verify', 'active', 'banned') NOT NULL DEFAULT 'active'");
+        }
     }
 };
