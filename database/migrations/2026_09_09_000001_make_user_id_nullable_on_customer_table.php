@@ -11,10 +11,31 @@ return new class extends Migration
      */
     public function up(): void
     {
-        if (!Schema::hasTable('customer') || !Schema::hasColumn('customer', 'user_id')) {
+        if (
+            !Schema::hasTable('customer') ||
+            !Schema::hasColumn('customer', 'user_id') ||
+            !Schema::hasTable('users') ||
+            !Schema::hasColumn('users', 'user_id')
+        ) {
             return;
         }
 
+        // 1. Ambil tipe data asli dari users.user_id (misal: int unsigned / bigint unsigned)
+        $userColumn = DB::selectOne("
+            SELECT COLUMN_TYPE
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'users'
+              AND COLUMN_NAME = 'user_id'
+        ");
+
+        if (!$userColumn) {
+            return;
+        }
+
+        $columnType = $userColumn->COLUMN_TYPE;
+
+        // 2. Hapus semua foreign key lama di customer.user_id
         $fks = DB::select("
             SELECT CONSTRAINT_NAME
             FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
@@ -24,21 +45,14 @@ return new class extends Migration
               AND REFERENCED_TABLE_NAME IS NOT NULL
         ");
 
-        $hasTargetFk = false;
         foreach ($fks as $fk) {
-            if ($fk->CONSTRAINT_NAME === 'FK_customer_8970798') {
-                $hasTargetFk = true;
-            } else {
-                DB::statement("ALTER TABLE `customer` DROP FOREIGN KEY `{$fk->CONSTRAINT_NAME}`");
-            }
+            DB::statement("ALTER TABLE `customer` DROP FOREIGN KEY `{$fk->CONSTRAINT_NAME}`");
         }
 
-        if ($hasTargetFk) {
-            DB::statement("ALTER TABLE `customer` DROP FOREIGN KEY `FK_customer_8970798`");
-        }
+        // 3. Ubah customer.user_id menjadi nullable dengan tipe data persis seperti users.user_id
+        DB::statement("ALTER TABLE `customer` MODIFY `user_id` {$columnType} NULL DEFAULT NULL");
 
-        DB::statement('ALTER TABLE `customer` MODIFY `user_id` INT NULL DEFAULT NULL');
-
+        // 4. Pasang kembali foreign key
         DB::statement("
             ALTER TABLE `customer`
             ADD CONSTRAINT `FK_customer_8970798`
@@ -70,7 +84,5 @@ return new class extends Migration
         foreach ($fks as $fk) {
             DB::statement("ALTER TABLE `customer` DROP FOREIGN KEY `{$fk->CONSTRAINT_NAME}`");
         }
-
-        DB::statement('ALTER TABLE `customer` MODIFY `user_id` INT NULL DEFAULT NULL');
     }
 };
