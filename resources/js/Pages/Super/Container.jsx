@@ -209,7 +209,7 @@ export default function Container({
                         <ul
                             className="dropdown-menu shadow-lg border border-secondary-subtle rounded-3 py-2"
                             aria-labelledby="btnImportTemplateDropdown"
-                            style={{ minWidth: '310px' }}
+                            style={{ minWidth: 'min(310px, calc(100dvw - 2rem))' }}
                         >
                             <li>
                                 <h6 className="dropdown-header fs-2xs text-uppercase fw-bold text-body-secondary">
@@ -371,7 +371,7 @@ export default function Container({
 
                     {/* Table */}
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0 fs-xs">
+                        <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                             <thead className="bg-body-tertiary text-body-secondary border-bottom border-secondary-subtle">
                                 <tr>
                                     <th className="ps-3 py-3">No</th>

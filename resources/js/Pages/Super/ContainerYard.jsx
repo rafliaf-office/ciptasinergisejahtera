@@ -969,7 +969,7 @@ export default function ContainerYard({
                             </div>
 
                             <div className="table-responsive">
-                                <table className="table table-hover align-middle mb-0 fs-xs">
+                                <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                                     <thead className="bg-body-tertiary text-body-secondary text-uppercase fs-2xs">
                                         <tr>
                                             <th className="ps-3">No</th>
@@ -1180,7 +1180,7 @@ export default function ContainerYard({
 
                         <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm overflow-hidden">
                             <div className="table-responsive">
-                                <table className="table table-hover align-middle mb-0 fs-xs">
+                                <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                                     <thead className="bg-body-tertiary text-body-secondary text-uppercase fs-2xs">
                                         <tr>
                                             <th className="ps-3">Blok &amp; Lokasi</th>
@@ -1348,7 +1348,7 @@ export default function ContainerYard({
                             </div>
 
                             <div className="table-responsive">
-                                <table className="table table-hover align-middle mb-0 fs-xs">
+                                <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                                     <thead className="bg-body-tertiary text-body-secondary text-uppercase fs-2xs">
                                         <tr>
                                             <th className="ps-3">Blok &amp; Depo</th>
@@ -1468,7 +1468,7 @@ export default function ContainerYard({
                             </div>
 
                             <div className="table-responsive">
-                                <table className="table table-hover align-middle mb-0 fs-xs">
+                                <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                                     <thead className="bg-body-tertiary text-body-secondary text-uppercase fs-2xs">
                                         <tr>
                                             <th className="ps-3 text-center">No</th>
@@ -1581,7 +1581,7 @@ export default function ContainerYard({
 
                         <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm overflow-hidden">
                             <div className="table-responsive">
-                                <table className="table table-hover align-middle mb-0 fs-xs">
+                                <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                                     <thead className="bg-body-tertiary text-body-secondary text-uppercase fs-2xs">
                                         <tr>
                                             <th className="ps-3">Waktu &amp; Tanggal (WIB)</th>

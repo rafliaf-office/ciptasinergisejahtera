@@ -167,8 +167,8 @@
             </div>
         </div>
 
-        <div class="overflow-x-auto">
-            <table class="w-100 bs-divide-y fs-xs">
+        <div class="table-responsive">
+            <table class="w-100 bs-divide-y fs-xs text-nowrap">
                 <thead class="bg-body-tertiary">
                     <tr>
                         <th onclick="cwEngine.sortBy('container_washing_id')" class="py-3 ps-3 pe-3 text-start fw-bold text-uppercase text-body-secondary w-20 cursor-pointer user-select-none">

@@ -40,7 +40,9 @@ use App\Models\News;
 use App\Services\ContainerDetailService;
 use App\Services\ContainerLogService;
 use App\Services\ContainerMloImportService;
+use App\Services\ContainerStockImportService;
 use App\Services\ContainerTableService;
+use App\Services\MaritimeTelemetryService;
 use App\Services\YardFifoService;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -110,13 +112,47 @@ class SuperController extends Controller
             ? ContainerBlock::count()
             : count($this->getYardBlocksMeta());
 
+        $maritimeTelemetry = app(MaritimeTelemetryService::class)->getTelemetrySnapshot();
+
         return Inertia::render('Super/Dashboard', [
             'title' => 'Dashboard | Super Admin - Cipta Sinergi Sejahtera',
             'todayLabel' => $todayLabel,
             'totalContainers' => $totalContainers,
             'loloStats' => $loloStats,
             'blocksCount' => $blocksCount,
+            'maritimeTelemetry' => $maritimeTelemetry,
         ]);
+    }
+
+    public function maritime_telemetry()
+    {
+        return response()->json(
+            app(MaritimeTelemetryService::class)->getTelemetrySnapshot()
+        );
+    }
+
+    public function maritime_telemetry_ingest(Request $request)
+    {
+        $validated = $request->validate([
+            'records' => 'required|array|max:30',
+            'records.*.mmsi' => 'required|string|max:20',
+            'records.*.imo' => 'nullable|string|max:20',
+            'records.*.name' => 'nullable|string|max:120',
+            'records.*.lat' => 'nullable|numeric|between:-90,90',
+            'records.*.lon' => 'nullable|numeric|between:-180,180',
+            'records.*.speed' => 'nullable|numeric|between:0,100',
+            'records.*.course' => 'nullable|numeric|between:0,360',
+            'records.*.navstat_code' => 'nullable|integer|between:0,15',
+            'records.*.nav_status' => 'nullable|string|max:100',
+            'records.*.destination' => 'nullable|string|max:120',
+            'records.*.last_port' => 'nullable|string|max:120',
+            'records.*.eta' => 'nullable|string|max:80',
+            'records.*.timestamp' => 'nullable|string|max:80',
+        ]);
+
+        $saved = app(MaritimeTelemetryService::class)->ingestStreamRecords($validated['records']);
+
+        return response()->json(['saved' => $saved]);
     }
     // 
     public function registerAdmin(Request $request) 
@@ -1851,7 +1887,7 @@ class SuperController extends Controller
     {
         return Inertia::render('Super/ContainerStock', [
             'title' => 'Stok Kontainer | Super Admin - Cipta Sinergi Sejahtera',
-            'records' => ContainerTableService::query('', 'active', 10, 1, false)['records'],
+            'records' => ContainerTableService::query('', 'active', 10, 1, false, [], ['available', 'stuffing', 'stripping'])['records'],
             'filterOptions' => ContainerTableService::getFilterOptions(),
         ]);
     }
@@ -1873,13 +1909,180 @@ class SuperController extends Controller
         $page = max(1, (int) $request->input('page', 1));
 
         return response()->json([
-            'records' => ContainerTableService::query($search, 'active', $perPage, $page, false, $filters)['records'],
+            'records' => ContainerTableService::query($search, 'active', $perPage, $page, false, $filters, ['available', 'stuffing', 'stripping'])['records'],
         ]);
     }
 
     public function container_stock_import(Request $request)
     {
         return $this->processContainerImport($request, 'super.container_stock');
+    }
+
+    public function container_stock_import_page()
+    {
+        $customers = ($this->isDatabaseConnected() && $this->schemaHasTable('customer'))
+            ? Customer::orderBy('short_name', 'asc')
+                ->orderBy('name', 'asc')
+                ->get(['customer_id', 'short_name', 'name', 'customer_code'])
+                ->map(fn ($c) => [
+                    'customer_id' => (int) $c->customer_id,
+                    'short_name' => (string) ($c->short_name ?? ''),
+                    'name' => (string) ($c->name ?? ''),
+                    'customer_code' => (string) ($c->customer_code ?? ''),
+                ])
+                ->values()
+                ->all()
+            : [];
+
+        $mlos = $this->fetchContainerMloList();
+
+        $sizes = ($this->isDatabaseConnected() && $this->schemaHasTable('container_size'))
+            ? ContainerSize::orderBy('sort_order', 'asc')
+                ->orderBy('container_size_id', 'asc')
+                ->get(['container_size_id', 'code', 'name'])
+                ->map(fn ($s) => [
+                    'container_size_id' => (int) $s->container_size_id,
+                    'code' => (string) ($s->code ?? ''),
+                    'name' => (string) ($s->name ?? ''),
+                ])
+                ->values()
+                ->all()
+            : [];
+
+        $pendingToken = session('pending_stock_import_token');
+        $hasPendingCheck = $pendingToken
+            ? ContainerStockImportService::loadStaged((string) $pendingToken) !== null
+            : false;
+
+        return Inertia::render('Super/ContainerStockImport', [
+            'title' => 'Import Update Stok Kontainer | Super Admin - Cipta Sinergi Sejahtera',
+            'customers' => $customers,
+            'mlos' => $mlos,
+            'sizes' => $sizes,
+            'hasPendingCheck' => $hasPendingCheck,
+            'pendingToken' => $hasPendingCheck ? (string) $pendingToken : '',
+            'submitUrl' => route('super.container_stock.import.stage'),
+            'checkUrl' => route('super.container_stock.import.check'),
+            'templateUrl' => route('super.container_stock.import.template'),
+            'backUrl' => route('super.container_stock'),
+        ]);
+    }
+
+    public function container_stock_import_stage(Request $request)
+    {
+        $request->validate([
+            'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
+            'movement_type' => 'required|in:receiving,delivery,relokasi',
+        ], [
+            'file.required' => 'File Excel atau CSV wajib dipilih.',
+            'file.mimes' => 'Format file harus berupa Excel (.xlsx, .xls) atau CSV (.csv).',
+            'file.max' => 'Ukuran file maksimal adalah 10 MB.',
+            'movement_type.required' => 'Jenis movement wajib dipilih.',
+        ]);
+
+        if (!$this->isDatabaseConnected()) {
+            return redirect()->back()->with('error', 'Database tidak terhubung.');
+        }
+
+        try {
+            $staged = ContainerStockImportService::parseAndStage(
+                $request->file('file'),
+                (string) $request->input('movement_type', 'receiving')
+            );
+            session(['pending_stock_import_token' => $staged['token']]);
+
+            return redirect()
+                ->route('super.container_stock.import.check', ['token' => $staged['token']])
+                ->with('success', 'File berhasil dibaca (' . $staged['summary']['total'] . ' baris). Silakan cek data dan movement sebelum submit update stok.');
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', 'Gagal memproses file import stok: ' . $e->getMessage());
+        }
+    }
+
+    public function container_stock_import_check(Request $request)
+    {
+        $token = (string) ($request->query('token') ?: session('pending_stock_import_token', ''));
+        $staged = ContainerStockImportService::loadStaged($token);
+
+        if (!$staged) {
+            session()->forget('pending_stock_import_token');
+            return redirect()
+                ->route('super.container_stock.import')
+                ->with('error', 'Sesi check import stok belum tersedia atau sudah kedaluwarsa. Silakan unggah ulang file Excel.');
+        }
+
+        return Inertia::render('Super/ContainerStockImportCheck', [
+            'title' => 'Cek Data & Movement Import Stok Kontainer | Super Admin - Cipta Sinergi Sejahtera',
+            'token' => $staged['token'],
+            'fileName' => $staged['file_name'],
+            'uploadedAt' => $staged['uploaded_at'],
+            'movementType' => $staged['movement_type'] ?? 'receiving',
+            'summary' => $staged['summary'],
+            'rows' => $staged['rows'],
+            'commitUrl' => route('super.container_stock.import.commit'),
+            'backUrl' => route('super.container_stock.import'),
+            'stockUrl' => route('super.container_stock'),
+        ]);
+    }
+
+    public function container_stock_import_commit(Request $request)
+    {
+        $request->validate([
+            'token' => 'required|string',
+            'selected_row_ids' => 'required|array|min:1',
+            'movement_type' => 'required|in:receiving,delivery,relokasi',
+            'sync_movement' => 'nullable|boolean',
+        ], [
+            'selected_row_ids.required' => 'Pilih minimal 1 baris valid untuk diproses.',
+            'selected_row_ids.min' => 'Pilih minimal 1 baris valid untuk diproses.',
+            'movement_type.required' => 'Jenis movement wajib dikonfirmasi.',
+        ]);
+
+        if (!$this->isDatabaseConnected()) {
+            return redirect()->back()->with('error', 'Database tidak terhubung.');
+        }
+
+        try {
+            $syncMovement = $request->has('sync_movement')
+                ? $request->boolean('sync_movement')
+                : true;
+            $result = ContainerStockImportService::commitStaged(
+                (string) $request->input('token'),
+                (array) $request->input('selected_row_ids', []),
+                (string) $request->input('movement_type', 'receiving'),
+                $syncMovement,
+                \Illuminate\Support\Facades\Auth::id(),
+                (string) ($request->user()?->name ?? 'Super Admin')
+            );
+
+            session()->forget('pending_stock_import_token');
+
+            $movementLabel = ucfirst((string) $request->input('movement_type', 'receiving'));
+            $msg = "Berhasil memproses update stok ({$movementLabel}) untuk {$result['updated_stock']} kontainer"
+                . ($syncMovement
+                    ? " ({$result['created_movements']} movement baru dibuat, {$result['updated_movements']} movement diperbarui)"
+                    : '')
+                . (($result['logged_count'] ?? 0) > 0 ? ", {$result['logged_count']} tercatat di log kontainer" : '')
+                . ($result['skipped'] > 0 ? ", {$result['skipped']} dilewati" : '')
+                . '.';
+
+            return redirect()->route('super.container_stock')->with('success', $msg);
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', 'Gagal memproses update stok kontainer: ' . $e->getMessage());
+        }
+    }
+
+    public function container_stock_import_template()
+    {
+        $spreadsheet = ContainerStockImportService::buildTemplateSpreadsheet();
+        $writer = new Xlsx($spreadsheet);
+        $fileName = 'template_import_update_stok_kontainer.xlsx';
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 
     public function container() 
@@ -9592,39 +9795,181 @@ class SuperController extends Controller
         ]);
     }
 
-    public function container_lolo_create()
+    protected function mapLoloContainerRows($rows): array
     {
-        $containers = $this->isDatabaseConnected()
-            ? \Illuminate\Support\Facades\DB::table('container as c')
-                ->leftJoin('customer as cust', 'cust.customer_id', '=', 'c.customer_id')
-                ->leftJoin('container_detail as cd', 'cd.container_id', '=', 'c.container_id')
-                ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id')
-                ->orderBy('c.container_id', 'desc')
-                ->get([
-                    'c.container_id',
-                    'c.container_number',
-                    'c.condition',
-                    'c.cy',
-                    'cust.short_name as customer_short_name',
-                    'cust.name as customer_name',
-                    'cs.code as size_code',
-                    'cd.container_grade_id',
-                    'cd.container_ownership_id',
-                    'cd.container_category_id',
-                ])
-                ->map(fn ($c) => [
-                    'container_id' => (int) $c->container_id,
-                    'container_number' => (string) ($c->container_number ?? ''),
-                    'customer' => (string) ($c->customer_short_name ?: ($c->customer_name ?? '-')),
-                    'size' => (string) ($c->size_code ?? '-'),
-                    'status' => (string) ($c->cy === 'inactive' ? 'depot out' : ($c->condition ?? 'available')),
-                    'container_grade_id' => $c->container_grade_id ? (int) $c->container_grade_id : '',
-                    'container_ownership_id' => $c->container_ownership_id ? (int) $c->container_ownership_id : '',
-                    'container_category_id' => $c->container_category_id ? (int) $c->container_category_id : '',
-                ])
-                ->values()
-                ->all()
-            : [];
+        return collect($rows)
+            ->map(fn ($c) => [
+                'container_id' => (int) $c->container_id,
+                'container_number' => (string) ($c->container_number ?? ''),
+                'customer' => (string) ($c->customer_short_name ?: ($c->customer_name ?? '-')),
+                'size' => (string) ($c->size_code ?? '-'),
+                'status' => (string) ($c->cy === 'inactive' ? 'depot out' : ($c->condition ?? 'available')),
+                'cy' => strtolower(trim((string) ($c->cy ?? 'inactive'))),
+                'container_grade_id' => $c->container_grade_id ? (int) $c->container_grade_id : '',
+                'container_ownership_id' => $c->container_ownership_id ? (int) $c->container_ownership_id : '',
+                'container_category_id' => $c->container_category_id ? (int) $c->container_category_id : '',
+            ])
+            ->values()
+            ->all();
+    }
+
+    protected function fetchLoloContainersBySubquery($subquery): array
+    {
+        $rows = \Illuminate\Support\Facades\DB::query()
+            ->fromSub($subquery, 'c')
+            ->leftJoin('customer as cust', 'cust.customer_id', '=', 'c.customer_id')
+            ->leftJoin('container_detail as cd', 'cd.container_id', '=', 'c.container_id')
+            ->leftJoin('container_size as cs', 'cs.container_size_id', '=', 'cd.container_size_id')
+            ->orderBy('c.container_id', 'desc')
+            ->get([
+                'c.container_id',
+                'c.container_number',
+                'c.condition',
+                'c.cy',
+                'cust.short_name as customer_short_name',
+                'cust.name as customer_name',
+                'cs.code as size_code',
+                'cd.container_grade_id',
+                'cd.container_ownership_id',
+                'cd.container_category_id',
+            ]);
+
+        return $this->mapLoloContainerRows($rows);
+    }
+
+    public function container_lolo_search_containers(Request $request)
+    {
+        if (!$this->isDatabaseConnected() || !$this->schemaHasTable('container')) {
+            return response()->json(['data' => [], 'opposite_match' => null]);
+        }
+
+        $movementType = strtolower(trim((string) $request->query('movement_type', 'receiving')));
+        if (!in_array($movementType, ['receiving', 'delivery', 'relokasi'], true)) {
+            $movementType = 'receiving';
+        }
+        $targetCy = $movementType === 'receiving' ? 'inactive' : 'active';
+        $q = trim((string) $request->query('q', ''));
+        $excludeId = (int) $request->query('exclude_id', 0);
+        $maxSizeBelow40 = filter_var($request->query('max_size_below_40', false), FILTER_VALIDATE_BOOLEAN);
+
+        $includeIdsRaw = (string) $request->query('include_ids', '');
+        $includeIds = array_values(array_unique(array_filter(array_map('intval', explode(',', $includeIdsRaw)))));
+
+        $sub = \Illuminate\Support\Facades\DB::table('container')
+            ->select(['container_id', 'container_number', 'condition', 'cy', 'customer_id'])
+            ->where(function ($w) use ($targetCy, $includeIds) {
+                $w->where('cy', $targetCy);
+                if (!empty($includeIds)) {
+                    $w->orWhereIn('container_id', $includeIds);
+                }
+            });
+
+        if ($excludeId > 0) {
+            $sub->where('container_id', '!=', $excludeId);
+        }
+
+        if ($q !== '') {
+            $like = '%' . $q . '%';
+            $matchingCustomerIds = [];
+            if ($this->schemaHasTable('customer')) {
+                $matchingCustomerIds = \Illuminate\Support\Facades\DB::table('customer')
+                    ->where(function ($cq) use ($like) {
+                        $cq->where('short_name', 'like', $like)
+                           ->orWhere('name', 'like', $like);
+                    })
+                    ->limit(50)
+                    ->pluck('customer_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+            }
+
+            $sub->where(function ($wq) use ($like, $matchingCustomerIds) {
+                $wq->where('container_number', 'like', $like);
+                if (!empty($matchingCustomerIds)) {
+                    $wq->orWhereIn('customer_id', $matchingCustomerIds);
+                }
+            });
+
+            $qUpper = strtoupper($q);
+            $sub->orderByRaw('CASE WHEN UPPER(TRIM(container_number)) = ? THEN 0 ELSE 1 END', [$qUpper]);
+        }
+
+        $sub->orderBy('container_id', 'desc')->limit($maxSizeBelow40 ? 120 : 60);
+
+        $items = $this->fetchLoloContainersBySubquery($sub);
+
+        if ($maxSizeBelow40) {
+            $items = array_values(array_filter($items, fn ($c) => !$this->isContainerSize40OrAbove($c['size'] ?? null)));
+        }
+
+        $items = array_slice($items, 0, 50);
+
+        $oppositeMatch = null;
+        if ($q !== '') {
+            $qNorm = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $q));
+            $hasExactEligible = false;
+            foreach ($items as $it) {
+                $itNorm = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($it['container_number'] ?? '')));
+                if ($itNorm !== '' && $itNorm === $qNorm) {
+                    $hasExactEligible = true;
+                    break;
+                }
+            }
+
+            if (!$hasExactEligible) {
+                $other = \Illuminate\Support\Facades\DB::table('container')
+                    ->whereRaw('UPPER(TRIM(container_number)) = ?', [strtoupper($q)])
+                    ->first(['cy']);
+                if ($other) {
+                    $otherCy = strtolower(trim((string) ($other->cy ?? 'inactive')));
+                    $oppositeMatch = $otherCy === 'active' ? 'in_stock' : 'out_of_stock';
+                }
+            }
+        }
+
+        return response()->json([
+            'data' => $items,
+            'opposite_match' => $oppositeMatch,
+        ]);
+    }
+
+    public function container_lolo_create(array $preloadContainerIds = [])
+    {
+        $containers = [];
+        if ($this->isDatabaseConnected() && $this->schemaHasTable('container')) {
+            $inactiveSub = \Illuminate\Support\Facades\DB::table('container')
+                ->select(['container_id', 'container_number', 'condition', 'cy', 'customer_id'])
+                ->where('cy', 'inactive')
+                ->orderBy('container_id', 'desc')
+                ->limit(50);
+            $activeSub = \Illuminate\Support\Facades\DB::table('container')
+                ->select(['container_id', 'container_number', 'condition', 'cy', 'customer_id'])
+                ->where('cy', 'active')
+                ->orderBy('container_id', 'desc')
+                ->limit(50);
+
+            $merged = [];
+            foreach ($this->fetchLoloContainersBySubquery($activeSub) as $item) {
+                $merged[$item['container_id']] = $item;
+            }
+            foreach ($this->fetchLoloContainersBySubquery($inactiveSub) as $item) {
+                $merged[$item['container_id']] = $item;
+            }
+
+            $cleanPreloadIds = array_values(array_unique(array_filter(array_map('intval', $preloadContainerIds))));
+            $missingIds = array_values(array_filter($cleanPreloadIds, fn ($id) => !isset($merged[$id])));
+            if (!empty($missingIds)) {
+                $preloadSub = \Illuminate\Support\Facades\DB::table('container')
+                    ->select(['container_id', 'container_number', 'condition', 'cy', 'customer_id'])
+                    ->whereIn('container_id', $missingIds);
+                foreach ($this->fetchLoloContainersBySubquery($preloadSub) as $item) {
+                    $merged[$item['container_id']] = $item;
+                }
+            }
+
+            krsort($merged);
+            $containers = array_values($merged);
+        }
 
         $containerSizes = $this->isDatabaseConnected()
             ? ContainerSize::where('is_active', true)->orderBy('sort_order', 'asc')->get(['container_size_id', 'code', 'name', 'tare_weight', 'tare_weight_ton'])
@@ -10150,7 +10495,7 @@ class SuperController extends Controller
 
             if (!$dbContainer && $allowCreate) {
                 $initialCy = (strtolower(trim((string) ($validated['movement_type'] ?? 'receiving'))) === 'receiving') ? 'active' : 'inactive';
-                $masterCondition = Container::normalizeCondition(null, $validated['status'], $initialCy);
+                $masterCondition = ($initialCy === 'active') ? 'available' : 'depot out';
                 $sizeCode = $idx > 0
                     ? (string) ($validated['extra_size'] ?? $validated['size'] ?? '')
                     : (string) ($validated['size'] ?? '');
@@ -10478,13 +10823,38 @@ class SuperController extends Controller
             }
         }
 
-        $newLoloId = \Illuminate\Support\Facades\DB::transaction(function () use ($insertData, $resolvedIds, $validated, $tonaseFormatted, $sealVal, $extraNormalized) {
+        $logContext = [
+            'source' => 'lolo_store',
+            'lolo_code' => $loloCode,
+            'tanggal' => $tanggal,
+            'tanggal_shift' => $tanggalShift,
+            'jam_in_out' => $timestampJamInOut,
+            'vessel' => $vesselClean,
+            'ro_number' => $roNumber,
+            'do_number' => $doNumber,
+            'komoditi' => $komoditi,
+            'pol' => $polVal,
+            'pod' => $podVal,
+            'shipper' => $shipperVal,
+            'tujuan_kepada' => $tujuanKepadaVal,
+            'tujuan_kota' => $tujuanKotaVal,
+            'nomor_polisi' => $cleanNopol,
+            'tally' => filled($validated['tally'] ?? null) ? trim((string) $validated['tally']) : null,
+            'keterangan' => $keteranganClean,
+            'staff' => $staffName,
+            'tonase' => $tonaseFormatted,
+            'seal' => $sealVal,
+            'extra_normalized' => $extraNormalized,
+        ];
+
+        $newLoloId = \Illuminate\Support\Facades\DB::transaction(function () use ($insertData, $resolvedResult, $resolvedIds, $resolvedNumbers, $validated, $tonaseFormatted, $sealVal, $extraNormalized, $logContext) {
             $id = \Illuminate\Support\Facades\DB::table('container_lolo')->insertGetId($insertData);
             if ($this->schemaHasTable('container_lolo_detail') && !empty($resolvedIds)) {
                 $rows = $this->buildLoloDetailInsertRows((int) $id, $resolvedIds, $validated, $tonaseFormatted, $sealVal, $extraNormalized);
                 \Illuminate\Support\Facades\DB::table('container_lolo_detail')->insert($rows);
             }
             $this->syncLoloContainersStatus($resolvedIds, $validated, $extraNormalized);
+            $this->recordLoloContainerLogs((int) $id, $resolvedResult['containers'], $resolvedIds, $resolvedNumbers, $validated, $logContext);
             return $id;
         });
 
@@ -10500,7 +10870,9 @@ class SuperController extends Controller
         }
 
         $movementType = strtolower(trim((string) ($validated['movement_type'] ?? 'receiving')));
-        $targetCy = $movementType === 'receiving' ? 'active' : 'inactive';
+        $isReceiving = ($movementType === 'receiving');
+        $targetCy = $isReceiving ? 'active' : 'inactive';
+        $targetCondition = $isReceiving ? 'available' : 'depot out';
         $hasCy = $this->schemaHasColumn('container', 'cy');
         $hasCondition = $this->schemaHasColumn('container', 'condition');
         $hasUpdatedAt = $this->schemaHasColumn('container', 'updated_at');
@@ -10514,16 +10886,13 @@ class SuperController extends Controller
             if ($cid <= 0) {
                 continue;
             }
-            $rowStatus = ($idx > 0 && !empty($extraNormalized['status']))
-                ? (string) $extraNormalized['status']
-                : (string) ($validated['status'] ?? 'Empty');
 
             $updates = [];
             if ($hasCy) {
                 $updates['cy'] = $targetCy;
             }
             if ($hasCondition) {
-                $updates['condition'] = Container::normalizeCondition(null, $rowStatus, $targetCy);
+                $updates['condition'] = $targetCondition;
             }
             if ($hasUpdatedAt) {
                 $updates['updated_at'] = now();
@@ -10532,6 +10901,110 @@ class SuperController extends Controller
             \Illuminate\Support\Facades\DB::table('container')
                 ->where('container_id', $cid)
                 ->update($updates);
+        }
+    }
+
+    protected function recordLoloContainerLogs(
+        int $loloId,
+        array $resolvedContainers,
+        array $resolvedIds,
+        array $resolvedNumbers,
+        array $validated,
+        array $context
+    ): void {
+        if (!$this->schemaHasTable('container_logs') || empty($resolvedNumbers)) {
+            return;
+        }
+
+        $movementType = strtolower(trim((string) ($validated['movement_type'] ?? 'receiving')));
+        $customerNames = [];
+        $hasCustomerTable = $this->schemaHasTable('customer');
+
+        foreach (array_values($resolvedNumbers) as $idx => $cNum) {
+            $cId = isset($resolvedIds[$idx])
+                ? (int) $resolvedIds[$idx]
+                : (isset($resolvedContainers[$idx]) ? (int) ($resolvedContainers[$idx]->container_id ?? 0) : null);
+            $cId = $cId ?: null;
+            $dbContainer = $resolvedContainers[$idx] ?? null;
+
+            $rowSize = $idx > 0
+                ? (string) ($validated['extra_size'] ?? $validated['size'] ?? '')
+                : (string) ($validated['size'] ?? '');
+            $rowStatus = $idx > 0
+                ? (string) ($context['extra_normalized']['status'] ?? $validated['extra_status'] ?? $validated['status'] ?? 'Empty')
+                : (string) ($validated['status'] ?? 'Empty');
+            $rowTonase = $idx > 0
+                ? ($context['extra_normalized']['tonase'] ?? null)
+                : ($context['tonase'] ?? null);
+            $rowSeal = $idx > 0
+                ? ($context['extra_normalized']['seal'] ?? null)
+                : ($context['seal'] ?? null);
+
+            $vendorName = filled($context['shipper'] ?? null) ? trim((string) $context['shipper']) : null;
+            if (!$vendorName && $hasCustomerTable && $dbContainer && !empty($dbContainer->customer_id)) {
+                $custId = (int) $dbContainer->customer_id;
+                if (!array_key_exists($custId, $customerNames)) {
+                    $customerNames[$custId] = \Illuminate\Support\Facades\DB::table('customer')
+                        ->where('customer_id', $custId)
+                        ->value('name') ?: null;
+                }
+                $vendorName = $customerNames[$custId];
+            }
+            $vendorName = $vendorName ?: '-';
+
+            $payload = [
+                'container_id' => $cId,
+                'container_number' => $cNum,
+                'tanggal_shift' => $context['tanggal_shift'] ?? null,
+                'tanggal' => $context['tanggal'] ?? null,
+                'jam_in_out' => $context['jam_in_out'] ?? null,
+                'customer_name' => $vendorName,
+                'shipper' => $context['shipper'] ?? null,
+                'tujuan_kepada' => $context['tujuan_kepada'] ?? null,
+                'tujuan_kota' => $context['tujuan_kota'] ?? null,
+                'vessel' => $context['vessel'] ?? '-',
+                'ro_number' => $context['ro_number'] ?? null,
+                'do_number' => $context['do_number'] ?? null,
+                'lolo_code' => $context['lolo_code'] ?? null,
+                'size' => $rowSize !== '' ? $rowSize : null,
+                'status' => $rowStatus,
+                'tonase' => $rowTonase,
+                'seal' => $rowSeal,
+                'nomor_polisi' => $context['nomor_polisi'] ?? null,
+                'keterangan' => $context['keterangan'] ?? null,
+                'staff' => $context['staff'] ?? null,
+                'depot' => 'Cipta Sinergi Sejahtera (CSS)',
+                'extra_data' => [
+                    'source' => $context['source'] ?? 'lolo_store',
+                    'lolo_id' => $loloId,
+                    'lolo_code' => $context['lolo_code'] ?? null,
+                    'movement_type' => $movementType,
+                    'shift' => (string) ($validated['shift'] ?? ''),
+                    'size' => $rowSize !== '' ? $rowSize : null,
+                    'status' => $rowStatus,
+                    'tonase' => $rowTonase,
+                    'seal' => $rowSeal,
+                    'ro_number' => $context['ro_number'] ?? null,
+                    'do_number' => $context['do_number'] ?? null,
+                    'komoditi' => $context['komoditi'] ?? null,
+                    'pol' => $context['pol'] ?? null,
+                    'pod' => $context['pod'] ?? null,
+                    'tujuan_kepada' => $context['tujuan_kepada'] ?? null,
+                    'tujuan_kota' => $context['tujuan_kota'] ?? null,
+                    'nomor_polisi' => $context['nomor_polisi'] ?? null,
+                    'tally' => $context['tally'] ?? null,
+                    'container_slot' => $idx + 1,
+                    'actor_panel' => $this->loloRoutePrefix,
+                ],
+            ];
+
+            if ($movementType === 'delivery') {
+                ContainerLogService::logDelivery($payload, $context['staff'] ?? null);
+            } elseif ($movementType === 'relokasi') {
+                ContainerLogService::logRelokasi($payload, $context['staff'] ?? null);
+            } else {
+                ContainerLogService::logReceiving($payload, $context['staff'] ?? null);
+            }
         }
     }
 
@@ -11615,7 +12088,19 @@ class SuperController extends Controller
             return redirect()->route($this->loloRouteName('index'))->with('error', 'Data LOLO tidak ditemukan.');
         }
 
-        $createResponse = $this->container_lolo_create();
+        $preloadIds = [];
+        if (!empty($record['container_id'])) {
+            $preloadIds[] = (int) $record['container_id'];
+        }
+        if (!empty($record['containers_list']) && is_array($record['containers_list'])) {
+            foreach ($record['containers_list'] as $item) {
+                if (!empty($item['container_id'])) {
+                    $preloadIds[] = (int) $item['container_id'];
+                }
+            }
+        }
+
+        $createResponse = $this->container_lolo_create($preloadIds);
         $reflection = new \ReflectionProperty($createResponse, 'props');
         $reflection->setAccessible(true);
         $props = $reflection->getValue($createResponse);
@@ -11856,7 +12341,32 @@ class SuperController extends Controller
             }
         }
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($id, $updateData, $resolvedIds, $validated, $tonaseFormatted, $sealVal, $extraNormalized) {
+        $staffName = $request->user()?->name ?? ($existing->staff ?? 'Admin Gate');
+        $logContext = [
+            'source' => 'lolo_update',
+            'lolo_code' => $loloCode,
+            'tanggal' => $tanggal,
+            'tanggal_shift' => $tanggalShift,
+            'jam_in_out' => $timestampJamInOut,
+            'vessel' => $vesselClean,
+            'ro_number' => $roNumber,
+            'do_number' => $doNumber,
+            'komoditi' => $komoditi,
+            'pol' => $polVal,
+            'pod' => $podVal,
+            'shipper' => $shipperVal,
+            'tujuan_kepada' => $tujuanKepadaVal,
+            'tujuan_kota' => $tujuanKotaVal,
+            'nomor_polisi' => $cleanNopol,
+            'tally' => filled($validated['tally'] ?? null) ? trim((string) $validated['tally']) : null,
+            'keterangan' => $keteranganClean,
+            'staff' => $staffName,
+            'tonase' => $tonaseFormatted,
+            'seal' => $sealVal,
+            'extra_normalized' => $extraNormalized,
+        ];
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($id, $updateData, $resolvedResult, $resolvedIds, $resolvedNumbers, $validated, $tonaseFormatted, $sealVal, $extraNormalized, $logContext) {
             \Illuminate\Support\Facades\DB::table('container_lolo')
                 ->where('lolo_id', (int) $id)
                 ->update($updateData);
@@ -11870,6 +12380,7 @@ class SuperController extends Controller
             }
 
             $this->syncLoloContainersStatus($resolvedIds, $validated, $extraNormalized);
+            $this->recordLoloContainerLogs((int) $id, $resolvedResult['containers'], $resolvedIds, $resolvedNumbers, $validated, $logContext);
         });
 
         $containerSummary = implode(', ', $resolvedNumbers);

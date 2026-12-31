@@ -640,8 +640,8 @@ export default function ContainerMovementCheck({
                             </div>
 
                             {/* Table */}
-                            <div className="overflow-x-auto border border-secondary-subtle rounded-3">
-                                <table className="w-100 bs-divide-y fs-xs">
+                            <div className="table-responsive border border-secondary-subtle rounded-3">
+                                <table className="w-100 bs-divide-y fs-xs text-nowrap">
                                     <thead className="bg-body-tertiary text-body-secondary fw-bold text-uppercase fs-2xs">
                                         <tr>
                                             <th className="px-3 py-3 text-start w-10">

@@ -217,8 +217,8 @@
         </div>
 
         <!-- Table Responsive Container with Click-to-Sort Headers -->
-        <div class="overflow-x-auto min-h-[320px] position-relative">
-            <table class="w-100 text-start border-collapse fs-xs min-w-[1050px]">
+        <div class="table-responsive min-h-[320px] position-relative">
+            <table class="w-100 text-start border-collapse fs-xs min-w-[1050px] text-nowrap">
                 <thead>
                     <tr class="bg-body-tertiary border-bottom border-secondary-subtle fs-xs fw-semibold text-body-secondary user-select-none">
                         <th scope="col" class="py-3 px-3 w-10 text-center">
@@ -885,8 +885,8 @@
                             </span>
                             <span class="fs-2xs fw-normal text-body-secondary">Otomatis terhubung ke Customer ID #{{ $customer['id'] }}</span>
                         </div>
-                        <div class="p-3 bg-body overflow-x-auto">
-                            <table class="w-100 text-start fs-xs border-collapse">
+                        <div class="p-3 bg-body table-responsive">
+                            <table class="w-100 text-start fs-xs border-collapse text-nowrap">
                                 <thead>
                                     <tr class="fs-2xs text-body-secondary text-uppercase border-bottom border-secondary-subtle pb-1">
                                         <th class="py-1 px-2">Header Kolom Excel</th>

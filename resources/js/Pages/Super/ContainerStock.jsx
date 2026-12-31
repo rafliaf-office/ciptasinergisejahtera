@@ -144,12 +144,65 @@ export default function ContainerStock({
                             <div className="fs-2xs fw-bold text-uppercase text-indigo">Kontainer</div>
                             <h1 className="fs-4 fw-bold text-body mb-0">Daftar Stok Kontainer</h1>
                             <p className="fs-xs text-body-secondary mt-1 mb-0">
-                                Daftar kontainer aktif yang saat ini tersimpan di Container Yard (CY).
+                                Daftar kontainer dengan status CY aktif dan kondisi Available, Stuffing, atau Stripping.
                             </p>
                         </div>
                     </div>
 
-                    <div className="d-flex align-items-center gap-2 align-self-start align-self-sm-center">
+                    <div className="d-flex flex-wrap align-items-center gap-2 align-self-start align-self-sm-center">
+                        <div className="dropdown">
+                            <button
+                                type="button"
+                                id="btnStockImportTemplateDropdown"
+                                data-bs-toggle="dropdown"
+                                aria-expanded="false"
+                                className="btn btn-sm dropdown-toggle d-inline-flex align-items-center gap-2 px-3 py-2 fs-xs fw-semibold text-indigo surface-soft-indigo border border-primary-subtle rounded-3 shadow-sm cursor-pointer"
+                            >
+                                <i className="fa-solid fa-file-import text-indigo" aria-hidden="true"></i>
+                                <span>Import &amp; Template</span>
+                            </button>
+                            <ul
+                                className="dropdown-menu dropdown-menu-end shadow-lg border border-secondary-subtle rounded-3 py-2"
+                                aria-labelledby="btnStockImportTemplateDropdown"
+                                style={{ minWidth: 'min(290px, calc(100dvw - 2rem))' }}
+                            >
+                                <li>
+                                    <h6 className="dropdown-header fs-2xs text-uppercase fw-bold text-body-secondary">
+                                        Import Data Excel
+                                    </h6>
+                                </li>
+                                <li>
+                                    <button
+                                        type="button"
+                                        onClick={() => router.visit('/super/container/stock/import')}
+                                        className="dropdown-item d-flex align-items-center gap-2 py-2 fs-xs fw-medium"
+                                    >
+                                        <i className="fa-solid fa-warehouse text-indigo" style={{ width: '18px', textAlign: 'center' }} aria-hidden="true"></i>
+                                        <span>Import Update Stok Kontainer</span>
+                                    </button>
+                                </li>
+                                <li>
+                                    <hr className="dropdown-divider my-2" />
+                                </li>
+                                <li>
+                                    <h6 className="dropdown-header fs-2xs text-uppercase fw-bold text-body-secondary">
+                                        Unduh Template Excel
+                                    </h6>
+                                </li>
+                                <li>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            window.location.assign('/super/container/stock/import/template');
+                                        }}
+                                        className="dropdown-item d-flex align-items-center gap-2 py-2 fs-xs fw-medium"
+                                    >
+                                        <i className="fa-solid fa-download text-success" style={{ width: '18px', textAlign: 'center' }} aria-hidden="true"></i>
+                                        <span>Unduh Template Excel Stok</span>
+                                    </button>
+                                </li>
+                            </ul>
+                        </div>
                         <span className="badge rounded-pill surface-soft-emerald text-success border border-success-subtle px-3 py-2 fs-xs fw-semibold">
                             <i className="fa-solid fa-circle-check me-1" aria-hidden="true"></i>
                             {formatNumber(records.total)} Unit Aktif
@@ -173,7 +226,7 @@ export default function ContainerStock({
                     />
 
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0 fs-xs">
+                        <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                             <thead className="bg-body-tertiary text-body-secondary border-bottom border-secondary-subtle">
                                 <tr>
                                     <th className="ps-3 py-3">No</th>
@@ -183,12 +236,13 @@ export default function ContainerStock({
                                     <th className="py-3">Grade</th>
                                     <th className="py-3">Kepemilikan</th>
                                     <th className="py-3">MLO</th>
+                                    <th className="py-3">Condition</th>
                                     <th className="pe-3 py-3 text-center">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {loading ? (
-                                    <TableLoadingRow colSpan={8} label="Memuat data stok kontainer..." />
+                                    <TableLoadingRow colSpan={9} label="Memuat data stok kontainer..." />
                                 ) : items.length > 0 ? (
                                     items.map((row, idx) => {
                                         const rowNo = (records.from || 1) + idx;
@@ -230,6 +284,37 @@ export default function ContainerStock({
                                                     <KepemilikanBadge label={categoryLabel} color={row.category_color} />
                                                 </td>
                                                 <td className="text-body">{mloLabel || '-'}</td>
+                                                <td>
+                                                    {(() => {
+                                                        const cond = String(row.condition || '').trim().toLowerCase();
+                                                        if (cond === 'available') {
+                                                            return (
+                                                                <span className="badge rounded-pill surface-soft-emerald text-success border border-success-subtle">
+                                                                    Available
+                                                                </span>
+                                                            );
+                                                        }
+                                                        if (cond === 'stuffing') {
+                                                            return (
+                                                                <span className="badge rounded-pill surface-soft-indigo text-indigo border border-primary-subtle">
+                                                                    Stuffing
+                                                                </span>
+                                                            );
+                                                        }
+                                                        if (cond === 'stripping') {
+                                                            return (
+                                                                <span className="badge rounded-pill surface-soft-amber text-warning border border-warning-subtle">
+                                                                    Stripping
+                                                                </span>
+                                                            );
+                                                        }
+                                                        return (
+                                                            <span className="badge rounded-pill bg-secondary-subtle text-body-secondary border border-secondary-subtle">
+                                                                {row.condition || '-'}
+                                                            </span>
+                                                        );
+                                                    })()}
+                                                </td>
                                                 <td className="pe-3 text-center">
                                                     <div className="d-inline-flex align-items-center gap-1">
                                                         <button
@@ -257,7 +342,7 @@ export default function ContainerStock({
                                     })
                                 ) : (
                                     <tr>
-                                        <td colSpan={8} className="text-center py-4 text-body-secondary">
+                                        <td colSpan={9} className="text-center py-4 text-body-secondary">
                                             Tidak ada stok kontainer aktif ditemukan.
                                         </td>
                                     </tr>

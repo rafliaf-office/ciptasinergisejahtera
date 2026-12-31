@@ -319,8 +319,8 @@ export default function ContainerWashing({
                         </div>
                     </div>
 
-                    <div className="overflow-x-auto">
-                        <table className="w-100 bs-divide-y fs-xs">
+                    <div className="table-responsive">
+                        <table className="w-100 bs-divide-y fs-xs text-nowrap">
                             <thead className="bg-body-tertiary">
                                 <tr>
                                     <th

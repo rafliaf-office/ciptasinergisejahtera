@@ -152,8 +152,8 @@
         </div>
 
         <!-- Master Table -->
-        <div class="overflow-x-auto">
-            <table class="w-100 text-start border-collapse" id="tariffsTable">
+        <div class="table-responsive">
+            <table class="w-100 text-start border-collapse text-nowrap" id="tariffsTable">
                 <thead>
                     <tr class="bg-body-tertiary border-bottom border-secondary-subtle fs-2xs fw-bold text-body-secondary text-uppercase">
                         <th class="py-3 px-3">Kategori Layanan</th>

@@ -10,6 +10,7 @@ use App\Models\ContainerWashing;
 use App\Services\ContainerDetailService;
 use App\Services\ContainerTableService;
 use App\Services\GateApprovalService;
+use App\Services\MaritimeTelemetryService;
 use App\Services\TrashService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -120,6 +121,8 @@ class GateController extends SuperController
             $todayRelokasi = $this->fetchTodayLoloList($todayDate, 'relokasi');
         }
 
+        $maritimeTelemetry = app(MaritimeTelemetryService::class)->getTelemetrySnapshot();
+
         return Inertia::render('Gate/Dashboard', [
             'title' => 'Dashboard Gate | PT. Cipta Sinergi Sejahtera',
             'kpi' => $kpi,
@@ -129,6 +132,7 @@ class GateController extends SuperController
             'todayDelivery' => $todayDelivery,
             'todayRelokasi' => $todayRelokasi,
             'blocks' => $blocks,
+            'maritimeTelemetry' => $maritimeTelemetry,
         ]);
     }
 
@@ -354,6 +358,20 @@ class GateController extends SuperController
         return redirect()
             ->route('gate.container_delivery')
             ->with('success', 'Data Delivery (Gate-Out) berhasil dicatat!');
+    }
+
+    public function containerStock()
+    {
+        return Inertia::render('Gate/ContainerStock', [
+            'title' => 'Stok Kontainer | Admin Gate - Cipta Sinergi Sejahtera',
+            'records' => ContainerTableService::query('', 'active', 10, 1, false, [], ['available', 'stuffing', 'stripping'])['records'],
+            'filterOptions' => ContainerTableService::getFilterOptions(),
+        ]);
+    }
+
+    public function containerStockData(Request $request)
+    {
+        return parent::container_stock_data($request);
     }
 
     public function washing(Request $request)
@@ -678,7 +696,19 @@ class GateController extends SuperController
             return redirect()->route('gate.container_lolo')->with('error', 'Data LOLO tidak ditemukan.');
         }
 
-        $createResponse = $this->container_lolo_create();
+        $preloadIds = [];
+        if (!empty($record['container_id'])) {
+            $preloadIds[] = (int) $record['container_id'];
+        }
+        if (!empty($record['containers_list']) && is_array($record['containers_list'])) {
+            foreach ($record['containers_list'] as $item) {
+                if (!empty($item['container_id'])) {
+                    $preloadIds[] = (int) $item['container_id'];
+                }
+            }
+        }
+
+        $createResponse = $this->container_lolo_create($preloadIds);
         $reflection = new \ReflectionProperty($createResponse, 'props');
         $reflection->setAccessible(true);
         $props = $reflection->getValue($createResponse);

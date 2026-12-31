@@ -589,7 +589,7 @@ export default function ContainerLolo({
                         </div>
 
                         <div className="table-responsive">
-                            <table className="table table-hover align-middle mb-0 fs-xs">
+                            <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                                 <thead className="bg-body-tertiary text-body-secondary border-bottom border-secondary-subtle">
                                     <tr>
                                         <th className="ps-3 py-3">Waktu</th>
@@ -693,8 +693,8 @@ export default function ContainerLolo({
                 <>
                 {/* Filters */}
                 <div className="bg-body rounded-4 border border-secondary-subtle shadow-sm p-3">
-                    <form onSubmit={handleSearchSubmit} className="d-flex flex-wrap flex-xl-nowrap align-items-end gap-2">
-                        <div className="flex-grow-1" style={{ minWidth: '210px' }}>
+                    <form onSubmit={handleSearchSubmit} className="row g-2 align-items-end flex-xl-nowrap">
+                        <div className="col-12 col-xl flex-xl-grow-1" style={{ minWidth: 0 }}>
                             <label className="form-label fs-xs fw-semibold mb-1">Cari Data</label>
                             <div className="input-group input-group-sm">
                                 <span className="input-group-text bg-body-tertiary">
@@ -724,7 +724,7 @@ export default function ContainerLolo({
                                 )}
                             </div>
                         </div>
-                        <div className="flex-shrink-0">
+                        <div className="col-6 col-md-3 col-xl-auto">
                             <label className="form-label fs-xs fw-semibold mb-1">Periode</label>
                             <select
                                 value={month}
@@ -733,7 +733,7 @@ export default function ContainerLolo({
                                     setMonth(val);
                                     visitWithParams({ month: val, page: 1 });
                                 }}
-                                className="form-select form-select-sm w-auto"
+                                className="form-select form-select-sm w-100 w-xl-auto"
                             >
                                 {monthOptions.map((opt) => (
                                     <option key={opt.value} value={opt.value}>
@@ -743,7 +743,7 @@ export default function ContainerLolo({
                                 <option value="all">Semua Bulan</option>
                             </select>
                         </div>
-                        <div className="flex-shrink-0">
+                        <div className="col-6 col-md-3 col-xl-auto">
                             <label className="form-label fs-xs fw-semibold mb-1">Shift</label>
                             <select
                                 value={shift}
@@ -752,7 +752,7 @@ export default function ContainerLolo({
                                     setShift(val);
                                     visitWithParams({ shift: val, page: 1 });
                                 }}
-                                className="form-select form-select-sm w-auto"
+                                className="form-select form-select-sm w-100 w-xl-auto"
                             >
                                 <option value="">Semua Shift</option>
                                 <option value="I (08.00 - 16.00)">I (08.00 - 16.00)</option>
@@ -760,7 +760,7 @@ export default function ContainerLolo({
                                 <option value="III (00.00 - 08.00)">III (00.00 - 08.00)</option>
                             </select>
                         </div>
-                        <div style={{ flex: '0 1 auto', minWidth: '155px' }}>
+                        <div className="col-6 col-md-3 col-xl-auto" style={{ minWidth: 0 }}>
                             <label className="form-label fs-xs fw-semibold mb-1">Petugas</label>
                             <select
                                 value={userId}
@@ -769,7 +769,7 @@ export default function ContainerLolo({
                                     setUserId(val);
                                     visitWithParams({ user_id: val, page: 1 });
                                 }}
-                                className="form-select form-select-sm"
+                                className="form-select form-select-sm w-100 w-xl-auto"
                             >
                                 <option value="">Semua Petugas</option>
                                 {staffOptions.map((u) => (
@@ -779,7 +779,7 @@ export default function ContainerLolo({
                                 ))}
                             </select>
                         </div>
-                        <div className="flex-shrink-0">
+                        <div className="col-6 col-md-3 col-xl-auto">
                             <label className="form-label fs-xs fw-semibold mb-1">Tampil</label>
                             <select
                                 value={perPage}
@@ -788,7 +788,7 @@ export default function ContainerLolo({
                                     setPerPage(val);
                                     visitWithParams({ per_page: val, page: 1 });
                                 }}
-                                className="form-select form-select-sm w-auto"
+                                className="form-select form-select-sm w-100 w-xl-auto"
                             >
                                 <option value={10}>10 baris</option>
                                 <option value={15}>15 baris</option>
@@ -796,11 +796,11 @@ export default function ContainerLolo({
                                 <option value={50}>50 baris</option>
                             </select>
                         </div>
-                        <div className="flex-shrink-0">
+                        <div className="col-12 col-xl-auto">
                             <button
                                 type="button"
                                 onClick={handleResetFilters}
-                                className="btn btn-outline-secondary btn-sm rounded-3 d-inline-flex align-items-center gap-1 px-3 fw-semibold"
+                                className="btn btn-outline-secondary btn-sm rounded-3 d-inline-flex align-items-center justify-content-center gap-1 px-3 fw-semibold w-100 w-xl-auto"
                                 title="Reset Filter ke Awal"
                             >
                                 <i className="fa-solid fa-rotate-left" aria-hidden="true"></i>
@@ -836,7 +836,7 @@ export default function ContainerLolo({
                     ) : (
                         <>
                             <div className="table-responsive">
-                                <table className="table table-hover align-middle mb-0 fs-xs">
+                                <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                                     <thead className="bg-body-tertiary text-body-secondary border-bottom border-secondary-subtle">
                                         <tr>
                                             <th className="ps-3 py-3">No</th>

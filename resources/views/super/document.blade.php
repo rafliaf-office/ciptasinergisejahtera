@@ -353,8 +353,8 @@
 
     <!-- B. TABLE / LIST VIEW -->
     <div id="doc-view-list" class="doc-view-container {{ $viewMode == 'list' ? 'd-block' : 'd-none' }} bg-body rounded-4 border border-secondary-subtle shadow-sm overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="w-100 text-start border-collapse fs-xs">
+        <div class="table-responsive">
+            <table class="w-100 text-start border-collapse fs-xs text-nowrap">
                 <thead>
                     <tr class="border-bottom border-secondary-subtle bg-body-tertiary fs-2xs fw-bold text-body-secondary text-uppercase">
                         <th class="py-3 px-3">Dokumen & Referensi</th>

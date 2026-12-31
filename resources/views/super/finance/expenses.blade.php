@@ -75,8 +75,8 @@
             <span class="fs-xs text-body-secondary">Menampilkan <strong>{{ count($expenses) }}</strong> bukti transaksi pengeluaran</span>
         </div>
 
-        <div class="overflow-x-auto">
-            <table class="w-100 text-start border-collapse">
+        <div class="table-responsive">
+            <table class="w-100 text-start border-collapse text-nowrap">
                 <thead>
                     <tr class="bg-body-tertiary border-bottom border-secondary-subtle fs-2xs fw-bold text-body-secondary text-uppercase">
                         <th class="py-3 px-3">No. Transaksi</th>

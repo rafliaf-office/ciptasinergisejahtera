@@ -159,7 +159,7 @@
 
         <!-- Tabel -->
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 fs-xs">
+            <table class="table table-hover align-middle mb-0 fs-xs text-nowrap">
                 <thead class="bg-body-tertiary text-body-secondary border-bottom border-secondary-subtle">
                     <tr>
                         <th class="ps-3 py-3">No</th>
@@ -519,8 +519,8 @@
                             </span>
                             <span id="mov_chk_issue_badge" class="px-2 py-1 fs-2xs fw-bold rounded-pill surface-soft-rose text-danger"></span>
                         </div>
-                        <div class="max-h-44 overflow-y-auto border-danger-subtle rounded-3 bs-divide-y bg-body">
-                            <table class="w-100 text-start border-collapse fs-2xs">
+                        <div class="table-responsive max-h-44 overflow-y-auto border-danger-subtle rounded-3 bs-divide-y bg-body">
+                            <table class="w-100 text-start border-collapse fs-2xs text-nowrap">
                                 <thead class="surface-soft-rose text-danger sticky-top top-0 fw-bold">
                                     <tr>
                                         <th class="py-2 px-2 border-bottom border-danger-subtle">Baris</th>

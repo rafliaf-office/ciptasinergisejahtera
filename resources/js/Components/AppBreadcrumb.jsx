@@ -164,6 +164,9 @@ export function resolveBreadcrumbs(role = 'super', rawPathname = '', pageProps =
                 { label: gateMloName || 'Detail MLO' },
             ];
         }
+        if (pathname === '/gate/container/stock') {
+            return [root, { label: 'Kontainer' }, { label: 'Stok Kontainer' }];
+        }
         if (pathname === '/gate/container/washing') {
             return [root, { label: 'Kontainer' }, { label: 'Washing Kontainer' }];
         }
@@ -583,6 +586,23 @@ export function resolveBreadcrumbs(role = 'super', rawPathname = '', pageProps =
     }
     if (pathname === '/super/container/stock') {
         return [root, { label: 'Kontainer' }, { label: 'Stok Kontainer' }];
+    }
+    if (pathname === '/super/container/stock/import') {
+        return [
+            root,
+            { label: 'Kontainer' },
+            { label: 'Stok Kontainer', href: '/super/container/stock' },
+            { label: 'Import Update Stok' },
+        ];
+    }
+    if (pathname === '/super/container/stock/import/check') {
+        return [
+            root,
+            { label: 'Kontainer' },
+            { label: 'Stok Kontainer', href: '/super/container/stock' },
+            { label: 'Import Update Stok', href: '/super/container/stock/import' },
+            { label: 'Cek Data & Movement' },
+        ];
     }
     if (pathname === '/super/transaction/lolo') {
         return [root, { label: 'Transaksi' }, { label: 'LOLO' }];

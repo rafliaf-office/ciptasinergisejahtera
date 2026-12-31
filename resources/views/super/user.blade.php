@@ -198,8 +198,8 @@
         </div>
 
         <!-- Table Responsive Container -->
-        <div class="overflow-x-auto">
-            <table class="w-100 bs-divide-y text-start">
+        <div class="table-responsive">
+            <table class="w-100 bs-divide-y text-start text-nowrap">
                 <thead>
                     <tr class="bg-body-tertiary user-select-none">
                         <th scope="col" onclick="userTableEngine.toggleSort('name')" class="py-3 ps-3 pe-3 fs-xs fw-bold text-uppercase text-body-secondary cursor-pointer">

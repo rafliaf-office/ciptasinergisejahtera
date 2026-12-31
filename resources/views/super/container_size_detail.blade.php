@@ -189,8 +189,8 @@
                     </span>
                 </div>
 
-                <div class="rounded-4 border-secondary-subtle overflow-x-auto">
-                    <table class="w-100 text-start fs-xs">
+                <div class="rounded-4 border-secondary-subtle table-responsive">
+                    <table class="w-100 text-start fs-xs text-nowrap">
                         <thead class="bg-body-tertiary text-body-secondary fw-bold text-uppercase fs-2xs">
                             <tr>
                                 <th class="py-3 px-3">No</th>

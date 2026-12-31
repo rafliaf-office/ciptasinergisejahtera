@@ -460,9 +460,9 @@ export default function ContainerDelivery({
                         tabIndex={0}
                         role="region"
                         aria-label="Tabel Riwayat Delivery Kontainer"
-                        className="overflow-x-auto min-h-[320px] position-relative"
+                        className="table-responsive min-h-[320px] position-relative"
                     >
-                        <table className="w-100 text-start border-collapse min-w-[1100px]">
+                        <table className="w-100 text-start border-collapse min-w-[1100px] text-nowrap">
                             <thead className="sticky-top top-0 z-10">
                                 <tr className="bg-body-tertiary border-bottom border-secondary-subtle fs-xs fw-semibold text-body-secondary user-select-none">
                                     <th scope="col" className="py-3 ps-3 pe-2 w-10 text-center">

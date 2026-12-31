@@ -344,8 +344,8 @@
                 <span>Memeriksa ulang data batch secara realtime...</span>
             </div>
         </div>
-        <div class="overflow-x-auto max-h-[65vh]">
-            <table class="w-100 text-start border-collapse fs-xs">
+        <div class="table-responsive max-h-[65vh]">
+            <table class="w-100 text-start border-collapse fs-xs text-nowrap">
                 <thead class="bg-dark text-white sticky-top top-0 z-10 fs-2xs text-uppercase">
                     <tr>
                         <th class="py-3 px-3 text-center w-10">

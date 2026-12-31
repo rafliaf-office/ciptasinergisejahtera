@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import SuperLayout from '../../Layouts/SuperLayout';
+import MaritimeTelemetryPanel from '../../Components/MaritimeTelemetryPanel';
 
 export default function Dashboard({
     title = 'Dashboard | Super Admin - Cipta Sinergi Sejahtera',
@@ -8,6 +9,7 @@ export default function Dashboard({
     totalContainers = 0,
     loloStats = { total: 0, receiving: 0, delivery: 0, relokasi: 0, out: 0 },
     blocksCount = 0,
+    maritimeTelemetry = null,
 }) {
     const { auth } = usePage().props;
     const userName = auth?.user?.name || 'Super Admin';
@@ -23,8 +25,13 @@ export default function Dashboard({
                     </h1>
                 </div>
 
-                {/* 2. 3 KPI Summary Cards */}
-                <div className="d-grid bs-cols-1 bs-md-cols-3 gap-3">
+                {/* 2. Maritime Telemetry Map ("ICON Vessel") */}
+                {maritimeTelemetry && (
+                    <MaritimeTelemetryPanel initialData={maritimeTelemetry} />
+                )}
+
+                {/* 3. 3 KPI Summary Cards */}
+                <div className="d-grid bs-cols-1 bs-sm-cols-2 bs-lg-cols-3 gap-3">
                     {/* Card 1: Total Kontainer */}
                     <Link
                         href="/super/master-data/container"

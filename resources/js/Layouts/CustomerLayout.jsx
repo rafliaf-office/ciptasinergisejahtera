@@ -3,9 +3,11 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import AuthLoadingOverlay from '../Components/AuthLoadingOverlay';
 import FlashAlerts from '../Components/FlashAlerts';
 import FilePreviewModal from '../Components/FilePreviewModal';
+import FullscreenToggleButton from '../Components/FullscreenToggleButton';
+import { performLogout } from '../utils/authSession';
 
 export default function CustomerLayout({ title, children }) {
-    const { auth, current_url } = usePage().props;
+    const { auth, csrf_token, current_url } = usePage().props;
     const pathname = (current_url || (typeof window !== 'undefined' ? window.location.pathname : '/customer/dashboard')).split('?')[0];
 
     const [isCollapsed, setIsCollapsed] = useState(() => {
@@ -22,12 +24,57 @@ export default function CustomerLayout({ title, children }) {
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
     const [profileOpen, setProfileOpen] = useState(false);
     const [loggingOut, setLoggingOut] = useState(false);
+    const profileWrapperRef = React.useRef(null);
+
+    useEffect(() => {
+        setMobileDrawerOpen(false);
+        setProfileOpen(false);
+    }, [pathname]);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+        const mq = window.matchMedia('(min-width: 992px)');
+        const onMediaChange = (e) => {
+            if (e.matches) {
+                setMobileDrawerOpen(false);
+            }
+        };
+        const onKey = (e) => {
+            if (e.key === 'Escape') {
+                setMobileDrawerOpen(false);
+            }
+        };
+        mq.addEventListener?.('change', onMediaChange);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            mq.removeEventListener?.('change', onMediaChange);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!profileOpen) return undefined;
+        const onClickOutside = (e) => {
+            if (profileWrapperRef.current && !profileWrapperRef.current.contains(e.target)) {
+                setProfileOpen(false);
+            }
+        };
+        const onKey = (e) => {
+            if (e.key === 'Escape') setProfileOpen(false);
+        };
+        document.addEventListener('mousedown', onClickOutside);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onClickOutside);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [profileOpen]);
 
     const handleLogout = (e) => {
         e.preventDefault();
         setProfileOpen(false);
         setLoggingOut(true);
-        window.location.href = '/logout';
+        performLogout(csrf_token);
     };
     const [flyoutOpen, setFlyoutOpen] = useState(false);
     const flyoutTimerRef = React.useRef(null);
@@ -95,14 +142,13 @@ export default function CustomerLayout({ title, children }) {
                     <div
                         data-sidebar-backdrop="true"
                         onClick={() => setMobileDrawerOpen(false)}
-                        className="position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-50 d-md-none"
-                        style={{ zIndex: 110 }}
+                        className="d-lg-none app-sidebar-backdrop"
                     ></div>
                 )}
 
                 <aside
                     id="sidebar"
-                    className={`app-sidebar ${isCollapsed ? 'collapsed px-md-2 py-3' : 'p-3'} ${
+                    className={`app-sidebar ${isCollapsed ? 'collapsed px-lg-2 py-3' : 'p-3'} ${
                         mobileDrawerOpen ? 'mobile-open p-3' : ''
                     }`}
                 >
@@ -110,7 +156,7 @@ export default function CustomerLayout({ title, children }) {
                         {/* Header */}
                         <div
                             className={`d-flex align-items-center justify-content-between ${
-                                isCollapsed ? 'flex-md-column justify-content-md-center gap-md-2 px-2 px-md-0' : 'px-2'
+                                isCollapsed ? 'flex-lg-column justify-content-lg-center gap-lg-2 px-2 px-lg-0' : 'px-2'
                             } py-2 mb-3`}
                         >
                             <Link
@@ -132,7 +178,7 @@ export default function CustomerLayout({ title, children }) {
                                 />
                                 <span
                                     className={`fw-bold fs-5 text-body text-nowrap ${
-                                        isCollapsed ? 'd-md-none' : ''
+                                        isCollapsed ? 'd-lg-none' : ''
                                     }`}
                                 >
                                     Depo
@@ -143,7 +189,7 @@ export default function CustomerLayout({ title, children }) {
                                 <button
                                     type="button"
                                     onClick={() => setIsCollapsed((c) => !c)}
-                                    className="btn btn-sm btn-outline-secondary border-0 d-none d-md-inline-flex align-items-center justify-content-center p-0 cursor-pointer"
+                                    className="btn btn-sm btn-outline-secondary border-0 d-none d-lg-inline-flex align-items-center justify-content-center p-0 cursor-pointer"
                                     style={{ width: '2rem', height: '2rem' }}
                                     title="Minimize / Expand Sidebar"
                                     aria-label="Minimize atau Expand Sidebar"
@@ -158,7 +204,7 @@ export default function CustomerLayout({ title, children }) {
                                 <button
                                     type="button"
                                     onClick={() => setMobileDrawerOpen(false)}
-                                    className="btn btn-sm btn-outline-secondary border-0 d-md-none p-1"
+                                    className="btn btn-sm btn-outline-secondary border-0 d-lg-none p-1"
                                     aria-label="Tutup Menu"
                                 >
                                     <i className="fa-solid fa-xmark fs-5" aria-hidden="true"></i>
@@ -170,7 +216,7 @@ export default function CustomerLayout({ title, children }) {
                         <nav
                             aria-label="Navigasi Portal Pelanggan"
                             className={`d-flex flex-column gap-1 flex-grow-1 ${
-                                isCollapsed ? 'overflow-visible' : 'overflow-y-auto overflow-x-hidden'
+                                isCollapsed && !mobileDrawerOpen ? 'overflow-visible' : 'overflow-y-auto overflow-x-hidden'
                             } pe-1`}
                         >
                             {/* Dashboard */}
@@ -179,11 +225,11 @@ export default function CustomerLayout({ title, children }) {
                                     href="/customer/dashboard"
                                     aria-current={pathname === '/customer/dashboard' ? 'page' : undefined}
                                     className={`app-nav-link ${
-                                        isCollapsed ? 'justify-content-md-center px-md-0' : ''
+                                        isCollapsed ? 'justify-content-lg-center px-lg-0' : ''
                                     } ${pathname === '/customer/dashboard' ? 'active' : ''}`}
                                 >
                                     <i className="fa-solid fa-house fs-6 text-center flex-shrink-0" style={{ width: '1.5rem' }} aria-hidden="true"></i>
-                                    <span className={`text-truncate ${isCollapsed ? 'd-md-none' : ''}`}>Dashboard</span>
+                                    <span className={`text-truncate ${isCollapsed ? 'd-lg-none' : ''}`}>Dashboard</span>
                                 </Link>
                             </div>
 
@@ -195,29 +241,29 @@ export default function CustomerLayout({ title, children }) {
                             >
                                 <button
                                     type="button"
-                                    aria-expanded={!isCollapsed ? containerOpen : flyoutOpen}
+                                    aria-expanded={!(isCollapsed && !mobileDrawerOpen) ? containerOpen : flyoutOpen}
                                     aria-controls="customer-container-submenu"
                                     onClick={() => {
-                                        if (isCollapsed) setFlyoutOpen((o) => !o);
+                                        if (isCollapsed && !mobileDrawerOpen) setFlyoutOpen((o) => !o);
                                         else setContainerOpen((o) => !o);
                                     }}
                                     className={`app-nav-link w-100 border-0 bg-transparent cursor-pointer ${
-                                        isCollapsed ? 'justify-content-md-center px-md-0' : 'justify-content-between'
+                                        isCollapsed ? 'justify-content-between justify-content-lg-center px-lg-0' : 'justify-content-between'
                                     } ${isContainerSection ? 'active' : ''}`}
                                 >
                                     <div
-                                        className={`d-flex align-items-center ${isCollapsed ? 'justify-content-md-center' : 'gap-3'}`}
+                                        className={`d-flex align-items-center ${isCollapsed ? 'gap-3 gap-lg-0 justify-content-lg-center' : 'gap-3'}`}
                                         style={{ minWidth: 0 }}
                                     >
                                         <i className="fa-solid fa-boxes-stacked fs-6 text-center flex-shrink-0" style={{ width: '1.5rem' }} aria-hidden="true"></i>
                                         {(!isCollapsed || mobileDrawerOpen) && (
-                                            <span className={`text-truncate ${isCollapsed ? 'd-md-none' : ''}`}>Container</span>
+                                            <span className={`text-truncate ${isCollapsed ? 'd-lg-none' : ''}`}>Container</span>
                                         )}
                                     </div>
                                     {(!isCollapsed || mobileDrawerOpen) && (
                                         <i
                                             className={`fa-solid fa-chevron-down fs-xs text-body-secondary ${
-                                                isCollapsed ? 'd-md-none' : ''
+                                                isCollapsed ? 'd-lg-none' : ''
                                             } ${containerOpen ? 'text-primary' : ''}`}
                                             style={{
                                                 transition: 'transform 0.2s ease',
@@ -228,8 +274,8 @@ export default function CustomerLayout({ title, children }) {
                                     )}
                                 </button>
 
-                                {!isCollapsed && containerOpen && (
-                                    <div id="customer-container-submenu" className="d-flex flex-column gap-1 ps-3 pe-1 pt-1">
+                                {!(isCollapsed && !mobileDrawerOpen) && containerOpen && (
+                                    <div id="customer-container-submenu" className={`d-flex flex-column gap-1 ps-3 pe-1 pt-1 ${isCollapsed ? 'd-lg-none' : ''}`}>
                                         {containerItems.map((sub) => (
                                             <Link
                                                 key={sub.href}
@@ -246,7 +292,7 @@ export default function CustomerLayout({ title, children }) {
 
                                 {isCollapsed && (
                                     <div
-                                        className={`d-none d-md-block app-flyout ${
+                                        className={`d-none d-lg-block app-flyout ${
                                             flyoutOpen ? 'opacity-100' : 'opacity-0'
                                         }`}
                                         style={{
@@ -283,11 +329,11 @@ export default function CustomerLayout({ title, children }) {
                                     aria-current={pathname.startsWith('/customer/profile') ? 'page' : undefined}
                                     title="Pengaturan Profil"
                                     className={`app-nav-link ${
-                                        isCollapsed ? 'justify-content-md-center px-md-0' : ''
+                                        isCollapsed ? 'justify-content-lg-center px-lg-0' : ''
                                     } ${pathname.startsWith('/customer/profile') ? 'active' : ''}`}
                                 >
                                     <i className="fa-solid fa-user-gear fs-6 text-center flex-shrink-0" style={{ width: '1.5rem' }} aria-hidden="true"></i>
-                                    <span className={`text-truncate ${isCollapsed ? 'd-md-none' : ''}`}>Pengaturan</span>
+                                    <span className={`text-truncate ${isCollapsed ? 'd-lg-none' : ''}`}>Pengaturan</span>
                                 </Link>
                             </div>
                         </div>
@@ -296,26 +342,49 @@ export default function CustomerLayout({ title, children }) {
 
                 {/* Main Content */}
                 <div className="flex-grow-1 d-flex flex-column bg-body" style={{ minWidth: 0 }}>
-                    <header className="app-topbar d-flex align-items-center justify-content-between px-3 px-md-4 gap-3">
-                        <button
-                            type="button"
-                            onClick={() => setMobileDrawerOpen(true)}
-                            className="btn btn-sm btn-outline-secondary border-0 d-md-none p-2"
-                            aria-label="Buka Menu"
-                        >
-                            <i className="fa-solid fa-bars fs-4" aria-hidden="true"></i>
-                        </button>
-                        <div className="d-flex flex-grow-1 align-items-center gap-2 text-body-secondary" style={{ maxWidth: '28rem' }}>
-                            <i className="fa-solid fa-magnifying-glass fs-sm" aria-hidden="true"></i>
-                            <input autoComplete="off"
-                                type="search"
-                                placeholder="Search..."
-                                aria-label="Cari di portal pelanggan"
-                                className="form-control form-control-sm border-0 shadow-none bg-transparent text-body"
-                            />
+                    <header className="app-topbar d-flex align-items-center justify-content-between px-2 px-sm-3 px-lg-4 gap-2 gap-md-3">
+                        <div className="d-flex align-items-center gap-2 gap-md-3 flex-grow-1" style={{ minWidth: 0 }}>
+                            <button
+                                type="button"
+                                onClick={() => setMobileDrawerOpen(true)}
+                                aria-expanded={mobileDrawerOpen}
+                                aria-controls="sidebar"
+                                className="btn btn-sm btn-outline-secondary border-0 d-lg-none p-2 flex-shrink-0"
+                                aria-label="Buka Menu"
+                            >
+                                <i className="fa-solid fa-bars fs-5" aria-hidden="true"></i>
+                            </button>
+                            <Link
+                                href="/customer/dashboard"
+                                className="d-flex d-lg-none align-items-center gap-2 text-decoration-none flex-shrink-0"
+                                title="Depo"
+                            >
+                                <img
+                                    src="/images/your-company-logo.png"
+                                    alt="CSS"
+                                    className="logo-light object-fit-contain"
+                                    style={{ width: '1.75rem', height: '1.75rem' }}
+                                />
+                                <img
+                                    src="/images/your-company-logo-white.png"
+                                    alt="CSS"
+                                    className="logo-dark object-fit-contain"
+                                    style={{ width: '1.75rem', height: '1.75rem' }}
+                                />
+                                <span className="fw-bold fs-6 text-body d-none d-sm-inline">Depo</span>
+                            </Link>
+                            <div className="d-none d-sm-flex flex-grow-1 align-items-center gap-2 text-body-secondary" style={{ maxWidth: '24rem', minWidth: 0 }}>
+                                <i className="fa-solid fa-magnifying-glass fs-sm flex-shrink-0" aria-hidden="true"></i>
+                                <input autoComplete="off"
+                                    type="search"
+                                    placeholder="Search..."
+                                    aria-label="Cari di portal pelanggan"
+                                    className="form-control form-control-sm border-0 shadow-none bg-transparent text-body w-100"
+                                />
+                            </div>
                         </div>
-                        <div className="d-flex align-items-center gap-2 gap-md-3 flex-shrink-0">
-                            <span className="d-none d-sm-inline-flex align-items-center gap-1 badge rounded-pill badge-soft-indigo fs-2xs fw-bold px-2 py-1">
+                        <div className="d-flex align-items-center gap-1 gap-sm-2 gap-md-3 flex-shrink-0">
+                            <span className="d-none d-xl-inline-flex align-items-center gap-1 badge rounded-pill badge-soft-indigo fs-2xs fw-bold px-2 py-1">
                                 <i className="fa-brands fa-react animate-spin" style={{ animationDuration: '8s' }} aria-hidden="true"></i>
                                 <span>React 19 + Inertia</span>
                             </span>
@@ -340,9 +409,11 @@ export default function CustomerLayout({ title, children }) {
                                 </span>
                             </button>
 
-                            <div className="vr my-auto" style={{ height: '1.5rem' }}></div>
+                            <FullscreenToggleButton />
 
-                            <div className="position-relative">
+                            <div className="d-none d-sm-block vr my-auto" style={{ height: '1.5rem' }}></div>
+
+                            <div className="position-relative" ref={profileWrapperRef}>
                                 <button
                                     type="button"
                                     aria-expanded={profileOpen}
@@ -369,9 +440,8 @@ export default function CustomerLayout({ title, children }) {
                                 </button>
                                 {profileOpen && (
                                     <div
-                                        onMouseLeave={() => setProfileOpen(false)}
                                         className="dropdown-menu show position-absolute end-0 mt-2 p-2 rounded-3 shadow-lg border"
-                                        style={{ minWidth: '12rem', zIndex: 1050 }}
+                                        style={{ minWidth: '12rem', maxWidth: 'calc(100dvw - 1.5rem)', zIndex: 1060 }}
                                     >
                                         <Link
                                             href="/customer/profile"
@@ -402,9 +472,20 @@ export default function CustomerLayout({ title, children }) {
                         </div>
                     </header>
 
-                    <main className="flex-grow-1 p-3 p-md-4 overflow-y-auto bg-body-tertiary">
+                    <main className="flex-grow-1 p-3 p-md-4 bg-body-tertiary position-relative" style={{ zIndex: 2 }}>
                         {children}
                     </main>
+
+                    <footer
+                        className="px-3 px-md-4 py-3 border-top border-secondary-subtle bg-body fs-xs text-body-secondary d-flex flex-column flex-sm-row align-items-center justify-content-between gap-2 position-relative"
+                        style={{ zIndex: 1 }}
+                    >
+                        <span>
+                            &copy; {new Date().getFullYear()}{' '}
+                            <strong className="text-body">PT. Cipta Sinergi Sejahtera</strong>. All rights reserved.
+                        </span>
+                        <span>Depo &amp; Warehouse Management System</span>
+                    </footer>
                 </div>
             </div>
             <AuthLoadingOverlay show={loggingOut} label="Sedang keluar..." />

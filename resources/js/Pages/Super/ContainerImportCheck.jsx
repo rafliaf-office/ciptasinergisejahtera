@@ -731,7 +731,7 @@ export default function ContainerImportCheck({
 
                     {/* Table */}
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0 fs-xs">
+                        <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                             <thead className="bg-body-tertiary">
                                 <tr>
                                     <th className="py-3 ps-3 text-center" style={{ width: '40px' }}>

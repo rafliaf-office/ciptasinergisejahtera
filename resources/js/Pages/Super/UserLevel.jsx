@@ -114,8 +114,8 @@ export default function UserLevel({
                         </div>
                     </div>
 
-                    <div className="overflow-x-auto">
-                        <table className="w-100 text-start fs-xs text-body-secondary">
+                    <div className="table-responsive">
+                        <table className="w-100 text-start fs-xs text-body-secondary text-nowrap">
                             <thead className="bg-body-tertiary text-body-secondary fw-semibold text-uppercase border-bottom border-secondary-subtle">
                                 <tr>
                                     <th className="px-3 py-3 w-14 text-center">No</th>

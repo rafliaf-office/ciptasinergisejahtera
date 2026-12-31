@@ -218,7 +218,7 @@ export default function ContainerFilteredList({
                     </div>
 
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0 fs-xs">
+                        <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                             <thead className="bg-body-tertiary text-body-secondary border-bottom border-secondary-subtle">
                                 <tr>
                                     <th className="ps-3 py-3" style={{ width: '60px' }}>No</th>

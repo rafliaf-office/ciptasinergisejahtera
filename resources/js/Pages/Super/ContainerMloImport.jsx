@@ -136,7 +136,7 @@ export default function ContainerMloImport({
                                         Format 2 Kolom Excel Update Kontainer MLO:
                                     </div>
                                     <div className="table-responsive">
-                                        <table className="table table-bordered table-sm mb-2 small bg-body">
+                                        <table className="table table-bordered table-sm mb-2 small bg-body text-nowrap">
                                             <thead>
                                                 <tr style={{ backgroundColor: '#4F46E5', color: '#FFFFFF' }}>
                                                     <th className="fw-semibold text-nowrap text-center">MLO</th>
@@ -269,7 +269,7 @@ export default function ContainerMloImport({
                                     </div>
                                 ) : (
                                     <div className="table-responsive" style={{ maxHeight: 360 }}>
-                                        <table className="table table-sm table-hover align-middle mb-0 fs-xs">
+                                        <table className="table table-sm table-hover align-middle mb-0 fs-xs text-nowrap">
                                             <thead className="bg-body-tertiary sticky-top">
                                                 <tr>
                                                     <th>ID</th>

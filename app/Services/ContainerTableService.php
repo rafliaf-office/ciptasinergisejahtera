@@ -114,7 +114,8 @@ class ContainerTableService
         int $perPage,
         int $page,
         bool $includeCounts = false,
-        array $filters = []
+        array $filters = [],
+        array $conditions = []
     ): array {
         $empty = [
             'records' => [
@@ -181,11 +182,20 @@ class ContainerTableService
         $hasMloFilter = $hasMlo && $mloId > 0;
         $hasDetailFilters = $hasDetail && ($hasOwnershipFilter || $hasGradeFilter || $hasCategoryFilter || $hasMloFilter);
 
+        $normalizedConditions = array_values(array_unique(array_filter(array_map(
+            static fn ($v) => strtolower(trim((string) $v)),
+            $conditions
+        ))));
+        $hasConditionFilter = !empty($normalizedConditions) && Schema::hasColumn('container', 'condition');
+
         if ($search === '' && !$hasDetailFilters) {
-            // Fast Path A: filter hanya pada tabel container (cy / customer_id)
+            // Fast Path A: filter hanya pada tabel container (cy / condition / customer_id)
             $base = DB::table('container');
             if ($cyFilter !== '') {
                 $base->where('cy', $cyFilter);
+            }
+            if ($hasConditionFilter) {
+                $base->whereIn('condition', $normalizedConditions);
             }
             if ($customerId > 0) {
                 $base->where('customer_id', $customerId);
@@ -209,7 +219,7 @@ class ContainerTableService
 
             $from = ($total > 0 && !empty($pageContainerIds)) ? $offset + 1 : 0;
             $to = ($total > 0 && !empty($pageContainerIds)) ? $offset + count($pageContainerIds) : 0;
-        } elseif ($search === '' && $cyFilter === '' && $customerId === 0 && $hasDetailFilters) {
+        } elseif ($search === '' && $cyFilter === '' && !$hasConditionFilter && $customerId === 0 && $hasDetailFilters) {
             // Fast Path B: filter hanya pada FK terindeks container_detail (1:1 dengan container)
             $base = DB::table('container_detail');
             if ($hasOwnershipFilter) {
@@ -249,6 +259,9 @@ class ContainerTableService
 
             if ($cyFilter !== '') {
                 $q->where('c.cy', $cyFilter);
+            }
+            if ($hasConditionFilter) {
+                $q->whereIn('c.condition', $normalizedConditions);
             }
             if ($customerId > 0) {
                 $q->where('c.customer_id', $customerId);

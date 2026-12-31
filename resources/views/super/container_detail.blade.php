@@ -228,8 +228,8 @@
         </div>
 
         {{-- Tabel Log Kontainer --}}
-        <div class="overflow-x-auto -mx-5 mx-sm-0">
-            <table class="w-100 text-start border-collapse fs-xs">
+        <div class="table-responsive -mx-5 mx-sm-0">
+            <table class="w-100 text-start border-collapse fs-xs text-nowrap">
                 <thead>
                     <tr class="border border-y border-secondary-subtle text-body-secondary fw-semibold bg-body-tertiary">
                         <th class="py-2 px-3 w-12 text-center">No</th>

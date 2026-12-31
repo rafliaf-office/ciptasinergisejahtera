@@ -339,10 +339,11 @@ class ContainerLogService
         $cId = is_array($receiving) ? ($receiving['container_id'] ?? null) : ($receiving->container_id ?? null);
         $depot = is_array($receiving) ? ($receiving['depot'] ?? ($receiving['yard'] ?? 'Cipta Sinergi Sejahtera (CSS)')) : ($receiving->depot ?? 'Cipta Sinergi Sejahtera (CSS)');
         $vendor = is_array($receiving)
-            ? ($receiving['customer_name'] ?? ($receiving['customer'] ?? '-'))
-            : ($receiving->customer_name ?? ($receiving->customer->name ?? '-'));
+            ? ($receiving['customer_name'] ?? ($receiving['shipper'] ?? ($receiving['customer'] ?? '-')))
+            : ($receiving->customer_name ?? ($receiving->shipper ?? ($receiving->customer->name ?? '-')));
         $voyage = is_array($receiving) ? ($receiving['vessel'] ?? '-') : ($receiving->vessel ?? '-');
         $noRelease = is_array($receiving) ? ($receiving['ro_number'] ?? '-') : ($receiving->ro_number ?? '-');
+        $extraData = is_array($receiving) ? ($receiving['extra_data'] ?? null) : null;
 
         $rawKet = is_array($receiving) ? ($receiving['keterangan'] ?? null) : ($receiving->keterangan ?? null);
         $blok = is_array($receiving) ? ($receiving['block'] ?? ($receiving['blok'] ?? null)) : ($receiving->block ?? ($receiving->blok ?? null));
@@ -385,7 +386,7 @@ class ContainerLogService
             ->first();
 
         if ($existing) {
-            $existing->update([
+            $updatePayload = [
                 'container_id' => $cId ?? $existing->container_id,
                 'tanggal' => $tanggal,
                 'status' => 'Masuk Pelabuhan',
@@ -395,7 +396,11 @@ class ContainerLogService
                 'vendor' => $vendor ?: '-',
                 'voyage' => $voyage ?: '-',
                 'no_release' => $noRelease ?: '-',
-            ]);
+            ];
+            if ($extraData !== null) {
+                $updatePayload['extra_data'] = $extraData;
+            }
+            $existing->update($updatePayload);
             self::syncTracking($cNum, $prefix, 'Masuk Pelabuhan', $catatan, $depot ?: 'Cipta Sinergi Sejahtera (CSS)', $voyage ?: '-', $resolvedUser, $tanggal, $cId);
             return $existing;
         }
@@ -413,6 +418,7 @@ class ContainerLogService
             'voyage' => $voyage ?: '-',
             'no_release' => $noRelease ?: '-',
             'activity_type' => 'receiving',
+            'extra_data' => $extraData,
             'sync_tracking' => true,
         ]);
     }
@@ -430,10 +436,11 @@ class ContainerLogService
         $cId = is_array($delivery) ? ($delivery['container_id'] ?? null) : ($delivery->container_id ?? null);
         $depot = is_array($delivery) ? ($delivery['depot'] ?? ($delivery['yard'] ?? 'Cipta Sinergi Sejahtera (CSS)')) : ($delivery->depot ?? 'Cipta Sinergi Sejahtera (CSS)');
         $vendor = is_array($delivery)
-            ? ($delivery['customer_name'] ?? ($delivery['customer'] ?? '-'))
-            : ($delivery->customer_name ?? ($delivery->customer->name ?? '-'));
+            ? ($delivery['customer_name'] ?? ($delivery['shipper'] ?? ($delivery['customer'] ?? '-')))
+            : ($delivery->customer_name ?? ($delivery->shipper ?? ($delivery->customer->name ?? '-')));
         $voyage = is_array($delivery) ? ($delivery['vessel'] ?? '-') : ($delivery->vessel ?? '-');
         $noRelease = is_array($delivery) ? ($delivery['do_number'] ?? ($delivery['ro_number'] ?? '-')) : ($delivery->do_number ?? ($delivery->ro_number ?? '-'));
+        $extraData = is_array($delivery) ? ($delivery['extra_data'] ?? null) : null;
 
         $rawKet = is_array($delivery) ? ($delivery['keterangan'] ?? null) : ($delivery->keterangan ?? null);
         $nopol = is_array($delivery) ? ($delivery['nomor_polisi'] ?? ($delivery['no_polisi'] ?? null)) : ($delivery->nomor_polisi ?? ($delivery->no_polisi ?? null));
@@ -473,7 +480,7 @@ class ContainerLogService
             ->first();
 
         if ($existing) {
-            $existing->update([
+            $updatePayload = [
                 'container_id' => $cId ?? $existing->container_id,
                 'tanggal' => $tanggal,
                 'status' => 'Depot Out',
@@ -483,7 +490,11 @@ class ContainerLogService
                 'vendor' => $vendor ?: '-',
                 'voyage' => $voyage ?: '-',
                 'no_release' => $noRelease ?: '-',
-            ]);
+            ];
+            if ($extraData !== null) {
+                $updatePayload['extra_data'] = $extraData;
+            }
+            $existing->update($updatePayload);
             self::syncTracking($cNum, $prefix, 'Depot Out', $catatan, $depot ?: 'Cipta Sinergi Sejahtera (CSS)', $voyage ?: '-', $resolvedUser, $tanggal, $cId);
             return $existing;
         }
@@ -501,6 +512,112 @@ class ContainerLogService
             'voyage' => $voyage ?: '-',
             'no_release' => $noRelease ?: '-',
             'activity_type' => 'delivery',
+            'extra_data' => $extraData,
+            'sync_tracking' => true,
+        ]);
+    }
+
+    /**
+     * Log Relokasi (Gate Out / Relokasi ke tujuan lain).
+     */
+    public static function logRelokasi($relokasi, ?string $user = null): ?ContainerLog
+    {
+        $cNum = strtoupper(trim((string)(is_array($relokasi) ? ($relokasi['container_number'] ?? '') : ($relokasi->container_number ?? ''))));
+        if (empty($cNum)) {
+            return null;
+        }
+
+        $cId = is_array($relokasi) ? ($relokasi['container_id'] ?? null) : ($relokasi->container_id ?? null);
+        $depot = is_array($relokasi) ? ($relokasi['depot'] ?? ($relokasi['yard'] ?? 'Cipta Sinergi Sejahtera (CSS)')) : ($relokasi->depot ?? 'Cipta Sinergi Sejahtera (CSS)');
+        $tujuanKepada = is_array($relokasi) ? ($relokasi['tujuan_kepada'] ?? null) : ($relokasi->tujuan_kepada ?? null);
+        $tujuanKota = is_array($relokasi) ? ($relokasi['tujuan_kota'] ?? null) : ($relokasi->tujuan_kota ?? null);
+        $vendor = is_array($relokasi)
+            ? ($relokasi['tujuan_kepada'] ?? ($relokasi['shipper'] ?? ($relokasi['customer_name'] ?? ($relokasi['customer'] ?? '-'))))
+            : ($relokasi->tujuan_kepada ?? ($relokasi->shipper ?? ($relokasi->customer_name ?? ($relokasi->customer->name ?? '-'))));
+        $voyage = is_array($relokasi) ? ($relokasi['vessel'] ?? '-') : ($relokasi->vessel ?? '-');
+        $noRelease = is_array($relokasi)
+            ? ($relokasi['do_number'] ?? ($relokasi['ro_number'] ?? ($relokasi['lolo_code'] ?? '-')))
+            : ($relokasi->do_number ?? ($relokasi->ro_number ?? ($relokasi->lolo_code ?? '-')));
+        $extraData = is_array($relokasi) ? ($relokasi['extra_data'] ?? null) : null;
+
+        $rawKet = is_array($relokasi) ? ($relokasi['keterangan'] ?? null) : ($relokasi->keterangan ?? null);
+        $nopol = is_array($relokasi) ? ($relokasi['nomor_polisi'] ?? ($relokasi['no_polisi'] ?? null)) : ($relokasi->nomor_polisi ?? ($relokasi->no_polisi ?? null));
+        $seal = is_array($relokasi) ? ($relokasi['seal'] ?? ($relokasi['no_seal'] ?? null)) : ($relokasi->seal ?? ($relokasi->no_seal ?? null));
+        $size = is_array($relokasi) ? ($relokasi['size'] ?? null) : ($relokasi->size ?? null);
+        $statusMuatan = is_array($relokasi) ? ($relokasi['status'] ?? null) : ($relokasi->status ?? null);
+
+        if (!empty($rawKet) && trim((string)$rawKet) !== '-' && trim((string)$rawKet) !== 'Import data transaksi kontainer') {
+            $catatan = trim((string)$rawKet);
+        } else {
+            $parts = ['Gate-Out Relokasi dari Depo CSS'];
+            if (!empty($size) || !empty($statusMuatan)) {
+                $sizeStr = $size ? (str_contains(strtolower((string)$size), 'ft') ? $size : "{$size}ft") : '';
+                $parts[] = '(' . trim($sizeStr . ' ' . ($statusMuatan ?? '')) . ')';
+            }
+            $kepadaClean = (!empty($tujuanKepada) && trim((string)$tujuanKepada) !== '-') ? trim((string)$tujuanKepada) : '';
+            $kotaClean = (!empty($tujuanKota) && trim((string)$tujuanKota) !== '-') ? trim((string)$tujuanKota) : '';
+            if ($kepadaClean !== '' || $kotaClean !== '') {
+                $tujuanText = trim($kepadaClean . ($kotaClean !== '' ? " ({$kotaClean})" : ''));
+                $parts[] = "Tujuan: {$tujuanText}";
+            }
+            if (!empty($nopol) && $nopol !== '-') {
+                $parts[] = "Nopol: {$nopol}";
+            }
+            if (!empty($seal) && $seal !== '-') {
+                $parts[] = "Seal: {$seal}";
+            }
+            $catatan = implode(' • ', $parts);
+        }
+
+        $tanggal = self::resolveMovementDateTime($relokasi);
+        $staff = is_array($relokasi) ? ($relokasi['staff'] ?? null) : ($relokasi->staff ?? null);
+        $resolvedUser = self::currentUser($user ?: $staff);
+        $prefix = self::extractPrefix($cNum);
+
+        // Avoid duplicate relokasi log for same container on the same timestamp or same date
+        $existing = ContainerLog::where('container_number', $cNum)
+            ->where('activity_type', 'relocate')
+            ->where('status', 'On Relocated')
+            ->where(function ($q) use ($tanggal) {
+                $q->where('tanggal', $tanggal->format('Y-m-d H:i:s'))
+                  ->orWhereDate('tanggal', $tanggal->format('Y-m-d'));
+            })
+            ->first();
+
+        if ($existing) {
+            $updatePayload = [
+                'container_id' => $cId ?? $existing->container_id,
+                'tanggal' => $tanggal,
+                'status' => 'On Relocated',
+                'user' => $resolvedUser,
+                'catatan' => $catatan,
+                'depot' => $depot ?: 'Cipta Sinergi Sejahtera (CSS)',
+                'vendor' => $vendor ?: '-',
+                'voyage' => $voyage ?: '-',
+                'no_release' => $noRelease ?: '-',
+            ];
+            if ($extraData !== null) {
+                $updatePayload['extra_data'] = $extraData;
+            }
+            $existing->update($updatePayload);
+            self::syncTracking($cNum, $prefix, 'On Relocated', $catatan, $depot ?: 'Cipta Sinergi Sejahtera (CSS)', $voyage ?: '-', $resolvedUser, $tanggal, $cId);
+            return $existing;
+        }
+
+        return self::record([
+            'container_id' => $cId,
+            'container_number' => $cNum,
+            'prefix' => $prefix,
+            'tanggal' => $tanggal,
+            'status' => 'On Relocated',
+            'user' => $resolvedUser,
+            'catatan' => $catatan,
+            'depot' => $depot ?: 'Cipta Sinergi Sejahtera (CSS)',
+            'vendor' => $vendor ?: '-',
+            'voyage' => $voyage ?: '-',
+            'no_release' => $noRelease ?: '-',
+            'activity_type' => 'relocate',
+            'extra_data' => $extraData,
             'sync_tracking' => true,
         ]);
     }
@@ -597,7 +714,7 @@ class ContainerLogService
             $container = $containerId ? Container::find($containerId) : Container::where('container_number', $cNumber)->first();
             $resolvedId = $containerId ?? $container?->container_id;
 
-            $loloRecords = ContainerLolo::with(['customer', 'loloDetail', 'container'])
+            $loloRecords = ContainerLolo::with(['customer', 'loloDetail', 'loloDetails', 'container'])
                 ->whereHas('container', fn ($q) => $q->where('container_number', $cNumber))
                 ->orderByRaw('COALESCE(tanggal_shift, created_at) ASC')
                 ->orderBy('lolo_id', 'asc')
@@ -624,22 +741,55 @@ class ContainerLogService
             $earliestTgl = null;
 
             foreach ($loloRecords as $lolo) {
-                if ($resolvedId && empty($lolo->container_id)) {
-                    $lolo->container_id = $resolvedId;
+                $matchedDetail = $resolvedId
+                    ? $lolo->loloDetails->firstWhere('container_id', (int) $resolvedId)
+                    : null;
+                if (!$matchedDetail) {
+                    $matchedDetail = $lolo->loloDetail;
                 }
-                $loloTgl = self::resolveMovementDateTime($lolo);
+
+                $payload = [
+                    'container_id' => $resolvedId ?: ($matchedDetail?->container_id ?? $lolo->container_id),
+                    'container_number' => $cNumber,
+                    'size' => $matchedDetail?->size ?? $lolo->size,
+                    'status' => $matchedDetail?->status ?? $lolo->status,
+                    'seal' => $matchedDetail?->seal ?? $lolo->seal,
+                    'tonase' => $matchedDetail?->tonase ?? $lolo->tonase,
+                    'tanggal_shift' => $lolo->tanggal_shift,
+                    'jam_in_out' => $lolo->jam_in_out,
+                    'vessel' => $lolo->vessel,
+                    'ro_number' => $lolo->ro_number,
+                    'do_number' => $lolo->do_number,
+                    'lolo_code' => $lolo->lolo_code,
+                    'nomor_polisi' => $lolo->nomor_polisi,
+                    'keterangan' => $lolo->keterangan,
+                    'staff' => $lolo->staff,
+                    'shipper' => $lolo->shipper ?? null,
+                    'tujuan_kepada' => $lolo->tujuan_kepada ?? null,
+                    'tujuan_kota' => $lolo->tujuan_kota ?? null,
+                    'customer_name' => (!empty($lolo->shipper) && $lolo->shipper !== '-')
+                        ? $lolo->shipper
+                        : ($lolo->customer?->name ?? '-'),
+                ];
+
+                $loloTgl = self::resolveMovementDateTime($payload);
                 if ($earliestTgl === null || $loloTgl->lt($earliestTgl)) {
                     $earliestTgl = $loloTgl->copy();
                 }
 
                 $moveType = strtoupper(trim((string)($lolo->movement_type ?? ($lolo->status_activity ?? ($lolo->activity_type ?? '')))));
-                if (str_contains($moveType, 'DEL') || str_contains($moveType, 'OUT')) {
-                    $logRow = self::logDelivery($lolo, $lolo->staff ?? null);
+                if (str_contains($moveType, 'REL')) {
+                    self::logRelokasi($payload, $lolo->staff ?? null);
+                } elseif (str_contains($moveType, 'DEL') || str_contains($moveType, 'OUT')) {
+                    $logRow = self::logDelivery($payload, $lolo->staff ?? null);
+                    if ($logRow && $logRow->container_log_id) {
+                        $validMovementLogIds[] = $logRow->container_log_id;
+                    }
                 } else {
-                    $logRow = self::logReceiving($lolo, $lolo->staff ?? null);
-                }
-                if ($logRow && $logRow->log_id) {
-                    $validMovementLogIds[] = $logRow->log_id;
+                    $logRow = self::logReceiving($payload, $lolo->staff ?? null);
+                    if ($logRow && $logRow->container_log_id) {
+                        $validMovementLogIds[] = $logRow->container_log_id;
+                    }
                 }
                 $synced++;
             }
@@ -648,7 +798,7 @@ class ContainerLogService
             if (!empty($validMovementLogIds)) {
                 ContainerLog::where('container_number', $cNumber)
                     ->whereIn('activity_type', ['receiving', 'delivery'])
-                    ->whereNotIn('log_id', $validMovementLogIds)
+                    ->whereNotIn('container_log_id', $validMovementLogIds)
                     ->delete();
             }
 

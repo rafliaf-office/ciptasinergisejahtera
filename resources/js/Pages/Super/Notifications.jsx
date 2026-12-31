@@ -571,7 +571,7 @@ export default function Notifications({
 
                     {/* Table */}
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0 fs-xs">
+                        <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                             <thead className="bg-body-tertiary text-body-secondary border-bottom border-secondary-subtle">
                                 <tr>
                                     <th className="ps-3 py-3 text-center" style={{ width: '40px' }}></th>
@@ -835,7 +835,7 @@ export default function Notifications({
                                                 Perubahan Data ({changeEntries.length} kolom)
                                             </div>
                                             <div className="table-responsive rounded-3 border border-secondary-subtle">
-                                                <table className="table table-sm table-bordered mb-0 fs-xs">
+                                                <table className="table table-sm table-bordered mb-0 fs-xs text-nowrap">
                                                     <thead className="bg-body-tertiary">
                                                         <tr>
                                                             <th className="px-3 py-2" style={{ width: '28%' }}>Kolom</th>

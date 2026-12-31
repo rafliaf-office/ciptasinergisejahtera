@@ -425,8 +425,8 @@
         </div>
 
         <!-- Table 1: Master Stok & Yard Containers (Visible on 'all' and 'containers') -->
-        <div id="table-container-wrapper" class="report-table-section overflow-x-auto">
-            <table class="w-100 text-start fs-xs text-body-secondary" id="table-containers-data" data-react-pagination="true" data-search-input="report-table-search" data-page-size="10">
+        <div id="table-container-wrapper" class="report-table-section table-responsive">
+            <table class="w-100 text-start fs-xs text-body-secondary text-nowrap" id="table-containers-data" data-react-pagination="true" data-search-input="report-table-search" data-page-size="10">
                 <thead class="bg-body-tertiary text-body-secondary fw-semibold text-uppercase border-bottom border-secondary-subtle">
                     <tr>
                         <th class="px-3 py-3">No. Kontainer & Segel</th>
@@ -497,8 +497,8 @@
         </div>
 
         <!-- Table 2: Logbook Gate In & Gate Out (Visible on 'gate') -->
-        <div id="table-gate-wrapper" class="report-table-section d-none overflow-x-auto">
-            <table class="w-100 text-start fs-xs text-body-secondary" id="table-gate-data" data-react-pagination="true" data-search-input="report-table-search" data-page-size="10">
+        <div id="table-gate-wrapper" class="report-table-section d-none table-responsive">
+            <table class="w-100 text-start fs-xs text-body-secondary text-nowrap" id="table-gate-data" data-react-pagination="true" data-search-input="report-table-search" data-page-size="10">
                 <thead class="bg-body-tertiary text-body-secondary fw-semibold text-uppercase border-bottom border-secondary-subtle">
                     <tr>
                         <th class="px-3 py-3">Tipe Gerbang</th>
@@ -587,8 +587,8 @@
         </div>
 
         <!-- Table 3: Customer Performance & Fleet (Visible on 'customers') -->
-        <div id="table-customers-wrapper" class="report-table-section d-none overflow-x-auto">
-            <table class="w-100 text-start fs-xs text-body-secondary" id="table-customers-data" data-react-pagination="true" data-search-input="report-table-search" data-page-size="10">
+        <div id="table-customers-wrapper" class="report-table-section d-none table-responsive">
+            <table class="w-100 text-start fs-xs text-body-secondary text-nowrap" id="table-customers-data" data-react-pagination="true" data-search-input="report-table-search" data-page-size="10">
                 <thead class="bg-body-tertiary text-body-secondary fw-semibold text-uppercase border-bottom border-secondary-subtle">
                     <tr>
                         <th class="px-3 py-3">Kode & Nama Customer</th>
@@ -640,8 +640,8 @@
         </div>
 
         <!-- Table 4: Finance & Tariffs Breakdown (Visible on 'finance') -->
-        <div id="table-finance-wrapper" class="report-table-section d-none overflow-x-auto">
-            <table class="w-100 text-start fs-xs text-body-secondary" id="table-finance-data" data-react-pagination="true" data-search-input="report-table-search" data-page-size="10">
+        <div id="table-finance-wrapper" class="report-table-section d-none table-responsive">
+            <table class="w-100 text-start fs-xs text-body-secondary text-nowrap" id="table-finance-data" data-react-pagination="true" data-search-input="report-table-search" data-page-size="10">
                 <thead class="bg-body-tertiary text-body-secondary fw-semibold text-uppercase border-bottom border-secondary-subtle">
                     <tr>
                         <th class="px-3 py-3">Kategori Jasa / Layanan Depo</th>

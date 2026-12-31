@@ -235,8 +235,8 @@
                 </a>
             </div>
 
-            <div class="overflow-x-auto mt-3 flex-grow-1">
-                <table class="w-100 text-start border-collapse">
+            <div class="table-responsive mt-3 flex-grow-1">
+                <table class="w-100 text-start border-collapse text-nowrap">
                     <thead>
                         <tr class="border-bottom border-secondary-subtle fs-2xs fw-bold text-body-secondary text-uppercase">
                             <th class="py-2 px-3">No. Invoice</th>

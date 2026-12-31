@@ -126,8 +126,8 @@
             </button>
         </div>
 
-        <div class="overflow-x-auto rounded-3 border border-secondary-subtle">
-            <table class="w-100 text-start fs-xs">
+        <div class="table-responsive rounded-3 border border-secondary-subtle">
+            <table class="w-100 text-start fs-xs text-nowrap">
                 <thead class="bg-body-tertiary text-body-secondary fw-bold text-uppercase border-bottom border-secondary-subtle">
                     <tr>
                         <th class="py-3 px-3 w-10 text-center">#</th>
@@ -221,8 +221,8 @@
             </button>
         </div>
 
-        <div class="overflow-x-auto rounded-3 border border-secondary-subtle">
-            <table class="w-100 text-start fs-xs">
+        <div class="table-responsive rounded-3 border border-secondary-subtle">
+            <table class="w-100 text-start fs-xs text-nowrap">
                 <thead class="bg-body-tertiary text-body-secondary fw-bold text-uppercase border-bottom border-secondary-subtle">
                     <tr>
                         <th class="py-3 px-3 w-10 text-center">#</th>

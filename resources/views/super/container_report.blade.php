@@ -287,8 +287,8 @@
         </div>
 
         <!-- Tabel Pivot: Tampil jika ada data -->
-        <div id="table-wrapper" class="{{ empty($reportData['tree']) ? 'd-none' : '' }} overflow-x-auto custom-scrollbar p-3 p-sm-3">
-            <table class="pivot-report" id="pivot-table">
+        <div id="table-wrapper" class="{{ empty($reportData['tree']) ? 'd-none' : '' }} table-responsive custom-scrollbar p-3 p-sm-3">
+            <table class="pivot-report text-nowrap" id="pivot-table">
                 <colgroup>
                     <col style="width:13%">
                     <col style="width:15%">

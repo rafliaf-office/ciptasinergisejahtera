@@ -706,8 +706,8 @@
         </div>
 
         <!-- DataTable Container -->
-        <div class="overflow-x-auto">
-            <table class="w-100 text-start border-collapse min-w-[900px]">
+        <div class="table-responsive">
+            <table class="w-100 text-start border-collapse min-w-[900px] text-nowrap">
                 <thead>
                     <tr class="border-bottom border-secondary-subtle bg-body-tertiary fs-2xs fw-bold text-body-secondary text-uppercase">
                         <th class="py-3 ps-3 pe-3">No</th>
@@ -869,8 +869,8 @@
 
         <!-- Table Card of Plots -->
         <div class="bg-body rounded-4 border-secondary-subtle shadow-sm overflow-hidden">
-            <div class="overflow-x-auto">
-                <table class="w-100 text-start fs-xs border-collapse">
+            <div class="table-responsive">
+                <table class="w-100 text-start fs-xs border-collapse text-nowrap">
                     <thead>
                         <tr class="bg-body-tertiary border-bottom border-secondary-subtle text-body-secondary fw-bold text-uppercase fs-2xs">
                             <th class="py-3 px-3">Blok & Lokasi</th>
@@ -1113,8 +1113,8 @@
                 </div>
             </div>
 
-            <div class="overflow-x-auto">
-                <table class="w-100 text-start fs-xs border-collapse">
+            <div class="table-responsive">
+                <table class="w-100 text-start fs-xs border-collapse text-nowrap">
                     <thead>
                         <tr class="bg-body-tertiary border-bottom border-secondary-subtle text-body-secondary fw-bold text-uppercase fs-2xs">
                             <th class="py-3 px-3">Blok & Depo</th>
@@ -1299,8 +1299,8 @@
                 </button>
             </div>
 
-            <div class="overflow-x-auto">
-                <table class="w-100 text-start border-collapse">
+            <div class="table-responsive">
+                <table class="w-100 text-start border-collapse text-nowrap">
                     <thead>
                         <tr class="border-bottom border-secondary-subtle text-body-secondary fs-2xs fw-bold text-uppercase bg-body-tertiary">
                             <th class="py-3 px-3 w-12 text-center">No</th>
@@ -1442,8 +1442,8 @@
 
         <!-- Log Table Card -->
         <div class="bg-body rounded-4 border-secondary-subtle shadow-sm overflow-hidden">
-            <div class="overflow-x-auto">
-                <table class="w-100 text-start fs-xs border-collapse">
+            <div class="table-responsive">
+                <table class="w-100 text-start fs-xs border-collapse text-nowrap">
                     <thead>
                         <tr class="bg-body-tertiary border-bottom border-secondary-subtle text-body-secondary fw-bold text-uppercase fs-2xs">
                             <th class="py-3 px-3">Waktu & Tanggal</th>

@@ -321,8 +321,8 @@
             </div>
 
             <!-- Invoices Table -->
-            <div class="overflow-x-auto min-h-[280px] position-relative">
-                <table class="w-100 text-start border-collapse min-w-[1100px]">
+            <div class="table-responsive min-h-[280px] position-relative">
+                <table class="w-100 text-start border-collapse min-w-[1100px] text-nowrap">
                     <thead>
                         <tr class="bg-body-tertiary border-bottom border-secondary-subtle fs-xs fw-bold text-body-secondary user-select-none">
                             <th scope="col" onclick="dtEngine.sortBy('invoice_number')" class="py-3 ps-3 pe-3 cursor-pointer">
@@ -466,8 +466,8 @@
             </div>
 
             <!-- Daily Delivery Summary Table -->
-            <div class="overflow-x-auto">
-                <table class="w-100 text-start border-collapse min-w-[1100px] fs-xs">
+            <div class="table-responsive">
+                <table class="w-100 text-start border-collapse min-w-[1100px] fs-xs text-nowrap">
                     <thead>
                         <tr class="bg-dark text-white fw-bold text-uppercase fs-2xs">
                             <th class="py-3 ps-3 pe-2">Tanggal Delivery</th>
@@ -556,8 +556,8 @@
             </div>
 
             <!-- Individual Container Delivery Table -->
-            <div class="overflow-x-auto">
-                <table class="w-100 text-start border-collapse min-w-[1150px] fs-xs">
+            <div class="table-responsive">
+                <table class="w-100 text-start border-collapse min-w-[1150px] fs-xs text-nowrap">
                     <thead>
                         <tr class="bg-body-tertiary border-bottom border-secondary-subtle fw-bold text-body-secondary text-uppercase fs-2xs">
                             <th class="py-3 ps-3 pe-2 w-12">No</th>
@@ -2565,8 +2565,8 @@
                                         </div>
                                         <span class="text-indigo fs-2xs">LOLO: ${formatRupiah(dLolo)} &bull; Storage (${dStgDays} Hari): ${formatRupiah(dStorage)} &bull; Subtotal: ${formatRupiah(dSub)}</span>
                                     </div>
-                                    <div class="overflow-x-auto">
-                                        <table class="w-100 text-start border-collapse fs-2xs">
+                                    <div class="table-responsive">
+                                        <table class="w-100 text-start border-collapse fs-2xs text-nowrap">
                                             <thead>
                                                 <tr class="bg-body-tertiary border-bottom border-secondary-subtle fw-bold text-body-secondary">
                                                     <th class="py-2 px-3 w-10">No</th>
@@ -2831,8 +2831,8 @@
                 <div class="px-3 py-2 bg-body-tertiary border-bottom border-secondary-subtle fw-bold text-body">
                     A. Rekapitulasi Tagihan Per Hari Delivery (${escapeHtmlStr(bd.period_label)})
                 </div>
-                <div class="overflow-x-auto">
-                    <table class="w-100 text-start border-collapse fs-xs">
+                <div class="table-responsive">
+                    <table class="w-100 text-start border-collapse fs-xs text-nowrap">
                         <thead>
                             <tr class="bg-body-tertiary border-bottom border-secondary-subtle fw-bold text-body-secondary fs-2xs">
                                 <th class="py-2 px-3">Tanggal Delivery</th>
@@ -2875,8 +2875,8 @@
                 <div class="px-3 py-2 bg-body-tertiary border-bottom border-secondary-subtle fw-bold text-body">
                     B. Detail Setiap Container Delivery (${bd.containers.length} Kontainer — Siklus 1 Prefix Receiving &amp; Delivery)
                 </div>
-                <div class="overflow-x-auto max-h-96">
-                    <table class="w-100 text-start border-collapse fs-2xs">
+                <div class="table-responsive max-h-96">
+                    <table class="w-100 text-start border-collapse fs-2xs text-nowrap">
                         <thead class="sticky-top top-0 bg-body-tertiary border-bottom border-secondary-subtle fw-bold text-body-secondary">
                             <tr>
                                 <th class="py-2 px-3">No</th>

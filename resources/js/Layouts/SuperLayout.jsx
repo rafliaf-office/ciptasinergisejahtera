@@ -4,6 +4,8 @@ import AuthLoadingOverlay from '../Components/AuthLoadingOverlay';
 import FlashAlerts from '../Components/FlashAlerts';
 import FilePreviewModal from '../Components/FilePreviewModal';
 import AppBreadcrumb from '../Components/AppBreadcrumb';
+import FullscreenToggleButton from '../Components/FullscreenToggleButton';
+import { performLogout } from '../utils/authSession';
 
 // Routes already powered by Inertia + React
 const INERTIA_PATHS = new Set([
@@ -190,12 +192,62 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
     const [profileOpen, setProfileOpen] = useState(false);
     const [loggingOut, setLoggingOut] = useState(false);
+    const profileWrapperRef = React.useRef(null);
+
+    useEffect(() => {
+        setMobileDrawerOpen(false);
+        setProfileOpen(false);
+    }, [pathname]);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+        const mq = window.matchMedia('(min-width: 992px)');
+        const onMediaChange = (e) => {
+            if (e.matches) {
+                setMobileDrawerOpen(false);
+            }
+            if (isCollapsed && e.matches) {
+                document.documentElement.classList.add('sidebar-is-collapsed');
+            } else {
+                document.documentElement.classList.remove('sidebar-is-collapsed');
+            }
+        };
+        const onKey = (e) => {
+            if (e.key === 'Escape') {
+                setMobileDrawerOpen(false);
+            }
+        };
+        mq.addEventListener?.('change', onMediaChange);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            mq.removeEventListener?.('change', onMediaChange);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [isCollapsed]);
+
+    useEffect(() => {
+        if (!profileOpen) return undefined;
+        const onClickOutside = (e) => {
+            if (profileWrapperRef.current && !profileWrapperRef.current.contains(e.target)) {
+                setProfileOpen(false);
+            }
+        };
+        const onKey = (e) => {
+            if (e.key === 'Escape') setProfileOpen(false);
+        };
+        document.addEventListener('mousedown', onClickOutside);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onClickOutside);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [profileOpen]);
 
     const handleLogout = (e) => {
         e.preventDefault();
         setProfileOpen(false);
         setLoggingOut(true);
-        window.location.href = '/logout';
+        performLogout(csrf_token);
     };
     const [hoveredGroup, setHoveredGroup] = useState(null);
     const [flyoutTopOffsets, setFlyoutTopOffsets] = useState({});
@@ -295,7 +347,7 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
     useEffect(() => {
         try {
             localStorage.setItem('sidebar_collapsed', isCollapsed ? 'true' : 'false');
-            if (isCollapsed && window.innerWidth >= 768) {
+            if (isCollapsed && window.innerWidth >= 992) {
                 document.documentElement.classList.add('sidebar-is-collapsed');
             } else {
                 document.documentElement.classList.remove('sidebar-is-collapsed');
@@ -643,7 +695,8 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
 
     const renderNavGroup = (group) => {
         const isOpen = openMenus[group.key];
-        const isFlyoutOpen = isCollapsed && hoveredGroup === group.key;
+        const effectiveCollapsed = isCollapsed && !mobileDrawerOpen;
+        const isFlyoutOpen = effectiveCollapsed && hoveredGroup === group.key;
         const menuId = `submenu-${group.key}`;
         const flyoutPos = flyoutTopOffsets[group.key] ?? { top: 0, left: 72 };
 
@@ -659,10 +712,10 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
             >
                 <button
                     type="button"
-                    aria-expanded={!isCollapsed ? isOpen : isFlyoutOpen}
+                    aria-expanded={!effectiveCollapsed ? isOpen : isFlyoutOpen}
                     aria-controls={menuId}
                     onClick={() => {
-                        if (isCollapsed) {
+                        if (effectiveCollapsed) {
                             updateFlyoutPosition(group.key);
                             setHoveredGroup((curr) => (curr === group.key ? null : group.key));
                         } else {
@@ -671,13 +724,13 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                     }}
                     className={`w-100 app-nav-link cursor-pointer ${
                         isCollapsed
-                            ? 'justify-content-between justify-content-md-center px-md-0 py-md-2'
+                            ? 'justify-content-between justify-content-lg-center px-lg-0 py-lg-2'
                             : 'justify-content-between'
                     } ${group.isActive ? 'active' : ''}`}
                 >
                     <div
                         className={`d-flex align-items-center ${
-                            isCollapsed ? 'gap-3 gap-md-0 justify-content-md-center' : 'gap-3'
+                            isCollapsed ? 'gap-3 gap-lg-0 justify-content-lg-center' : 'gap-3'
                         }`}
                         style={{ minWidth: 0 }}
                     >
@@ -687,13 +740,13 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                             aria-hidden="true"
                         ></i>
                         {(!isCollapsed || mobileDrawerOpen) && (
-                            <span className={`text-truncate ${isCollapsed ? 'd-md-none' : ''}`}>{group.label}</span>
+                            <span className={`text-truncate ${isCollapsed ? 'd-lg-none' : ''}`}>{group.label}</span>
                         )}
                     </div>
                     {(!isCollapsed || mobileDrawerOpen) && (
                         <i
                             className={`fa-solid fa-chevron-down fs-xs ${
-                                isCollapsed ? 'd-md-none' : ''
+                                isCollapsed ? 'd-lg-none' : ''
                             } ${isOpen ? 'text-primary' : 'text-body-secondary'}`}
                             style={{
                                 transition: 'transform 0.2s ease',
@@ -705,10 +758,10 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                 </button>
 
                 {/* Expanded Accordion Menu */}
-                {!isCollapsed && isOpen && (
+                {!effectiveCollapsed && isOpen && (
                     <div
                         id={menuId}
-                        className="d-flex flex-column gap-1 pe-1 pt-1 overflow-hidden"
+                        className={`d-flex flex-column gap-1 pe-1 pt-1 overflow-hidden ${isCollapsed ? 'd-lg-none' : ''}`}
                         style={{ paddingLeft: '2.25rem' }}
                     >
                         {group.items.map((sub) => (
@@ -743,12 +796,12 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                         style={{
                             top: `${flyoutPos.top}px`,
                             left: `${flyoutPos.left}px`,
-                            zIndex: 130,
+                            zIndex: 1060,
                             transition: 'opacity 0.15s ease, transform 0.15s ease',
                             transform: isFlyoutOpen ? 'scale(1)' : 'scale(0.95)',
                             pointerEvents: isFlyoutOpen ? 'auto' : 'none',
                         }}
-                        className={`d-none d-md-block position-fixed ps-3 ${
+                        className={`d-none d-lg-block position-fixed ps-3 ${
                             isFlyoutOpen ? 'opacity-100' : 'opacity-0'
                         }`}
                     >
@@ -815,8 +868,7 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                     <div
                         data-sidebar-backdrop="true"
                         onClick={() => setMobileDrawerOpen(false)}
-                        className="position-fixed top-0 start-0 w-100 h-100 d-md-none"
-                        style={{ backgroundColor: 'rgba(15, 23, 42, 0.5)', zIndex: 110 }}
+                        className="d-lg-none app-sidebar-backdrop"
                     ></div>
                 )}
 
@@ -824,7 +876,7 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                 <aside
                     id="sidebar"
                     className={`app-sidebar justify-content-between p-3 ${
-                        isCollapsed ? 'collapsed px-md-2 py-md-3' : ''
+                        isCollapsed ? 'collapsed px-lg-2 py-lg-3' : ''
                     } ${mobileDrawerOpen ? 'mobile-open' : ''}`}
                 >
                     <div className="d-flex flex-column h-100" style={{ minHeight: 0 }}>
@@ -832,7 +884,7 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                         <div
                             className={`d-flex flex-shrink-0 ${
                                 isCollapsed
-                                    ? 'align-items-center justify-content-between px-2 py-3 mb-3 flex-md-column align-items-md-center justify-content-md-start gap-md-2 px-md-0 py-md-1 mb-md-2'
+                                    ? 'align-items-center justify-content-between px-2 py-3 mb-3 flex-lg-column align-items-lg-center justify-content-lg-start gap-lg-2 px-lg-0 py-lg-1 mb-lg-2'
                                     : 'align-items-center justify-content-between px-2 py-3 mb-3'
                             }`}
                             style={{ transition: 'all 0.3s ease' }}
@@ -857,7 +909,7 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                                 />
                                 <span
                                     className={`fw-bold fs-5 text-body text-nowrap ${
-                                        isCollapsed ? 'd-md-none' : ''
+                                        isCollapsed ? 'd-lg-none' : ''
                                     }`}
                                 >
                                     Depo
@@ -868,7 +920,7 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                                 <button
                                     type="button"
                                     onClick={() => setIsCollapsed((c) => !c)}
-                                    className="d-none d-md-inline-flex align-items-center justify-content-center btn btn-sm btn-link text-body-secondary rounded-3 p-0 text-decoration-none cursor-pointer"
+                                    className="d-none d-lg-inline-flex align-items-center justify-content-center btn btn-sm btn-link text-body-secondary rounded-3 p-0 text-decoration-none cursor-pointer"
                                     style={{ width: '2rem', height: '2rem' }}
                                     title="Minimize / Expand Sidebar"
                                     aria-label="Minimize atau Expand Sidebar"
@@ -883,7 +935,7 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                                 <button
                                     type="button"
                                     onClick={() => setMobileDrawerOpen(false)}
-                                    className="d-md-none btn btn-sm btn-link text-body-secondary p-1 rounded-3 text-decoration-none"
+                                    className="d-lg-none btn btn-sm btn-link text-body-secondary p-1 rounded-3 text-decoration-none"
                                     aria-label="Tutup Menu"
                                 >
                                     <i className="fa-solid fa-xmark fs-5" aria-hidden="true"></i>
@@ -903,7 +955,7 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                                     href="/super/dashboard"
                                     isActive={pathname === '/super/dashboard'}
                                     className={`app-nav-link ${
-                                        isCollapsed ? 'justify-content-md-center px-md-0 py-md-2' : ''
+                                        isCollapsed ? 'justify-content-lg-center px-lg-0 py-lg-2' : ''
                                     } ${pathname === '/super/dashboard' ? 'active shadow-sm' : ''}`}
                                 >
                                     <i
@@ -911,7 +963,7 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                                         style={{ width: '1.5rem' }}
                                         aria-hidden="true"
                                     ></i>
-                                    <span className={`text-truncate ${isCollapsed ? 'd-md-none' : ''}`}>Dashboard</span>
+                                    <span className={`text-truncate ${isCollapsed ? 'd-lg-none' : ''}`}>Dashboard</span>
                                 </SmartNavLink>
                             </div>
 
@@ -925,7 +977,7 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                                         href={item.href}
                                         isActive={item.isActive}
                                         className={`app-nav-link ${
-                                            isCollapsed ? 'justify-content-md-center px-md-0 py-md-2' : ''
+                                            isCollapsed ? 'justify-content-lg-center px-lg-0 py-lg-2' : ''
                                         } ${item.isActive ? 'active shadow-sm' : ''}`}
                                     >
                                         <i
@@ -933,7 +985,7 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                                             style={{ width: '1.5rem' }}
                                             aria-hidden="true"
                                         ></i>
-                                        <span className={`text-truncate ${isCollapsed ? 'd-md-none' : ''}`}>
+                                        <span className={`text-truncate ${isCollapsed ? 'd-lg-none' : ''}`}>
                                             {item.label}
                                         </span>
                                     </SmartNavLink>
@@ -948,14 +1000,14 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                         </nav>
 
                         {/* Footer Settings Link */}
-                        <div className="border-top pt-2 mt-2 mt-md-auto flex-shrink-0">
+                        <div className="border-top pt-2 mt-2 mt-lg-auto flex-shrink-0">
                             <div className="position-relative">
                                 <SmartNavLink
                                     href="/super/settings"
                                     isActive={pathname.startsWith('/super/settings')}
                                     title="Pengaturan"
                                     className={`app-nav-link ${
-                                        isCollapsed ? 'justify-content-md-center px-md-0 py-md-2' : ''
+                                        isCollapsed ? 'justify-content-lg-center px-lg-0 py-lg-2' : ''
                                     } ${pathname.startsWith('/super/settings') ? 'active shadow-sm' : ''}`}
                                 >
                                     <i
@@ -963,7 +1015,7 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                                         style={{ width: '1.5rem' }}
                                         aria-hidden="true"
                                     ></i>
-                                    <span className={`text-truncate ${isCollapsed ? 'd-md-none' : ''}`}>Pengaturan</span>
+                                    <span className={`text-truncate ${isCollapsed ? 'd-lg-none' : ''}`}>Pengaturan</span>
                                 </SmartNavLink>
                             </div>
                         </div>
@@ -973,40 +1025,31 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                 {/* Main Content Wrapper */}
                 <div className="flex-grow-1 d-flex flex-column bg-body" style={{ minWidth: 0 }}>
                     {/* Top Header */}
-                    <header className="app-topbar d-flex align-items-center justify-content-between px-3 px-md-4 gap-3">
-                        <div className="d-flex align-items-center gap-3">
+                    <header className="app-topbar d-flex align-items-center justify-content-between px-2 px-sm-3 px-lg-4 gap-2 gap-md-3">
+                        <div className="d-flex align-items-center gap-2 gap-md-3 flex-grow-1" style={{ minWidth: 0 }}>
                             <button
                                 type="button"
                                 onClick={() => setMobileDrawerOpen(true)}
-                                className="d-md-none btn btn-link text-body-secondary p-2 rounded-3 text-decoration-none"
+                                aria-expanded={mobileDrawerOpen}
+                                aria-controls="sidebar"
+                                className="d-lg-none btn btn-link text-body-secondary p-2 rounded-3 text-decoration-none flex-shrink-0"
                                 aria-label="Buka Menu Navigasi"
                             >
                                 <i className="fa-solid fa-bars fs-5" aria-hidden="true"></i>
                             </button>
 
-                            <div className="d-flex align-items-center gap-2 text-body-secondary" style={{ maxWidth: '28rem' }}>
-                                <i className="fa-solid fa-magnifying-glass fs-sm" aria-hidden="true"></i>
+                            <div className="d-none d-lg-flex align-items-center gap-2 text-body-secondary flex-grow-1" style={{ maxWidth: '24rem', minWidth: 0 }}>
+                                <i className="fa-solid fa-magnifying-glass fs-sm flex-shrink-0" aria-hidden="true"></i>
                                 <input autoComplete="off"
                                     type="search"
                                     placeholder="Search..."
                                     aria-label="Cari di aplikasi"
-                                    className="form-control form-control-sm bg-transparent border-0 shadow-none text-body"
-                                    style={{ width: '16rem', maxWidth: '100%' }}
+                                    className="form-control form-control-sm bg-transparent border-0 shadow-none text-body w-100"
                                 />
                             </div>
                         </div>
 
-                        <div className="d-flex align-items-center gap-2 gap-md-3 flex-shrink-0">
-                            {/* React Flag Badge */}
-                            <span className="d-none d-sm-inline-flex align-items-center gap-1 px-2 py-1 rounded-pill fs-2xs fw-bold badge-soft-indigo">
-                                <i
-                                    className="fa-brands fa-react text-primary animate-spin"
-                                    style={{ animationDuration: '8s' }}
-                                    aria-hidden="true"
-                                ></i>
-                                <span>React 19 + Inertia</span>
-                            </span>
-
+                        <div className="d-flex align-items-center gap-1 gap-sm-2 gap-md-3 flex-shrink-0">
                             {/* Theme Toggle Button */}
                             <button
                                 type="button"
@@ -1056,6 +1099,9 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                                 </span>
                             </button>
 
+                            {/* Fullscreen Toggle Button */}
+                            <FullscreenToggleButton />
+
                             <div className="position-relative" ref={notifWrapperRef}>
                                 <button
                                     type="button"
@@ -1082,7 +1128,7 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                                 {notifOpen && (
                                     <div
                                         className="position-absolute end-0 mt-2 rounded-4 bg-body border border-secondary-subtle shadow-lg overflow-hidden"
-                                        style={{ width: '22rem', maxWidth: 'calc(100vw - 1.5rem)', zIndex: 1060 }}
+                                        style={{ width: '22rem', maxWidth: 'calc(100dvw - 1.5rem)', zIndex: 1060 }}
                                     >
                                         <div className="px-3 py-2 bg-body-tertiary border-bottom border-secondary-subtle d-flex align-items-center justify-content-between gap-2">
                                             <div className="d-flex align-items-center gap-2">
@@ -1176,10 +1222,10 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
                                 )}
                             </div>
 
-                            <div className="vr align-self-center" style={{ height: '1.5rem' }}></div>
+                            <div className="d-none d-sm-block vr align-self-center" style={{ height: '1.5rem' }}></div>
 
                             {/* Profile Menu */}
-                            <div className="position-relative">
+                            <div className="position-relative" ref={profileWrapperRef}>
                                 <button
                                     type="button"
                                     aria-expanded={profileOpen}
@@ -1213,9 +1259,8 @@ export default function SuperLayout({ title, breadcrumbs = null, children }) {
 
                                 {profileOpen && (
                                     <div
-                                        onMouseLeave={() => setProfileOpen(false)}
                                         className="position-absolute end-0 mt-2 rounded-4 bg-body border p-2 shadow-lg animate-in fade-in zoom-in-95"
-                                        style={{ width: '14rem', zIndex: 1050 }}
+                                        style={{ width: '14rem', maxWidth: 'calc(100dvw - 1.5rem)', zIndex: 1060 }}
                                     >
                                         <div className="px-3 py-2 border-bottom mb-1">
                                             <p className="fs-xs fw-bold text-body text-truncate mb-0">{user.name}</p>

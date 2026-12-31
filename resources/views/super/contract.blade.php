@@ -213,8 +213,8 @@
             </button>
         </div>
         @else
-        <div class="overflow-x-auto">
-            <table class="w-100 text-start fs-xs border-collapse">
+        <div class="table-responsive">
+            <table class="w-100 text-start fs-xs border-collapse text-nowrap">
                 <thead>
                     <tr class="bg-body-tertiary border-bottom border-secondary-subtle text-body-secondary fw-bold text-uppercase fs-2xs">
                         <th class="py-3 px-3">No. Kontrak & Judul</th>

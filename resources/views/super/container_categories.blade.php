@@ -258,8 +258,8 @@
             <!-- Table View -->
             <div class="pt-3">
                 <h3 class="fs-sm fw-bold text-body mb-3">Tabel Rincian Master Kategori</h3>
-                <div class="overflow-x-auto rounded-3 border-secondary-subtle">
-                    <table class="w-100 text-start fs-xs">
+                <div class="table-responsive rounded-3 border-secondary-subtle">
+                    <table class="w-100 text-start fs-xs text-nowrap">
                         <thead class="bg-body-tertiary text-body-secondary fw-bold text-uppercase border-bottom border-secondary-subtle">
                             <tr>
                                 <th class="py-3 px-3 w-12 text-center">#</th>
@@ -428,8 +428,8 @@
             <!-- Grade Table View -->
             <div class="pt-3">
                 <h3 class="fs-sm fw-bold text-body mb-3">Tabel Rincian Master Grade</h3>
-                <div class="overflow-x-auto rounded-3 border-secondary-subtle">
-                    <table class="w-100 text-start fs-xs">
+                <div class="table-responsive rounded-3 border-secondary-subtle">
+                    <table class="w-100 text-start fs-xs text-nowrap">
                         <thead class="bg-body-tertiary text-body-secondary fw-bold text-uppercase border-bottom border-secondary-subtle">
                             <tr>
                                 <th class="py-3 px-3 w-12 text-center">#</th>

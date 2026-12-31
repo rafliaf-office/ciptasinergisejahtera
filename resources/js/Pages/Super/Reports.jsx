@@ -598,7 +598,7 @@ export default function Reports({
                                     </button>
                                 </div>
                                 <div className="table-responsive">
-                                    <table className="table table-hover align-middle mb-0 fs-xs">
+                                    <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                                         <thead className="bg-body-tertiary text-body-secondary">
                                             <tr>
                                                 <th className="ps-3 py-2">ID</th>
@@ -680,7 +680,7 @@ export default function Reports({
                                     )}
                                 </div>
                                 <div className="table-responsive">
-                                    <table className="table table-hover align-middle mb-0 fs-xs">
+                                    <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                                         <thead className="bg-body-tertiary text-body-secondary">
                                             <tr>
                                                 <th className="ps-3 py-2" style={{ width: '50px' }}>No</th>
@@ -800,7 +800,7 @@ export default function Reports({
                                 <div className="row g-3">
                                     <div className="col-12 col-lg-6">
                                         <div className="table-responsive rounded-3 border border-secondary-subtle">
-                                            <table className="table table-sm mb-0 fs-xs">
+                                            <table className="table table-sm mb-0 fs-xs text-nowrap">
                                                 <thead className="bg-body-tertiary">
                                                     <tr>
                                                         <th className="px-3 py-2">Status Invoice</th>
@@ -822,7 +822,7 @@ export default function Reports({
                                     </div>
                                     <div className="col-12 col-lg-6">
                                         <div className="table-responsive rounded-3 border border-secondary-subtle">
-                                            <table className="table table-sm mb-0 fs-xs">
+                                            <table className="table table-sm mb-0 fs-xs text-nowrap">
                                                 <thead className="bg-body-tertiary">
                                                     <tr>
                                                         <th className="px-3 py-2">Tipe Invoice</th>

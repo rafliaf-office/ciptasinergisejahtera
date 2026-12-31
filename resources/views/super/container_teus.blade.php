@@ -350,8 +350,8 @@
                 <form action="{{ route('super.container_teus_update_types') }}" method="POST" id="teusUpdateForm">
                     @csrf
                     
-                    <div class="overflow-x-auto">
-                        <table class="w-100 text-start fs-xs text-body-secondary">
+                    <div class="table-responsive">
+                        <table class="w-100 text-start fs-xs text-body-secondary text-nowrap">
                             <thead class="bg-body-tertiary text-body-secondary text-uppercase fw-bold fs-2xs border-bottom border-secondary-subtle">
                                 <tr>
                                     <th class="py-3 px-3">Tipe & Kode</th>

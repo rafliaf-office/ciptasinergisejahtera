@@ -19,6 +19,9 @@ use Illuminate\Support\Facades\Route;
 // =========================================================================
 Route::middleware('auth')->get('/', [AuthController::class, 'redirectToDashboard'])->name('home');
 
+// Lightweight session status check (used by client bfcache/history auth guards)
+Route::get('/auth/session-status', [AuthController::class, 'sessionStatus'])->name('auth.session_status');
+
 // =========================================================================
 // 2. AUTHENTICATION ROUTES (Guest Only)
 // =========================================================================
@@ -61,7 +64,6 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/finance/dashboard', [AuthController::class, 'levelDashboard'])->name('finance.dashboard');
     Route::get('/marketing/dashboard', [AuthController::class, 'levelDashboard'])->name('marketing.dashboard');
     Route::get('/staff/dashboard', [AuthController::class, 'levelDashboard'])->name('staff.dashboard');
-    Route::get('/manager/dashboard', [AuthController::class, 'levelDashboard'])->name('manager.level_dashboard');
 
     // --- KELOMPOK SUPER ADMIN ---
     Route::prefix('super') // URL: /super/...
@@ -70,6 +72,8 @@ Route::middleware(['auth'])->group(function () {
         ->group(function () {
             // Route::resource('super', SuperController::class);
             Route::get('/dashboard', [SuperController::class, 'index'])->name('dashboard');
+            Route::get('/maritime-telemetry', [SuperController::class, 'maritime_telemetry'])->name('maritime_telemetry');
+            Route::post('/maritime-telemetry/ingest', [SuperController::class, 'maritime_telemetry_ingest'])->name('maritime_telemetry.ingest');
             
             // SuperAdmin Trash (Sampah - Temporary Delete, Restore & Permanent Delete)
             Route::post('/trash/data', [SuperController::class, 'trash_data'])->name('trash_data');
@@ -84,6 +88,7 @@ Route::middleware(['auth'])->group(function () {
                 Route::post('/lolo/export-excel', [SuperController::class, 'container_lolo_export_excel'])->name('lolo.export_excel');
                 Route::post('/lolo/export-pdf', [SuperController::class, 'container_lolo_export_pdf'])->name('lolo.export_pdf');
                 Route::get('/lolo/create', [SuperController::class, 'container_lolo_create'])->name('lolo.create');
+                Route::get('/lolo/containers/search', [SuperController::class, 'container_lolo_search_containers'])->name('lolo.containers.search');
                 Route::post('/lolo', [SuperController::class, 'container_lolo_store'])->name('lolo.store');
                 Route::get('/lolo/{id}', [SuperController::class, 'container_lolo_show'])->whereNumber('id')->name('lolo.show');
                 Route::get('/lolo/{id}/eir', [SuperController::class, 'container_lolo_eir'])->whereNumber('id')->name('lolo.eir');
@@ -121,6 +126,11 @@ Route::middleware(['auth'])->group(function () {
 
             // Route Import Stock Container
             Route::post('/container/stock/import', [SuperController::class, 'container_stock_import'])->name('container_stock_import');
+            Route::get('/container/stock/import', [SuperController::class, 'container_stock_import_page'])->name('container_stock.import');
+            Route::post('/container/stock/import/stage', [SuperController::class, 'container_stock_import_stage'])->name('container_stock.import.stage');
+            Route::get('/container/stock/import/check', [SuperController::class, 'container_stock_import_check'])->name('container_stock.import.check');
+            Route::post('/container/stock/import/commit', [SuperController::class, 'container_stock_import_commit'])->name('container_stock.import.commit');
+            Route::get('/container/stock/import/template', [SuperController::class, 'container_stock_import_template'])->name('container_stock.import.template');
             
             // Receiving (Gate-In) Separate Page & Form & Import/Export
             Route::get('/container/receiving', [SuperController::class, 'container_receiving'])->name('container_receiving');
@@ -625,6 +635,8 @@ Route::middleware(['auth'])->group(function () {
         ->middleware(['role:gate'])
         ->group(function () {
             Route::get('/dashboard', [GateController::class, 'dashboard'])->name('dashboard');
+            Route::get('/maritime-telemetry', [GateController::class, 'maritime_telemetry'])->name('maritime_telemetry');
+            Route::post('/maritime-telemetry/ingest', [GateController::class, 'maritime_telemetry_ingest'])->name('maritime_telemetry.ingest');
             Route::redirect('/container', '/gate/master-data/container');
 
             Route::get('/container/receiving', [GateController::class, 'receiving'])->name('container_receiving');
@@ -647,6 +659,8 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/container/mlo', [GateController::class, 'containerMlo'])->name('container_mlo');
             Route::get('/container/mlo/{id}', [GateController::class, 'containerMloShow'])->whereNumber('id')->name('container_mlo_show');
             Route::get('/container/mlo/{id}/containers', [GateController::class, 'containerMloContainers'])->whereNumber('id')->name('container_mlo_containers');
+            Route::get('/container/stock', [GateController::class, 'containerStock'])->name('container_stock');
+            Route::post('/container/stock/data', [GateController::class, 'containerStockData'])->name('container_stock_data');
             Route::post('/container/filtered-containers/data', [GateController::class, 'container_filtered_data'])->name('container_filtered_data');
             Route::get('/container/washing', [GateController::class, 'washing'])->name('container_washing');
             Route::post('/container/washing/data', [GateController::class, 'washingData'])->name('container_washing.data');
@@ -665,6 +679,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/lolo/export-pdf', [GateController::class, 'container_lolo_export_pdf'])->name('lolo.export_pdf');
             Route::post('/lolo/approvals/data', [GateController::class, 'loloApprovalsData'])->name('lolo_approvals_data');
             Route::get('/lolo/create', [GateController::class, 'container_lolo_create'])->name('container_lolo_create');
+            Route::get('/lolo/containers/search', [GateController::class, 'container_lolo_search_containers'])->name('lolo.containers.search');
             Route::post('/lolo', [GateController::class, 'container_lolo_store'])->name('container_lolo_store');
             Route::get('/lolo/{id}', [GateController::class, 'container_lolo_show'])->whereNumber('id')->name('container_lolo_show');
             Route::get('/lolo/{id}/eir', [GateController::class, 'container_lolo_eir'])->whereNumber('id')->name('container_lolo_eir');

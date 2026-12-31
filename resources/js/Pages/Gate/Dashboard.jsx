@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import GateLayout from '../../Layouts/GateLayout';
+import MaritimeTelemetryPanel from '../../Components/MaritimeTelemetryPanel';
 
 export default function Dashboard({
     title = 'Dashboard Gate | PT. Cipta Sinergi Sejahtera',
@@ -11,6 +12,7 @@ export default function Dashboard({
     todayDelivery = [],
     todayRelokasi = [],
     blocks = [],
+    maritimeTelemetry = null,
 }) {
     const { auth } = usePage().props;
     const userName = auth?.user?.name || 'Petugas Gate';
@@ -27,8 +29,16 @@ export default function Dashboard({
                     </h1>
                 </div>
 
+                {/* Maritime Telemetry Map ("ICON Vessel") */}
+                {maritimeTelemetry && (
+                    <MaritimeTelemetryPanel
+                        initialData={maritimeTelemetry}
+                        endpointBase="/gate/maritime-telemetry"
+                    />
+                )}
+
                 {/* KPI Cards */}
-                <div className="d-grid bs-cols-1 bs-md-cols-3 gap-3">
+                <div className="d-grid bs-cols-1 bs-sm-cols-2 bs-lg-cols-3 gap-3">
                     <Link href="/gate/master-data/container" className="text-decoration-none bg-body rounded-4 p-3 border border-secondary-subtle shadow-sm d-flex flex-column justify-content-between">
                         <div>
                             <div className="d-flex align-items-center justify-content-between mb-2">
@@ -100,7 +110,7 @@ export default function Dashboard({
                                 </Link>
                             </div>
                             <div className="table-responsive">
-                                <table className="table table-hover align-middle mb-0 fs-xs">
+                                <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                                     <thead className="bg-body-tertiary">
                                         <tr>
                                             <th className="py-2 ps-3">No. Kontainer</th>
@@ -155,7 +165,7 @@ export default function Dashboard({
                                 </Link>
                             </div>
                             <div className="table-responsive">
-                                <table className="table table-hover align-middle mb-0 fs-xs">
+                                <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                                     <thead className="bg-body-tertiary">
                                         <tr>
                                             <th className="py-2 ps-3">No. Kontainer</th>
@@ -210,7 +220,7 @@ export default function Dashboard({
                                 </Link>
                             </div>
                             <div className="table-responsive">
-                                <table className="table table-hover align-middle mb-0 fs-xs">
+                                <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                                     <thead className="bg-body-tertiary">
                                         <tr>
                                             <th className="py-2 ps-3">No. Kontainer</th>

@@ -360,8 +360,8 @@
                         <p class="fs-xs text-body-secondary mt-1">Semua slot (Tier 1 s/d Tier {{ $b['max_tier'] }}) berstatus kosong / tersedia.</p>
                     </div>
                 @else
-                    <div class="overflow-x-auto">
-                        <table class="w-100 bs-divide-y fs-xs">
+                    <div class="table-responsive">
+                        <table class="w-100 bs-divide-y fs-xs text-nowrap">
                             <thead class="bg-body-tertiary text-body-secondary fw-bold text-uppercase">
                                 <tr>
                                     <th scope="col" class="px-3 py-3 text-start">No. Kontainer</th>

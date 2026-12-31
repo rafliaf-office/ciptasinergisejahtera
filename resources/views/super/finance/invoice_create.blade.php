@@ -358,8 +358,8 @@
                     </div>
 
                     <!-- 4. Main Work Items Table (Grouped 2-Tier Headers) -->
-                    <div class="border border-2 border-black mt-1 overflow-x-auto">
-                        <table class="w-100 text-start border-collapse text-[10.5px]">
+                    <div class="border border-2 border-black mt-1 table-responsive">
+                        <table class="w-100 text-start border-collapse text-[10.5px] text-nowrap">
                             <thead>
                                 <!-- Tier 1 Header: Kerja vs Jumlah Total -->
                                 <tr class="border-bottom border-black text-center fw-bold">

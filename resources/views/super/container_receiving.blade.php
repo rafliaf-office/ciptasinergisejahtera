@@ -334,8 +334,8 @@
         </div>
 
         <!-- Table Responsive Container -->
-        <div class="overflow-x-auto min-h-[320px] position-relative">
-            <table class="w-100 text-start border-collapse min-w-[1100px]">
+        <div class="table-responsive min-h-[320px] position-relative">
+            <table class="w-100 text-start border-collapse min-w-[1100px] text-nowrap">
                 <thead>
                     <tr class="bg-body-tertiary border-bottom border-secondary-subtle fs-xs fw-semibold text-body-secondary user-select-none">
                         <th scope="col" class="py-3 ps-3 pe-2 w-10 text-center">
@@ -883,8 +883,8 @@
                             </span>
                             <span id="rec_chk_issue_badge" class="px-2 py-1 fs-2xs fw-bold rounded-pill surface-soft-rose text-danger"></span>
                         </div>
-                        <div class="max-h-44 overflow-y-auto border-danger-subtle rounded-3 bs-divide-y bg-body">
-                            <table class="w-100 text-start border-collapse fs-2xs">
+                        <div class="table-responsive max-h-44 overflow-y-auto border-danger-subtle rounded-3 bs-divide-y bg-body">
+                            <table class="w-100 text-start border-collapse fs-2xs text-nowrap">
                                 <thead class="surface-soft-rose text-danger sticky-top top-0 fw-bold">
                                     <tr>
                                         <th class="py-2 px-2 border-bottom border-danger-subtle">Baris</th>

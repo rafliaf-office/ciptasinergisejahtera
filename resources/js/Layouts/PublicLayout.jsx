@@ -281,6 +281,19 @@ export default function PublicLayout({ title, children }) {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
     useEffect(() => {
+        setMobileMenuOpen(false);
+    }, [pathname]);
+
+    useEffect(() => {
+        if (!mobileMenuOpen) return undefined;
+        const onKey = (e) => {
+            if (e.key === 'Escape') setMobileMenuOpen(false);
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [mobileMenuOpen]);
+
+    useEffect(() => {
         const onScroll = () => {
             setScrolled(window.scrollY > 1);
         };
@@ -310,7 +323,7 @@ export default function PublicLayout({ title, children }) {
                 >
                     <div className="container-xxl px-2 px-sm-4 px-lg-5">
                         <div className="position-relative d-flex align-items-center justify-content-between" style={{ height: '4rem' }}>
-                            <div className="d-flex align-items-center d-sm-none">
+                            <div className="d-flex align-items-center d-md-none">
                                 <button
                                     type="button"
                                     aria-expanded={mobileMenuOpen}
@@ -326,7 +339,7 @@ export default function PublicLayout({ title, children }) {
                                 </button>
                             </div>
 
-                            <div className="d-flex flex-grow-1 align-items-center justify-content-center justify-content-sm-start">
+                            <div className="d-flex flex-grow-1 align-items-center justify-content-center justify-content-md-start">
                                 <div className="d-flex flex-shrink-0 align-items-center">
                                     <Link href="/" className="d-flex align-items-center text-decoration-none">
                                         <img
@@ -343,14 +356,14 @@ export default function PublicLayout({ title, children }) {
                                         />
                                     </Link>
                                 </div>
-                                <div className="d-none d-sm-block ms-sm-4">
-                                    <div className="d-flex align-items-center gap-3">
+                                <div className="d-none d-md-block ms-md-4">
+                                    <div className="d-flex align-items-center gap-2 gap-lg-3">
                                         {navLinks.map((item) => (
                                             <Link
                                                 key={item.href}
                                                 href={item.href}
                                                 aria-current={item.isActive ? 'page' : undefined}
-                                                className={`mx-2 py-2 fs-sm text-uppercase text-decoration-none ${
+                                                className={`mx-1 mx-lg-2 py-2 fs-sm text-uppercase text-decoration-none text-nowrap ${
                                                     item.isActive
                                                         ? 'fw-bold text-primary border-bottom border-2 border-primary'
                                                         : 'fw-medium text-body'
@@ -390,7 +403,7 @@ export default function PublicLayout({ title, children }) {
                     {mobileMenuOpen && (
                         <div
                             id="public-mobile-menu"
-                            className="d-block d-sm-none bg-body backdrop-blur-md border-top shadow-lg"
+                            className="d-block d-md-none bg-body backdrop-blur-md border-top shadow-lg"
                         >
                             <div className="d-flex flex-column gap-1 px-3 pt-2 pb-3">
                                 {navLinks.map((item) => (

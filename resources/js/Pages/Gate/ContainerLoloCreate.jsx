@@ -318,6 +318,39 @@ export default function ContainerLoloCreate({
     const [doActiveDropdown, setDoActiveDropdown] = useState(null);
     const [sealDropdownOpen, setSealDropdownOpen] = useState(false);
     const [extraSealDropdownOpen, setExtraSealDropdownOpen] = useState(false);
+    const searchContainersUrl = '/gate/lolo/containers/search';
+    const [containerPool, setContainerPool] = useState(() => (Array.isArray(containers) ? containers : []));
+    const [searchingContainers, setSearchingContainers] = useState(false);
+    const [searchingExtraContainers, setSearchingExtraContainers] = useState(false);
+    const [primaryMismatch, setPrimaryMismatch] = useState(null);
+    const [extraMismatch, setExtraMismatch] = useState(null);
+
+    const mergeContainersIntoPool = (incoming = []) => {
+        if (!Array.isArray(incoming) || incoming.length === 0) return;
+        setContainerPool((prev) => {
+            const byId = new Map();
+            let changed = false;
+            for (const item of prev) {
+                if (item && item.container_id !== undefined && item.container_id !== null) {
+                    byId.set(String(item.container_id), item);
+                }
+            }
+            for (const item of incoming) {
+                if (!item || item.container_id === undefined || item.container_id === null) continue;
+                const key = String(item.container_id);
+                const existing = byId.get(key);
+                if (!existing || existing.cy !== item.cy || existing.status !== item.status) {
+                    byId.set(key, item);
+                    changed = true;
+                }
+            }
+            return changed ? Array.from(byId.values()) : prev;
+        });
+    };
+
+    useEffect(() => {
+        mergeContainersIntoPool(containers);
+    }, [containers]);
     const [containerDropPos, setContainerDropPos] = useState({ openUp: false, maxHeight: 210 });
     const [extraDropPos, setExtraDropPos] = useState({ openUp: false, maxHeight: 210 });
     const [komoditiDropPos, setKomoditiDropPos] = useState({ openUp: false, maxHeight: 105 });
@@ -482,6 +515,200 @@ export default function ContainerLoloCreate({
         setForm((prev) => ({ ...prev, tonase: num.toFixed(2) }));
     };
 
+    const normalizeContainerCode = (val) => String(val || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+
+    const isContainerInStock = (c) => {
+        if (!c) return false;
+        const cy = String(c.cy || '').trim().toLowerCase();
+        if (cy) return cy === 'active';
+        return String(c.status || '').trim().toLowerCase() !== 'depot out';
+    };
+
+    const editOriginalContainerIds = useMemo(() => {
+        const set = new Set();
+        if (!isEdit || !editRecord) return set;
+        if (editRecord.container_id) set.add(String(editRecord.container_id));
+        const list = Array.isArray(editRecord.containers_list) ? editRecord.containers_list : [];
+        for (const item of list) {
+            if (item?.container_id) set.add(String(item.container_id));
+        }
+        return set;
+    }, [isEdit, editRecord]);
+
+    const editOriginalContainerCodes = useMemo(() => {
+        const set = new Set();
+        if (!isEdit || !editRecord) return set;
+        const mainCode = normalizeContainerCode(editRecord.container_number);
+        if (mainCode) set.add(mainCode);
+        const list = Array.isArray(editRecord.containers_list) ? editRecord.containers_list : [];
+        for (const item of list) {
+            const code = normalizeContainerCode(item?.container_number);
+            if (code) set.add(code);
+        }
+        return set;
+    }, [isEdit, editRecord]);
+
+    const isContainerEligibleForMovement = (c, movementType) => {
+        if (!c) return false;
+        if (isEdit) {
+            if (c.container_id && editOriginalContainerIds.has(String(c.container_id))) return true;
+            const code = normalizeContainerCode(c.container_number);
+            if (code && editOriginalContainerCodes.has(code)) return true;
+        }
+        const inStock = isContainerInStock(c);
+        return movementType === 'receiving' ? !inStock : inStock;
+    };
+
+    const eligibleContainers = useMemo(
+        () => containerPool.filter((c) => isContainerEligibleForMovement(c, form.movement_type)),
+        [containerPool, form.movement_type, isEdit, editOriginalContainerIds, editOriginalContainerCodes]
+    );
+
+    const getContainerNotFoundMessage = (rawNumber, mismatchHint = null) => {
+        const norm = normalizeContainerCode(rawNumber);
+        if (norm) {
+            const matched = containerPool.find((c) => normalizeContainerCode(c.container_number) === norm);
+            if (matched) {
+                const inStock = isContainerInStock(matched);
+                if (form.movement_type === 'receiving' && inStock) {
+                    return 'No. Kontainer masih berstatus IN (di dalam stok depo). Untuk Receiving, pilih kontainer yang sudah OUT.';
+                }
+                if (form.movement_type !== 'receiving' && !inStock) {
+                    return 'No. Kontainer berstatus OUT (tidak ada di stok depo). Untuk Delivery / Relokasi, pilih kontainer yang sudah IN / masuk stok.';
+                }
+            } else if (mismatchHint === 'in_stock' && form.movement_type === 'receiving') {
+                return 'No. Kontainer masih berstatus IN (di dalam stok depo). Untuk Receiving, pilih kontainer yang sudah OUT.';
+            } else if (mismatchHint === 'out_of_stock' && form.movement_type !== 'receiving') {
+                return 'No. Kontainer berstatus OUT (tidak ada di stok depo). Untuk Delivery / Relokasi, pilih kontainer yang sudah IN / masuk stok.';
+            }
+        }
+        return form.movement_type === 'receiving'
+            ? 'No. Kontainer tidak ditemukan di daftar kontainer OUT. Pilih dari daftar yang tersedia.'
+            : 'No. Kontainer tidak ditemukan di daftar stok kontainer (IN). Pilih dari daftar yang tersedia.';
+    };
+
+    useEffect(() => {
+        const q = String(form.container_number || '').trim();
+        if (!dropdownOpen && q === '') {
+            setPrimaryMismatch(null);
+            return undefined;
+        }
+        const controller = new AbortController();
+        const timer = setTimeout(async () => {
+            setSearchingContainers(true);
+            try {
+                const params = new URLSearchParams({
+                    movement_type: form.movement_type || 'receiving',
+                    q,
+                });
+                if (editOriginalContainerIds.size > 0) {
+                    params.set('include_ids', Array.from(editOriginalContainerIds).join(','));
+                }
+                const res = await fetch(`${searchContainersUrl}?${params.toString()}`, {
+                    headers: { Accept: 'application/json' },
+                    signal: controller.signal,
+                });
+                if (!res.ok) return;
+                const json = await res.json();
+                const rows = Array.isArray(json?.data) ? json.data : [];
+                if (rows.length > 0) {
+                    mergeContainersIntoPool(rows);
+                }
+                setPrimaryMismatch(json?.opposite_match || null);
+                if (q && !form.container_id) {
+                    const qNorm = normalizeContainerCode(q);
+                    const exact = rows.find((c) => normalizeContainerCode(c.container_number) === qNorm);
+                    if (exact && isContainerEligibleForMovement(exact, form.movement_type)) {
+                        setForm((prev) => {
+                            if (normalizeContainerCode(prev.container_number) !== qNorm || prev.container_id) {
+                                return prev;
+                            }
+                            return applyMatchedContainer(prev, exact);
+                        });
+                    }
+                }
+            } catch (e) {
+                if (e?.name !== 'AbortError') {
+                    setPrimaryMismatch(null);
+                }
+            } finally {
+                if (!controller.signal.aborted) {
+                    setSearchingContainers(false);
+                }
+            }
+        }, q ? 180 : 0);
+
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [dropdownOpen, form.container_number, form.movement_type, form.container_id, editOriginalContainerIds]);
+
+    useEffect(() => {
+        if (!canMultiContainer || !showSecondContainer) {
+            setExtraMismatch(null);
+            return undefined;
+        }
+        const q = String(form.extra_container_number || '').trim();
+        if (!extraDropdownOpen && q === '') {
+            setExtraMismatch(null);
+            return undefined;
+        }
+        const controller = new AbortController();
+        const timer = setTimeout(async () => {
+            setSearchingExtraContainers(true);
+            try {
+                const params = new URLSearchParams({
+                    movement_type: form.movement_type || 'receiving',
+                    q,
+                    max_size_below_40: '1',
+                });
+                if (form.container_id) {
+                    params.set('exclude_id', String(form.container_id));
+                }
+                if (editOriginalContainerIds.size > 0) {
+                    params.set('include_ids', Array.from(editOriginalContainerIds).join(','));
+                }
+                const res = await fetch(`${searchContainersUrl}?${params.toString()}`, {
+                    headers: { Accept: 'application/json' },
+                    signal: controller.signal,
+                });
+                if (!res.ok) return;
+                const json = await res.json();
+                const rows = Array.isArray(json?.data) ? json.data : [];
+                if (rows.length > 0) {
+                    mergeContainersIntoPool(rows);
+                }
+                setExtraMismatch(json?.opposite_match || null);
+                if (q && !form.extra_container_id) {
+                    const qNorm = normalizeContainerCode(q);
+                    const exact = rows.find((c) => normalizeContainerCode(c.container_number) === qNorm);
+                    if (exact && isContainerEligibleForMovement(exact, form.movement_type)) {
+                        setForm((prev) => {
+                            if (normalizeContainerCode(prev.extra_container_number) !== qNorm || prev.extra_container_id) {
+                                return prev;
+                            }
+                            return applyMatchedExtraContainer(prev, exact);
+                        });
+                    }
+                }
+            } catch (e) {
+                if (e?.name !== 'AbortError') {
+                    setExtraMismatch(null);
+                }
+            } finally {
+                if (!controller.signal.aborted) {
+                    setSearchingExtraContainers(false);
+                }
+            }
+        }, q ? 180 : 0);
+
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [canMultiContainer, showSecondContainer, extraDropdownOpen, form.extra_container_number, form.extra_container_id, form.container_id, form.movement_type, editOriginalContainerIds]);
+
     const handleChange = (field, value) => {
         if (field === 'tonase') {
             const sanitized = sanitizeTonaseInput(value);
@@ -520,6 +747,50 @@ export default function ContainerLoloCreate({
         }
         setForm((prev) => {
             const next = { ...prev, [field]: value };
+            if (field === 'movement_type') {
+                setPrimaryMismatch(null);
+                setExtraMismatch(null);
+                if (String(prev.container_number || '').trim() !== '' || prev.container_id) {
+                    const prevPrimary = containerPool.find(
+                        (c) =>
+                            (prev.container_id && String(c.container_id) === String(prev.container_id)) ||
+                            (prev.container_number &&
+                                normalizeContainerCode(c.container_number) === normalizeContainerCode(prev.container_number))
+                    );
+                    if (!prevPrimary || !isContainerEligibleForMovement(prevPrimary, value)) {
+                        next.container_id = '';
+                        next.container_number = '';
+                        next.size = '';
+                        next.status = '';
+                        next.container_grade_id = '';
+                        next.container_ownership_id = '';
+                        next.container_category_id = '';
+                        next.tonase = '';
+                        next.seal = '';
+                        setTonaseError('');
+                    }
+                }
+                if (String(prev.extra_container_number || '').trim() !== '' || prev.extra_container_id) {
+                    const prevExtra = containerPool.find(
+                        (c) =>
+                            (prev.extra_container_id && String(c.container_id) === String(prev.extra_container_id)) ||
+                            (prev.extra_container_number &&
+                                normalizeContainerCode(c.container_number) === normalizeContainerCode(prev.extra_container_number))
+                    );
+                    if (!prevExtra || !isContainerEligibleForMovement(prevExtra, value)) {
+                        next.extra_container_id = '';
+                        next.extra_container_number = '';
+                        next.extra_size = '';
+                        next.extra_status = '';
+                        next.extra_container_grade_id = '';
+                        next.extra_container_ownership_id = '';
+                        next.extra_container_category_id = '';
+                        next.extra_tonase = '';
+                        next.extra_seal = '';
+                        setExtraTonaseError('');
+                    }
+                }
+            }
             if (field === 'movement_type' && value === 'relokasi') {
                 next.vessel = '';
                 next.ro_number = '';
@@ -568,29 +839,29 @@ export default function ContainerLoloCreate({
     };
 
     const filteredContainers = useMemo(() => {
+        if (!dropdownOpen) return [];
         const q = (form.container_number || '').trim().toLowerCase();
-        if (!q) return containers.slice(0, 50);
-        return containers
+        if (!q) return eligibleContainers.slice(0, 50);
+        return eligibleContainers
             .filter(
                 (c) =>
                     (c.container_number || '').toLowerCase().includes(q) ||
                     (c.customer || '').toLowerCase().includes(q)
             )
             .slice(0, 50);
-    }, [containers, form.container_number]);
+    }, [dropdownOpen, eligibleContainers, form.container_number]);
 
     const selectedContainer = useMemo(
-        () => containers.find((c) => String(c.container_id) === String(form.container_id)) || null,
-        [containers, form.container_id]
+        () => eligibleContainers.find((c) => String(c.container_id) === String(form.container_id)) || null,
+        [eligibleContainers, form.container_id]
     );
 
-    const normalizeContainerCode = (val) => String(val || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-
     const filteredExtraContainers = useMemo(() => {
+        if (!showSecondContainer || !extraDropdownOpen) return [];
         const q = (form.extra_container_number || '').trim().toLowerCase();
         const primaryNorm = normalizeContainerCode(form.container_number);
         const primaryId = String(form.container_id || '');
-        return containers
+        return eligibleContainers
             .filter((c) => {
                 if (primaryId && String(c.container_id) === primaryId) return false;
                 if (primaryNorm && normalizeContainerCode(c.container_number) === primaryNorm) return false;
@@ -602,11 +873,11 @@ export default function ContainerLoloCreate({
                 );
             })
             .slice(0, 50);
-    }, [containers, containerSizes, form.extra_container_number, form.container_number, form.container_id]);
+    }, [showSecondContainer, extraDropdownOpen, eligibleContainers, containerSizes, form.extra_container_number, form.container_number, form.container_id]);
 
     const selectedExtraContainer = useMemo(
-        () => containers.find((c) => String(c.container_id) === String(form.extra_container_id)) || null,
-        [containers, form.extra_container_id]
+        () => eligibleContainers.find((c) => String(c.container_id) === String(form.extra_container_id)) || null,
+        [eligibleContainers, form.extra_container_id]
     );
 
     const isDuplicateExtraContainer =
@@ -734,7 +1005,7 @@ export default function ContainerLoloCreate({
     const handleContainerBlur = () => {
         const q = (form.container_number || '').trim().toUpperCase();
         if (!q) return;
-        const exact = containers.find((c) => (c.container_number || '').trim().toUpperCase() === q);
+        const exact = eligibleContainers.find((c) => (c.container_number || '').trim().toUpperCase() === q);
         if (exact) {
             setTonaseError('');
             setForm((prev) => applyMatchedContainer(prev, exact));
@@ -744,7 +1015,7 @@ export default function ContainerLoloCreate({
     useEffect(() => {
         const q = (form.container_number || '').trim().toUpperCase();
         if (!q) return;
-        const exact = containers.find((c) => (c.container_number || '').trim().toUpperCase() === q);
+        const exact = eligibleContainers.find((c) => (c.container_number || '').trim().toUpperCase() === q);
         if (!exact) return;
         const needsId = !form.container_id;
         const needsGrade = !String(form.container_grade_id || '').trim() && Boolean(exact.container_grade_id);
@@ -753,7 +1024,7 @@ export default function ContainerLoloCreate({
         if (needsId || needsGrade || needsOwn || needsCat) {
             setForm((prev) => applyMatchedContainer(prev, exact));
         }
-    }, [form.container_number, form.container_id, form.container_grade_id, form.container_ownership_id, form.container_category_id, containers]);
+    }, [form.container_number, form.container_id, form.container_grade_id, form.container_ownership_id, form.container_category_id, eligibleContainers]);
 
     useEffect(() => {
         if (!canMultiContainer && (showSecondContainer || form.extra_container_number || form.extra_container_id)) {
@@ -779,7 +1050,7 @@ export default function ContainerLoloCreate({
         if (!canMultiContainer || !showSecondContainer) return;
         const q = (form.extra_container_number || '').trim().toUpperCase();
         if (!q) return;
-        const exact = containers.find((c) => (c.container_number || '').trim().toUpperCase() === q);
+        const exact = eligibleContainers.find((c) => (c.container_number || '').trim().toUpperCase() === q);
         if (!exact) return;
         const needsId = !form.extra_container_id;
         const needsGrade = !String(form.extra_container_grade_id || '').trim() && Boolean(exact.container_grade_id);
@@ -788,16 +1059,17 @@ export default function ContainerLoloCreate({
         if (needsId || needsGrade || needsOwn || needsCat) {
             setForm((prev) => applyMatchedExtraContainer(prev, exact));
         }
-    }, [canMultiContainer, showSecondContainer, form.extra_container_number, form.extra_container_id, form.extra_container_grade_id, form.extra_container_ownership_id, form.extra_container_category_id, containers]);
+    }, [canMultiContainer, showSecondContainer, form.extra_container_number, form.extra_container_id, form.extra_container_grade_id, form.extra_container_ownership_id, form.extra_container_category_id, eligibleContainers]);
 
     const getCommodityName = (item) => (typeof item === 'object' && item !== null ? String(item.name || '') : String(item || ''));
     const getCommodityId = (item) => (typeof item === 'object' && item !== null && item.commodity_id ? String(item.commodity_id) : '');
 
     const filteredCommodities = useMemo(() => {
+        if (!komoditiDropdownOpen) return [];
         const q = (form.komoditi || '').trim().toLowerCase();
         if (!q) return commodities.slice(0, 50);
         return commodities.filter((item) => getCommodityName(item).toLowerCase().includes(q)).slice(0, 50);
-    }, [commodities, form.komoditi]);
+    }, [komoditiDropdownOpen, commodities, form.komoditi]);
 
     const handleSelectKomoditi = (item) => {
         setForm((prev) => ({
@@ -822,10 +1094,11 @@ export default function ContainerLoloCreate({
     };
 
     const filteredVessels = useMemo(() => {
+        if (!vesselDropdownOpen) return [];
         const q = (form.vessel || '').trim().toLowerCase();
         if (!q) return localVessels.slice(0, 50);
         return localVessels.filter((item) => String(item).toLowerCase().includes(q)).slice(0, 50);
-    }, [localVessels, form.vessel]);
+    }, [vesselDropdownOpen, localVessels, form.vessel]);
 
     const handleSelectVessel = (item) => {
         setForm((prev) => ({ ...prev, vessel: item }));
@@ -855,6 +1128,7 @@ export default function ContainerLoloCreate({
     };
 
     const filteredNopols = useMemo(() => {
+        if (!nopolDropdownOpen) return [];
         const q = (form.nomor_polisi || '').trim().toUpperCase();
         const qCompact = q.replace(/\s+/g, '');
         if (!q) return localNopols.slice(0, 50);
@@ -864,7 +1138,7 @@ export default function ContainerLoloCreate({
                 return up.includes(q) || up.replace(/\s+/g, '').includes(qCompact);
             })
             .slice(0, 50);
-    }, [localNopols, form.nomor_polisi]);
+    }, [nopolDropdownOpen, localNopols, form.nomor_polisi]);
 
     const handleSelectNopol = (item) => {
         setForm((prev) => ({ ...prev, nomor_polisi: item }));
@@ -944,6 +1218,7 @@ export default function ContainerLoloCreate({
     };
 
     const filteredRoNumbers = useMemo(() => {
+        if (!roDropdownOpen) return [];
         const seqQ = String(roParts.seq || '').replace(/\D/g, '');
         if (!seqQ) return localRoNumbers.slice(0, 50);
         const starts = [];
@@ -958,7 +1233,7 @@ export default function ContainerLoloCreate({
             if (starts.length >= 50) break;
         }
         return starts.concat(contains).slice(0, 50);
-    }, [localRoNumbers, roParts.seq]);
+    }, [roDropdownOpen, localRoNumbers, roParts.seq]);
 
     const handleSelectRo = (item) => {
         const defaultYear = getDefaultRoYear(form.tanggal_shift);
@@ -1002,10 +1277,11 @@ export default function ContainerLoloCreate({
     };
 
     const filteredShippers = useMemo(() => {
+        if (!shipperDropdownOpen) return [];
         const q = (form.shipper || '').trim().toLowerCase();
         if (!q) return localShippers.slice(0, 50);
         return localShippers.filter((item) => String(item).toLowerCase().includes(q)).slice(0, 50);
-    }, [localShippers, form.shipper]);
+    }, [shipperDropdownOpen, localShippers, form.shipper]);
 
     const handleSelectShipper = (item) => {
         setForm((prev) => ({ ...prev, shipper: item }));
@@ -1035,6 +1311,7 @@ export default function ContainerLoloCreate({
     };
 
     const filteredPols = useMemo(() => {
+        if (!polDropdownOpen) return [];
         const q = (form.pol || '').trim().toLowerCase();
         if (!q) return localPols.slice(0, 50);
         const starts = [];
@@ -1050,7 +1327,7 @@ export default function ContainerLoloCreate({
             if (starts.length >= 50) break;
         }
         return starts.concat(contains).slice(0, 50);
-    }, [localPols, form.pol]);
+    }, [polDropdownOpen, localPols, form.pol]);
 
     const handleSelectPol = (item) => {
         setForm((prev) => ({ ...prev, pol: String(item).toUpperCase() }));
@@ -1080,6 +1357,7 @@ export default function ContainerLoloCreate({
     };
 
     const filteredPods = useMemo(() => {
+        if (!podDropdownOpen) return [];
         const q = (form.pod || '').trim().toLowerCase();
         if (!q) return localPods.slice(0, 50);
         const starts = [];
@@ -1095,7 +1373,7 @@ export default function ContainerLoloCreate({
             if (starts.length >= 50) break;
         }
         return starts.concat(contains).slice(0, 50);
-    }, [localPods, form.pod]);
+    }, [podDropdownOpen, localPods, form.pod]);
 
     const handleSelectPod = (item) => {
         setForm((prev) => ({ ...prev, pod: String(item).toUpperCase() }));
@@ -1150,6 +1428,7 @@ export default function ContainerLoloCreate({
     };
 
     const filteredDoCodes = useMemo(() => {
+        if (doActiveDropdown !== 'code') return [];
         const q = String(doParts.code || '').trim().toUpperCase();
         if (!q) return localDoCodes.slice(0, 50);
         const starts = [];
@@ -1164,9 +1443,10 @@ export default function ContainerLoloCreate({
             if (starts.length >= 50) break;
         }
         return starts.concat(contains).slice(0, 50);
-    }, [localDoCodes, doParts.code]);
+    }, [doActiveDropdown, localDoCodes, doParts.code]);
 
     const filteredDoNumbers = useMemo(() => {
+        if (doActiveDropdown !== 'seq') return [];
         const seqQ = String(doParts.seq || '').replace(/\D/g, '');
         if (!seqQ) return localDoNumbers.slice(0, 50);
         const starts = [];
@@ -1181,7 +1461,7 @@ export default function ContainerLoloCreate({
             if (starts.length >= 50) break;
         }
         return starts.concat(contains).slice(0, 50);
-    }, [localDoNumbers, doParts.seq]);
+    }, [doActiveDropdown, localDoNumbers, doParts.seq]);
 
     const handleSelectDoCode = (item) => {
         const nextParts = {
@@ -1257,6 +1537,7 @@ export default function ContainerLoloCreate({
     };
 
     const filteredSeals = useMemo(() => {
+        if (!sealDropdownOpen) return [];
         const q = (form.seal || '').trim().toUpperCase();
         if (!q) return localSeals.slice(0, 50);
         const starts = [];
@@ -1271,7 +1552,7 @@ export default function ContainerLoloCreate({
             if (starts.length >= 50) break;
         }
         return starts.concat(contains).slice(0, 50);
-    }, [localSeals, form.seal]);
+    }, [sealDropdownOpen, localSeals, form.seal]);
 
     const handleSelectSeal = (item) => {
         setForm((prev) => ({ ...prev, seal: String(item).toUpperCase() }));
@@ -1297,6 +1578,7 @@ export default function ContainerLoloCreate({
     };
 
     const filteredExtraSeals = useMemo(() => {
+        if (!extraSealDropdownOpen) return [];
         const q = (form.extra_seal || '').trim().toUpperCase();
         if (!q) return localSeals.slice(0, 50);
         const starts = [];
@@ -1311,7 +1593,7 @@ export default function ContainerLoloCreate({
             if (starts.length >= 50) break;
         }
         return starts.concat(contains).slice(0, 50);
-    }, [localSeals, form.extra_seal]);
+    }, [extraSealDropdownOpen, localSeals, form.extra_seal]);
 
     const handleSelectExtraSeal = (item) => {
         setForm((prev) => ({ ...prev, extra_seal: String(item).toUpperCase() }));
@@ -1336,70 +1618,130 @@ export default function ContainerLoloCreate({
         }
     };
 
+    const anyDropdownOpen = Boolean(
+        dropdownOpen ||
+        extraDropdownOpen ||
+        komoditiDropdownOpen ||
+        vesselDropdownOpen ||
+        nopolDropdownOpen ||
+        roDropdownOpen ||
+        shipperDropdownOpen ||
+        polDropdownOpen ||
+        podDropdownOpen ||
+        doActiveDropdown ||
+        sealDropdownOpen ||
+        extraSealDropdownOpen
+    );
+
     useEffect(() => {
+        if (!anyDropdownOpen) return undefined;
+
+        const updateIfChanged = (setter, ref, limitHeight) => {
+            const next = computeDropdownPos(ref.current, limitHeight);
+            setter((prev) =>
+                prev.openUp === next.openUp && prev.maxHeight === next.maxHeight ? prev : next
+            );
+        };
+
+        const wrapperRefs = [
+            dropdownRef,
+            extraDropdownRef,
+            komoditiDropdownRef,
+            vesselDropdownRef,
+            nopolDropdownRef,
+            roDropdownRef,
+            shipperDropdownRef,
+            polDropdownRef,
+            podDropdownRef,
+            doDropdownRef,
+            sealDropdownRef,
+            extraSealDropdownRef,
+        ];
+
         const handleClickOutside = (e) => {
-            if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+            if (dropdownOpen && dropdownRef.current && !dropdownRef.current.contains(e.target)) {
                 setDropdownOpen(false);
             }
-            if (extraDropdownRef.current && !extraDropdownRef.current.contains(e.target)) {
+            if (extraDropdownOpen && extraDropdownRef.current && !extraDropdownRef.current.contains(e.target)) {
                 setExtraDropdownOpen(false);
             }
-            if (komoditiDropdownRef.current && !komoditiDropdownRef.current.contains(e.target)) {
+            if (komoditiDropdownOpen && komoditiDropdownRef.current && !komoditiDropdownRef.current.contains(e.target)) {
                 setKomoditiDropdownOpen(false);
             }
-            if (vesselDropdownRef.current && !vesselDropdownRef.current.contains(e.target)) {
+            if (vesselDropdownOpen && vesselDropdownRef.current && !vesselDropdownRef.current.contains(e.target)) {
                 setVesselDropdownOpen(false);
             }
-            if (nopolDropdownRef.current && !nopolDropdownRef.current.contains(e.target)) {
+            if (nopolDropdownOpen && nopolDropdownRef.current && !nopolDropdownRef.current.contains(e.target)) {
                 setNopolDropdownOpen(false);
             }
-            if (roDropdownRef.current && !roDropdownRef.current.contains(e.target)) {
+            if (roDropdownOpen && roDropdownRef.current && !roDropdownRef.current.contains(e.target)) {
                 setRoDropdownOpen(false);
             }
-            if (shipperDropdownRef.current && !shipperDropdownRef.current.contains(e.target)) {
+            if (shipperDropdownOpen && shipperDropdownRef.current && !shipperDropdownRef.current.contains(e.target)) {
                 setShipperDropdownOpen(false);
             }
-            if (polDropdownRef.current && !polDropdownRef.current.contains(e.target)) {
+            if (polDropdownOpen && polDropdownRef.current && !polDropdownRef.current.contains(e.target)) {
                 setPolDropdownOpen(false);
             }
-            if (podDropdownRef.current && !podDropdownRef.current.contains(e.target)) {
+            if (podDropdownOpen && podDropdownRef.current && !podDropdownRef.current.contains(e.target)) {
                 setPodDropdownOpen(false);
             }
-            if (doDropdownRef.current && !doDropdownRef.current.contains(e.target)) {
+            if (doActiveDropdown && doDropdownRef.current && !doDropdownRef.current.contains(e.target)) {
                 setDoActiveDropdown(null);
             }
-            if (sealDropdownRef.current && !sealDropdownRef.current.contains(e.target)) {
+            if (sealDropdownOpen && sealDropdownRef.current && !sealDropdownRef.current.contains(e.target)) {
                 setSealDropdownOpen(false);
             }
-            if (extraSealDropdownRef.current && !extraSealDropdownRef.current.contains(e.target)) {
+            if (extraSealDropdownOpen && extraSealDropdownRef.current && !extraSealDropdownRef.current.contains(e.target)) {
                 setExtraSealDropdownOpen(false);
             }
         };
-        const handleReposition = () => {
-            if (dropdownOpen) setContainerDropPos(computeDropdownPos(dropdownRef.current, 210));
-            if (extraDropdownOpen) setExtraDropPos(computeDropdownPos(extraDropdownRef.current, 210));
-            if (komoditiDropdownOpen) setKomoditiDropPos(computeDropdownPos(komoditiDropdownRef.current, 105));
-            if (vesselDropdownOpen) setVesselDropPos(computeDropdownPos(vesselDropdownRef.current, 105));
-            if (nopolDropdownOpen) setNopolDropPos(computeDropdownPos(nopolDropdownRef.current, 105));
-            if (roDropdownOpen) setRoDropPos(computeDropdownPos(roDropdownRef.current, 150));
-            if (shipperDropdownOpen) setShipperDropPos(computeDropdownPos(shipperDropdownRef.current, 150));
-            if (polDropdownOpen) setPolDropPos(computeDropdownPos(polDropdownRef.current, 150));
-            if (podDropdownOpen) setPodDropPos(computeDropdownPos(podDropdownRef.current, 150));
-            if (doActiveDropdown) setDoDropPos(computeDropdownPos(doDropdownRef.current, 150));
-            if (sealDropdownOpen) setSealDropPos(computeDropdownPos(sealDropdownRef.current, 150));
-            if (extraSealDropdownOpen) setExtraSealDropPos(computeDropdownPos(extraSealDropdownRef.current, 150));
+
+        const runReposition = () => {
+            if (dropdownOpen) updateIfChanged(setContainerDropPos, dropdownRef, 210);
+            if (extraDropdownOpen) updateIfChanged(setExtraDropPos, extraDropdownRef, 210);
+            if (komoditiDropdownOpen) updateIfChanged(setKomoditiDropPos, komoditiDropdownRef, 105);
+            if (vesselDropdownOpen) updateIfChanged(setVesselDropPos, vesselDropdownRef, 105);
+            if (nopolDropdownOpen) updateIfChanged(setNopolDropPos, nopolDropdownRef, 105);
+            if (roDropdownOpen) updateIfChanged(setRoDropPos, roDropdownRef, 150);
+            if (shipperDropdownOpen) updateIfChanged(setShipperDropPos, shipperDropdownRef, 150);
+            if (polDropdownOpen) updateIfChanged(setPolDropPos, polDropdownRef, 150);
+            if (podDropdownOpen) updateIfChanged(setPodDropPos, podDropdownRef, 150);
+            if (doActiveDropdown) updateIfChanged(setDoDropPos, doDropdownRef, 150);
+            if (sealDropdownOpen) updateIfChanged(setSealDropPos, sealDropdownRef, 150);
+            if (extraSealDropdownOpen) updateIfChanged(setExtraSealDropPos, extraSealDropdownRef, 150);
         };
-        const rafId = requestAnimationFrame(handleReposition);
+
+        let rafId = 0;
+        const scheduleReposition = (e) => {
+            if (e?.type === 'scroll' && e.target && e.target !== document && e.target !== window) {
+                for (const ref of wrapperRefs) {
+                    if (ref.current && ref.current.contains(e.target)) {
+                        return;
+                    }
+                }
+            }
+            if (rafId) return;
+            rafId = requestAnimationFrame(() => {
+                rafId = 0;
+                runReposition();
+            });
+        };
+
+        rafId = requestAnimationFrame(() => {
+            rafId = 0;
+            runReposition();
+        });
         document.addEventListener('mousedown', handleClickOutside);
-        window.addEventListener('resize', handleReposition);
-        window.addEventListener('scroll', handleReposition, true);
+        window.addEventListener('resize', scheduleReposition, { passive: true });
+        window.addEventListener('scroll', scheduleReposition, { capture: true, passive: true });
         return () => {
-            cancelAnimationFrame(rafId);
+            if (rafId) cancelAnimationFrame(rafId);
             document.removeEventListener('mousedown', handleClickOutside);
-            window.removeEventListener('resize', handleReposition);
-            window.removeEventListener('scroll', handleReposition, true);
+            window.removeEventListener('resize', scheduleReposition);
+            window.removeEventListener('scroll', scheduleReposition, true);
         };
-    }, [dropdownOpen, extraDropdownOpen, komoditiDropdownOpen, vesselDropdownOpen, nopolDropdownOpen, roDropdownOpen, shipperDropdownOpen, polDropdownOpen, podDropdownOpen, doActiveDropdown, sealDropdownOpen, extraSealDropdownOpen]);
+    }, [anyDropdownOpen, dropdownOpen, extraDropdownOpen, komoditiDropdownOpen, vesselDropdownOpen, nopolDropdownOpen, roDropdownOpen, shipperDropdownOpen, polDropdownOpen, podDropdownOpen, doActiveDropdown, sealDropdownOpen, extraSealDropdownOpen]);
 
     const isRelokasi = form.movement_type === 'relokasi';
     const isReceiving = form.movement_type === 'receiving';
@@ -1577,72 +1919,83 @@ export default function ContainerLoloCreate({
         return false;
     })();
 
+    const localSealsSet = useMemo(() => new Set(localSeals.map((item) => String(item).toUpperCase())), [localSeals]);
+    const localRoNumbersSet = useMemo(() => new Set(localRoNumbers.map((item) => String(item))), [localRoNumbers]);
+    const localDoCodesSet = useMemo(() => new Set(localDoCodes.map((item) => String(item).toUpperCase())), [localDoCodes]);
+    const localDoNumbersSet = useMemo(() => new Set(localDoNumbers.map((item) => String(item))), [localDoNumbers]);
+    const commoditiesSet = useMemo(() => new Set(commodities.map((item) => getCommodityName(item).trim().toLowerCase())), [commodities]);
+    const localVesselsSet = useMemo(() => new Set(localVessels.map((item) => String(item).trim().toLowerCase())), [localVessels]);
+    const localPolsSet = useMemo(() => new Set(localPols.map((item) => String(item).toUpperCase())), [localPols]);
+    const localPodsSet = useMemo(() => new Set(localPods.map((item) => String(item).toUpperCase())), [localPods]);
+    const localNopolsSet = useMemo(() => new Set(localNopols.map((item) => String(item).toUpperCase().replace(/\s+/g, ''))), [localNopols]);
+    const localShippersSet = useMemo(() => new Set(localShippers.map((item) => String(item).trim().toLowerCase())), [localShippers]);
+
     const isContainerExact = Boolean(selectedContainer);
     const isExtraContainerExact = !canMultiContainer || !showSecondContainer || Boolean(selectedExtraContainer);
     const isSealValid = (() => {
         if (!isSealShown) return true;
         const q = String(form.seal || '').trim().toUpperCase();
         if (!q) return true;
-        return localSeals.some((item) => String(item).toUpperCase() === q);
+        return localSealsSet.has(q);
     })();
     const isExtraSealValid = (() => {
         if (!canMultiContainer || !showSecondContainer || form.extra_status !== 'Full') return true;
         const q = String(form.extra_seal || '').trim().toUpperCase();
         if (!q) return true;
-        return localSeals.some((item) => String(item).toUpperCase() === q);
+        return localSealsSet.has(q);
     })();
     const isRoValid = (() => {
         if (!isRoShown) return true;
         const seqQ = String(roParts.seq || '').replace(/\D/g, '');
         if (!seqQ) return false;
-        return localRoNumbers.some((item) => String(item) === seqQ);
+        return localRoNumbersSet.has(seqQ);
     })();
     const isDoCodeValid = (() => {
         if (!isDoShown) return true;
         const codeQ = String(doParts.code || '').trim().toUpperCase();
         if (!codeQ) return false;
-        return localDoCodes.some((item) => String(item).toUpperCase() === codeQ);
+        return localDoCodesSet.has(codeQ);
     })();
     const isDoSeqValid = (() => {
         if (!isDoShown) return true;
         const seqQ = String(doParts.seq || '').replace(/\D/g, '');
         if (!seqQ) return false;
-        return localDoNumbers.some((item) => String(item) === seqQ);
+        return localDoNumbersSet.has(seqQ);
     })();
     const isKomoditiValid = (() => {
         if (!isKomoditiShown) return true;
         const q = String(form.komoditi || '').trim().toLowerCase();
         if (!q) return false;
-        return commodities.some((item) => getCommodityName(item).trim().toLowerCase() === q);
+        return commoditiesSet.has(q);
     })();
     const isVesselValid = (() => {
         if (isRelokasi) return true;
         const q = String(form.vessel || '').trim().toLowerCase();
         if (!q) return true;
-        return localVessels.some((item) => String(item).trim().toLowerCase() === q);
+        return localVesselsSet.has(q);
     })();
     const isPolValid = (() => {
         if (!isPolPodShown) return true;
         const q = String(form.pol || '').trim().toUpperCase();
         if (!q) return false;
-        return localPols.some((item) => String(item).toUpperCase() === q);
+        return localPolsSet.has(q);
     })();
     const isPodValid = (() => {
         if (!isPolPodShown) return true;
         const q = String(form.pod || '').trim().toUpperCase();
         if (!q) return false;
-        return localPods.some((item) => String(item).toUpperCase() === q);
+        return localPodsSet.has(q);
     })();
     const isNopolValid = (() => {
         const qCompact = String(form.nomor_polisi || '').trim().toUpperCase().replace(/\s+/g, '');
         if (!qCompact) return true;
-        return localNopols.some((item) => String(item).toUpperCase().replace(/\s+/g, '') === qCompact);
+        return localNopolsSet.has(qCompact);
     })();
     const isShipperValid = (() => {
         if (!isShipperShown) return true;
         const q = String(form.shipper || '').trim().toLowerCase();
         if (!q) return true;
-        return localShippers.some((item) => String(item).trim().toLowerCase() === q);
+        return localShippersSet.has(q);
     })();
 
     const UNREGISTERED_MSG = "Belum ada di database. Pilih dari daftar atau klik 'Buat Data Baru'.";
@@ -2118,7 +2471,7 @@ export default function ContainerLoloCreate({
                                             onBlur={handleContainerBlur}
                                             onChange={(e) => {
                                                 const upperVal = e.target.value.toUpperCase();
-                                                const exact = containers.find(
+                                                const exact = eligibleContainers.find(
                                                     (c) => (c.container_number || '').trim().toUpperCase() === upperVal.trim()
                                                 );
                                                 if (exact) {
@@ -2162,9 +2515,16 @@ export default function ContainerLoloCreate({
                                                 className={`position-absolute start-0 end-0 ${containerDropPos.openUp ? 'bottom-100' : 'top-100'
                                                     } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
                                             >
-                                                {filteredContainers.length === 0 ? (
+                                                {searchingContainers && filteredContainers.length === 0 ? (
                                                     <div className="px-3 py-3 fs-xs text-body-secondary text-center">
-                                                        Kontainer tidak ditemukan di database.
+                                                        <i className="fa-solid fa-spinner fa-spin me-1" aria-hidden="true"></i>
+                                                        Mencari kontainer...
+                                                    </div>
+                                                ) : filteredContainers.length === 0 ? (
+                                                    <div className="px-3 py-3 fs-xs text-body-secondary text-center">
+                                                        {form.movement_type === 'receiving'
+                                                            ? 'Kontainer berstatus OUT tidak ditemukan.'
+                                                            : 'Kontainer yang sedang IN (masuk stok) tidak ditemukan.'}
                                                     </div>
                                                 ) : (
                                                     filteredContainers.map((c) => (
@@ -2197,8 +2557,8 @@ export default function ContainerLoloCreate({
                                             </div>
                                         )}
                                     </div>
-                                    {form.container_number.trim() && !dropdownOpen && !isContainerExact && (
-                                        <div className="invalid-feedback d-block fs-2xs">{CONTAINER_NOT_FOUND_MSG}</div>
+                                    {form.container_number.trim() && !dropdownOpen && !searchingContainers && !isContainerExact && (
+                                        <div className="invalid-feedback d-block fs-2xs">{getContainerNotFoundMessage(form.container_number, primaryMismatch)}</div>
                                     )}
                                 </div>
 
@@ -2496,7 +2856,7 @@ export default function ContainerLoloCreate({
                                                                 onBlur={() => setTimeout(() => setExtraDropdownOpen(false), 160)}
                                                                 onChange={(e) => {
                                                                     const upperVal = e.target.value.toUpperCase();
-                                                                    const exact = containers.find(
+                                                                    const exact = eligibleContainers.find(
                                                                         (c) => (c.container_number || '').trim().toUpperCase() === upperVal.trim()
                                                                     );
                                                                     if (exact) {
@@ -2551,9 +2911,16 @@ export default function ContainerLoloCreate({
                                                                         extraDropPos.openUp ? 'bottom-100' : 'top-100'
                                                                     } overflow-y-auto bg-body border border-secondary-subtle rounded-3 shadow-lg z-30 bs-divide-y`}
                                                                 >
-                                                                    {filteredExtraContainers.length === 0 ? (
+                                                                    {searchingExtraContainers && filteredExtraContainers.length === 0 ? (
                                                                         <div className="px-3 py-3 fs-xs text-body-secondary text-center">
-                                                                            Kontainer tidak ditemukan / sudah dipilih sebagai kontainer ke-1.
+                                                                            <i className="fa-solid fa-spinner fa-spin me-1" aria-hidden="true"></i>
+                                                                            Mencari kontainer...
+                                                                        </div>
+                                                                    ) : filteredExtraContainers.length === 0 ? (
+                                                                        <div className="px-3 py-3 fs-xs text-body-secondary text-center">
+                                                                            {form.movement_type === 'receiving'
+                                                                                ? 'Kontainer OUT tidak ditemukan / sudah dipilih sebagai kontainer ke-1.'
+                                                                                : 'Kontainer IN (masuk stok) tidak ditemukan / sudah dipilih sebagai kontainer ke-1.'}
                                                                         </div>
                                                                     ) : (
                                                                         filteredExtraContainers.map((c) => (
@@ -2590,11 +2957,11 @@ export default function ContainerLoloCreate({
                                                             )}
                                                         </div>
 
-                                                        {(isDuplicateExtraContainer || errors.extra_container_number || (form.extra_container_number.trim() && !extraDropdownOpen && !isExtraContainerExact)) && (
+                                                        {(isDuplicateExtraContainer || errors.extra_container_number || (form.extra_container_number.trim() && !extraDropdownOpen && !searchingExtraContainers && !isExtraContainerExact)) && (
                                                             <div className="invalid-feedback d-block fs-2xs">
                                                                 {isDuplicateExtraContainer
                                                                     ? 'No. Kontainer ke-2 tidak boleh sama dengan No. Kontainer ke-1.'
-                                                                    : errors.extra_container_number || CONTAINER_NOT_FOUND_MSG}
+                                                                    : errors.extra_container_number || getContainerNotFoundMessage(form.extra_container_number, extraMismatch)}
                                                             </div>
                                                         )}
                                                     </div>

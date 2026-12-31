@@ -83,8 +83,8 @@
             <h2 class="fs-sm fw-bold text-body">Riwayat Receiving &amp; Delivery</h2>
             <span class="px-2 py-1 fs-xs rounded-pill surface-soft-cyan text-primary fw-semibold font-monospace">{{ $movements->count() }} Transaksi</span>
         </div>
-        <div class="overflow-x-auto">
-            <table class="w-100 bs-divide-y fs-sm">
+        <div class="table-responsive">
+            <table class="w-100 bs-divide-y fs-sm text-nowrap">
                 <thead class="bg-body-tertiary fs-xs fw-bold text-body-secondary text-uppercase">
                     <tr>
                         <th class="py-3 px-3 text-start">Movement</th>

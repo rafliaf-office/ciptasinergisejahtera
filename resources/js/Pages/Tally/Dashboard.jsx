@@ -216,7 +216,7 @@ export default function Dashboard({
                     </div>
 
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0 fs-xs">
+                        <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                             <thead className="bg-body-tertiary text-body-secondary text-uppercase fs-2xs">
                                 <tr>
                                     <th className="py-2 ps-3">No. Kontainer</th>

@@ -257,9 +257,9 @@ export default function Customer({
                         tabIndex={0}
                         role="region"
                         aria-label="Tabel Daftar Customer dan Shipping Lines"
-                        className="overflow-x-auto"
+                        className="table-responsive"
                     >
-                        <table className="w-100 text-start border-collapse">
+                        <table className="w-100 text-start border-collapse text-nowrap">
                             <thead className="sticky-top top-0 z-10">
                                 <tr className="bg-body-tertiary border-bottom border-secondary-subtle fs-xs fw-semibold text-uppercase text-body-secondary">
                                     <th scope="col" className="px-3 py-3">

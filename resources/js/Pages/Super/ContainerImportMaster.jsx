@@ -116,7 +116,7 @@ export default function ContainerImportMaster({
                                         Format 6 Kolom Excel Master Container:
                                     </div>
                                     <div className="table-responsive">
-                                        <table className="table table-bordered table-sm mb-2 small bg-body">
+                                        <table className="table table-bordered table-sm mb-2 small bg-body text-nowrap">
                                             <thead>
                                                 <tr style={{ backgroundColor: '#4F46E5', color: '#FFFFFF' }}>
                                                     <th className="fw-semibold text-nowrap text-center">No Kontainer</th>

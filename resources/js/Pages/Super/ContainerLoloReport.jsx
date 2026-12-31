@@ -640,7 +640,7 @@ export default function ContainerLoloReport({
                         </div>
                     ) : (
                         <div className="table-responsive p-3">
-                            <table className="lolo-pivot-table">
+                            <table className="lolo-pivot-table text-nowrap">
                                 <colgroup>
                                     <col style={{ width: '13%' }} />
                                     <col style={{ width: '15%' }} />

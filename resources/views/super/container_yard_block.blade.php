@@ -585,8 +585,8 @@
         </div>
 
         <!-- Table -->
-        <div class="overflow-x-auto">
-            <table class="w-100 text-start border-collapse min-w-[850px]">
+        <div class="table-responsive">
+            <table class="w-100 text-start border-collapse min-w-[850px] text-nowrap">
                 <thead>
                     <tr class="border-bottom border-secondary-subtle bg-body-tertiary fs-2xs fw-bold text-body-secondary text-uppercase">
                         <th class="py-3 ps-3 pe-2 w-10 text-center">
@@ -1118,8 +1118,8 @@
                     </button>
                 </div>
 
-                <div class="p-3 max-h-[65vh] overflow-y-auto custom-modal-scrollbar">
-                    <table class="w-100 text-start border-collapse fs-xs">
+                <div class="table-responsive p-3 max-h-[65vh] overflow-y-auto custom-modal-scrollbar">
+                    <table class="w-100 text-start border-collapse fs-xs text-nowrap">
                         <thead>
                             <tr class="border-bottom border-secondary-subtle text-body-secondary text-uppercase fs-2xs fw-bold bg-body-tertiary">
                                 <th class="py-2 px-3 text-center">Pilih</th>

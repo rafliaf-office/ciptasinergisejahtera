@@ -406,8 +406,8 @@
     <!-- VIEW 2: COMPREHENSIVE TABLE VIEW (HIDDEN BY DEFAULT) -->
     <!-- ===================================================================== -->
     <div id="tableContainer" class="d-none bg-body rounded-4 border-secondary-subtle shadow-sm overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="w-100 text-start fs-xs">
+        <div class="table-responsive">
+            <table class="w-100 text-start fs-xs text-nowrap">
                 <thead class="bg-body-tertiary text-body-secondary fw-bold text-uppercase fs-2xs border-bottom border-secondary-subtle">
                     <tr>
                         <th class="py-3 px-3">No</th>
@@ -639,8 +639,8 @@
                     </span>
                 </div>
 
-                <div class="rounded-4 border-secondary-subtle overflow-hidden max-h-72 overflow-y-auto">
-                    <table class="w-100 text-start fs-xs">
+                <div class="table-responsive rounded-4 border-secondary-subtle max-h-72 overflow-y-auto">
+                    <table class="w-100 text-start fs-xs text-nowrap">
                         <thead class="bg-body-tertiary text-body-secondary fw-bold text-uppercase fs-2xs sticky-top top-0">
                             <tr>
                                 <th class="py-2 px-3">No Kontainer</th>

@@ -130,8 +130,8 @@
 
     <!-- 4. Main Customer Table Card -->
     <div class="bg-body rounded-3 shadow-sm border border-secondary-subtle overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="w-100 text-start border-collapse" id="customer-table">
+        <div class="table-responsive">
+            <table class="w-100 text-start border-collapse text-nowrap" id="customer-table">
                 <thead>
                     <tr class="bg-body-tertiary border-bottom border-secondary-subtle fs-xs fw-semibold text-uppercase text-body-secondary">
                         <th class="px-3 py-3">Customer & Perusahaan</th>

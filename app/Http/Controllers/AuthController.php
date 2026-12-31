@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\UserLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Inertia;
 
@@ -263,12 +264,50 @@ class AuthController extends Controller
         return redirect($targetPath);
     }
 
+    // Endpoint ringan untuk memeriksa status sesi login (mencegah bfcache/back-button setelah logout)
+    public function sessionStatus(Request $request)
+    {
+        if (Auth::check()) {
+            $user = Auth::user();
+            if ($user && in_array(strtolower((string) ($user->status ?? 'active')), ['banned', 'inactive'], true)) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
+        }
+
+        $isAuthenticated = Auth::check();
+
+        $response = response()->json([
+            'authenticated' => $isAuthenticated,
+            'user_id' => $isAuthenticated ? Auth::id() : null,
+        ]);
+        $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private');
+        $response->headers->set('Pragma', 'no-cache');
+        $response->headers->set('Expires', 'Sat, 01 Jan 1990 00:00:00 GMT');
+
+        if (!$isAuthenticated) {
+            $response->headers->setCookie(Cookie::forget(\App\Http\Middleware\PreventBackHistory::AUTH_MARKER_COOKIE, '/'));
+        }
+
+        return $response;
+    }
+
     // Dashboard handler untuk rute dinamis berdasarkan user_level.page
     public function levelDashboard(Request $request)
     {
         $user = Auth::user();
-        $user?->loadMissing('profile.userLevel');
-        $levelName = $user?->profile?->userLevel?->user_level_name ?? 'User';
+        if (!$user) {
+            return redirect()->route('login');
+        }
+
+        $allowedPath = self::resolveDashboardPath($user);
+        $currentPath = rtrim($request->getPathInfo(), '/') ?: '/';
+        $normalizedAllowed = rtrim($allowedPath, '/') ?: '/';
+
+        if (!$user->hasRole('super-admin') && $normalizedAllowed !== $currentPath) {
+            return redirect($allowedPath);
+        }
 
         return app(SuperController::class)->index($request);
     }
@@ -433,18 +472,32 @@ class AuthController extends Controller
     {
         $user = Auth::user();
         if ($user) {
-            UserLog::record(
-                $user->user_id,
-                'logout',
-                "User {$user->name} ({$user->email}) logout dari sistem."
-            );
+            try {
+                UserLog::record(
+                    $user->user_id,
+                    'logout',
+                    "User {$user->name} ({$user->email}) logout dari sistem."
+                );
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('UserLog record failed on logout: ' . $e->getMessage());
+            }
         }
 
         Auth::logout();
-        // 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
-        // 
-        return redirect('/login');
+
+        Inertia::clearHistory();
+
+        $forgetCookie = Cookie::forget(\App\Http\Middleware\PreventBackHistory::AUTH_MARKER_COOKIE, '/');
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'logged_out' => true,
+                'redirect' => route('login'),
+            ])->withCookie($forgetCookie);
+        }
+
+        return redirect()->route('login')->withCookie($forgetCookie);
     }
 }

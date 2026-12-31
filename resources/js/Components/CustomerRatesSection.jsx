@@ -580,7 +580,7 @@ export default function CustomerRatesSection({
                     </div>
                 ) : (
                     <div className="table-responsive rounded-3 border border-secondary-subtle">
-                        <table className="table table-hover align-middle mb-0 small">
+                        <table className="table table-hover align-middle mb-0 small text-nowrap">
                             <thead className="table-light">
                                 <tr>
                                     <th className="ps-3 py-2 text-uppercase text-body-secondary fw-bold" style={{ fontSize: '0.72rem' }}>
@@ -978,7 +978,7 @@ export default function CustomerRatesSection({
                     </div>
 
                     <div className="table-responsive rounded-3 border border-secondary-subtle">
-                        <table className="table table-hover align-middle mb-0 small">
+                        <table className="table table-hover align-middle mb-0 small text-nowrap">
                             <thead className="table-light">
                                 <tr>
                                     <th className="ps-3">Kode</th>

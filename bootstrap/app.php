@@ -15,11 +15,24 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->encryptCookies(except: [
+            \App\Http\Middleware\PreventBackHistory::AUTH_MARKER_COOKIE,
+        ]);
+
         $middleware->web(append: [
             \App\Http\Middleware\DecryptRouteParameters::class,
+            \App\Http\Middleware\PreventBackHistory::class,
             \App\Http\Middleware\RecordActivityNotification::class,
             \App\Http\Middleware\HandleInertiaRequests::class,
         ]);
+
+        // Ensure PreventBackHistory runs after StartSession and before Authenticate
+        // so 302 /login redirects and 403/419 responses also receive no-store headers
+        // and clear the depo_auth_active marker cookie.
+        $middleware->prependToPriorityList(
+            before: \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class,
+            prepend: \App\Http\Middleware\PreventBackHistory::class,
+        );
 
         // Laravel 13 Auth Redirects: guest wajib ke /login, user terautentikasi ke dashboard masing-masing
         $middleware->redirectGuestsTo(fn (Request $request) => route('login'));

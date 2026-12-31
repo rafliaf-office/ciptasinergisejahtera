@@ -387,7 +387,7 @@ export default function ContainerDetailView({
                 </div>
 
                 <div className="table-responsive rounded-2 border border-secondary-subtle">
-                    <table className="table table-hover align-middle mb-0 fs-xs">
+                    <table className="table table-hover align-middle mb-0 fs-xs text-nowrap">
                         <thead className="bg-body-tertiary">
                             <tr className="text-body-secondary fw-semibold">
                                 <th className="py-2 px-3 text-center" style={{ width: '52px' }}>No</th>

@@ -103,8 +103,8 @@
 
   {{-- Movements Table --}}
   <div class="bg-body rounded-4 border border-secondary-subtle shadow-sm overflow-hidden">
-    <div class="overflow-x-auto">
-      <table class="w-100 text-start border-collapse fs-xs">
+    <div class="table-responsive">
+      <table class="w-100 text-start border-collapse fs-xs text-nowrap">
         <thead>
           <tr class="bg-body-tertiary border-bottom border-secondary-subtle fs-2xs fw-bold text-body-secondary text-uppercase">
             <th class="py-3 px-3">No. Dokumen / Mutasi</th>

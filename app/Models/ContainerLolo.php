@@ -68,8 +68,11 @@ class ContainerLolo extends Model
         }
 
         $moveUpper = strtoupper(trim((string)$movementType));
-        if (str_contains($moveUpper, 'DEL') || str_contains($moveUpper, 'OUT')) {
+        if (str_contains($moveUpper, 'DEL') || str_contains($moveUpper, 'REL') || str_contains($moveUpper, 'OUT')) {
             return 'depot out';
+        }
+        if (str_contains($moveUpper, 'REC') || str_contains($moveUpper, 'RCV') || str_contains($moveUpper, 'IN')) {
+            return 'available';
         }
 
         $statusLower = strtolower(trim((string)$status));
