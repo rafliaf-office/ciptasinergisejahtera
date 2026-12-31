@@ -1,1 +1,0 @@
-import"./app-DDbsTGlx.js";import{f as e,n as t}from"./AuthLoadingOverlay-BJTls2wm.js";import{p as n}from"./app-BMQvc5zn.js";import{t as r}from"./GateLayout-BxWAG5eF.js";e();var i=t();function a({role:e=`super`,title:t,breadcrumbs:a=null,children:o}){return e===`gate`?(0,i.jsx)(r,{title:t,breadcrumbs:a,children:o}):(0,i.jsx)(n,{title:t,breadcrumbs:a,children:o})}export{a as t};

@@ -1,1 +1,0 @@
-import"./app-DDbsTGlx.js";import{f as e,n as t}from"./AuthLoadingOverlay-BJTls2wm.js";import{t as n}from"./ContainerMloView-Ch2_TSQW.js";import{t as r}from"./TallyLayout-DTy_9mi1.js";e();var i=t();function a({title:e=`Kontainer MLO | Tally - Cipta Sinergi Sejahtera`,items:t=[]}){return(0,i.jsx)(r,{title:e,children:(0,i.jsx)(n,{items:t,canManage:!1})})}export{a as default};

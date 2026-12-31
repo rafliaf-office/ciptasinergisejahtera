@@ -40,6 +40,9 @@ export default function ContainerLolo({
     const [loading, setLoading] = useState(false);
     const [previewItem, setPreviewItem] = useState(null);
     const [containerPreview, setContainerPreview] = useState(null);
+    const [exportMenuOpen, setExportMenuOpen] = useState(false);
+    const exportDropdownRef = useRef(null);
+    const exportFormRef = useRef(null);
     const fetchAbortRef = useRef(null);
     const requestSeqRef = useRef(0);
     const isFirstSearchMountRef = useRef(true);
@@ -48,6 +51,26 @@ export default function ContainerLolo({
     useEffect(() => () => {
         fetchAbortRef.current?.abort();
     }, []);
+
+    useEffect(() => {
+        if (!exportMenuOpen) return;
+        const handleClickOutside = (event) => {
+            if (exportDropdownRef.current && !exportDropdownRef.current.contains(event.target)) {
+                setExportMenuOpen(false);
+            }
+        };
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') {
+                setExportMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [exportMenuOpen]);
 
     // Approval states (single-use per data)
     const [approvalCounts, setApprovalCounts] = useState(initialApprovalCounts);
@@ -277,14 +300,14 @@ export default function ContainerLolo({
         visitWithParams({ page: pageNum });
     };
 
-    const buildExportUrl = (basePath) => {
-        const params = new URLSearchParams();
-        params.set('tab', activeTab === 'approvals' ? 'all' : activeTab);
-        if (search.trim()) params.set('search', search.trim());
-        if (month) params.set('month', month);
-        if (shift) params.set('shift', shift);
-        if (userId) params.set('user_id', userId);
-        return `${basePath}?${params.toString()}`;
+    const handleExport = (format) => {
+        setExportMenuOpen(false);
+        if (!exportFormRef.current) return;
+        exportFormRef.current.action =
+            format === 'pdf'
+                ? '/gate/lolo/export-pdf'
+                : '/gate/lolo/export-excel';
+        exportFormRef.current.submit();
     };
 
     const renderMovementBadge = (movement) => {
@@ -371,24 +394,51 @@ export default function ContainerLolo({
                     </div>
 
                     <div className="d-flex flex-wrap align-items-center gap-2 align-self-start align-self-lg-center">
-                        <button
-                            type="button"
-                            onClick={() => window.location.assign(buildExportUrl('/gate/lolo/export-excel'))}
-                            className="btn surface-soft-emerald text-success border border-success-subtle rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 shadow-sm cursor-pointer"
-                            title="Export Excel (.xlsx) sesuai filter aktif"
-                        >
-                            <i className="fa-solid fa-file-excel" aria-hidden="true"></i>
-                            <span>Export Excel</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => window.location.assign(buildExportUrl('/gate/lolo/export-pdf'))}
-                            className="btn surface-soft-rose text-danger border border-danger-subtle rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 shadow-sm cursor-pointer"
-                            title="Export PDF (.pdf) sesuai filter aktif"
-                        >
-                            <i className="fa-solid fa-file-pdf" aria-hidden="true"></i>
-                            <span>Export PDF</span>
-                        </button>
+                        <div ref={exportDropdownRef} className="position-relative">
+                            <button
+                                type="button"
+                                onClick={() => setExportMenuOpen((prev) => !prev)}
+                                aria-expanded={exportMenuOpen}
+                                aria-haspopup="menu"
+                                className="btn surface-soft-emerald text-success border border-success-subtle rounded-3 px-3 py-2 fs-xs fw-semibold d-inline-flex align-items-center gap-2 shadow-sm cursor-pointer"
+                                title="Export data LOLO sesuai filter aktif"
+                            >
+                                <i className="fa-solid fa-file-export" aria-hidden="true"></i>
+                                <span>Export</span>
+                                <i
+                                    className={`fa-solid fa-chevron-down ms-1 ${exportMenuOpen ? 'fa-rotate-180' : ''}`}
+                                    style={{ fontSize: '10px', transition: 'transform 0.15s ease' }}
+                                    aria-hidden="true"
+                                ></i>
+                            </button>
+
+                            {exportMenuOpen && (
+                                <div
+                                    role="menu"
+                                    className="position-absolute end-0 mt-2 bg-body border border-secondary-subtle rounded-3 shadow-lg p-1 d-flex flex-column gap-1"
+                                    style={{ minWidth: '185px', zIndex: 1050 }}
+                                >
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => handleExport('excel')}
+                                        className="btn btn-sm border-0 bg-transparent text-body rounded-2 px-2 py-2 fs-xs fw-semibold d-flex align-items-center gap-2 text-start w-100 cursor-pointer"
+                                    >
+                                        <i className="fa-solid fa-file-excel text-success" style={{ width: '16px' }} aria-hidden="true"></i>
+                                        <span>Export Excel (.xlsx)</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => handleExport('pdf')}
+                                        className="btn btn-sm border-0 bg-transparent text-body rounded-2 px-2 py-2 fs-xs fw-semibold d-flex align-items-center gap-2 text-start w-100 cursor-pointer"
+                                    >
+                                        <i className="fa-solid fa-file-pdf text-danger" style={{ width: '16px' }} aria-hidden="true"></i>
+                                        <span>Export PDF (.pdf)</span>
+                                    </button>
+                                </div>
+                            )}
+                        </div>
                         <button
                             type="button"
                             onClick={() => router.visit('/gate/lolo/create')}
@@ -398,6 +448,20 @@ export default function ContainerLolo({
                             <span>Tambah LOLO</span>
                         </button>
                     </div>
+
+                    <form
+                        ref={exportFormRef}
+                        method="POST"
+                        action="/gate/lolo/export-excel"
+                        className="d-none"
+                    >
+                        <input type="hidden" name="_token" value={csrf_token || ''} />
+                        <input type="hidden" name="tab" value={activeTab === 'approvals' ? 'all' : activeTab} />
+                        {search.trim() ? <input type="hidden" name="search" value={search.trim()} /> : null}
+                        {month ? <input type="hidden" name="month" value={month} /> : null}
+                        {shift ? <input type="hidden" name="shift" value={shift} /> : null}
+                        {userId ? <input type="hidden" name="user_id" value={userId} /> : null}
+                    </form>
                 </div>
 
                 {/* Tabs: Semua LOLO, Receiving, Delivery, Relokasi & Pengajuan Approval */}

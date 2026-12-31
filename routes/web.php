@@ -81,8 +81,8 @@ Route::middleware(['auth'])->group(function () {
             Route::prefix('transaction')->name('transaction.')->group(function () {
                 Route::get('/lolo', [SuperController::class, 'container_lolo'])->name('lolo');
                 Route::post('/lolo/data', [SuperController::class, 'container_lolo_data'])->name('lolo.data');
-                Route::get('/lolo/export-excel', [SuperController::class, 'container_lolo_export_excel'])->name('lolo.export_excel');
-                Route::get('/lolo/export-pdf', [SuperController::class, 'container_lolo_export_pdf'])->name('lolo.export_pdf');
+                Route::post('/lolo/export-excel', [SuperController::class, 'container_lolo_export_excel'])->name('lolo.export_excel');
+                Route::post('/lolo/export-pdf', [SuperController::class, 'container_lolo_export_pdf'])->name('lolo.export_pdf');
                 Route::get('/lolo/create', [SuperController::class, 'container_lolo_create'])->name('lolo.create');
                 Route::post('/lolo', [SuperController::class, 'container_lolo_store'])->name('lolo.store');
                 Route::get('/lolo/{id}', [SuperController::class, 'container_lolo_show'])->whereNumber('id')->name('lolo.show');
@@ -661,8 +661,8 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/lolo/delivery', [GateController::class, 'container_lolo_delivery'])->name('lolo_delivery');
             Route::get('/lolo/relokasi', [GateController::class, 'container_lolo_relokasi'])->name('lolo_relokasi');
             Route::post('/lolo/data', [GateController::class, 'container_lolo_data'])->name('container_lolo_data');
-            Route::get('/lolo/export-excel', [GateController::class, 'container_lolo_export_excel'])->name('lolo.export_excel');
-            Route::get('/lolo/export-pdf', [GateController::class, 'container_lolo_export_pdf'])->name('lolo.export_pdf');
+            Route::post('/lolo/export-excel', [GateController::class, 'container_lolo_export_excel'])->name('lolo.export_excel');
+            Route::post('/lolo/export-pdf', [GateController::class, 'container_lolo_export_pdf'])->name('lolo.export_pdf');
             Route::post('/lolo/approvals/data', [GateController::class, 'loloApprovalsData'])->name('lolo_approvals_data');
             Route::get('/lolo/create', [GateController::class, 'container_lolo_create'])->name('container_lolo_create');
             Route::post('/lolo', [GateController::class, 'container_lolo_store'])->name('container_lolo_store');
